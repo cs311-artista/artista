@@ -198,4 +198,9 @@
     <string name="search_icon_description">Search</string>
     <string name="clear_icon_description">Close</string>
     <string name="map_artwork_details">See the artworks details.</string>
+
+    <!-- Friend screen -->
+    <string name="friend_screen_title">%1$s\'s</string>
+    <string name="friend_screen_unknown_name">Your friend</string>
+    <string name="friend_screen_load_error">Oops… Something went wrong.</string>
 </resources>
