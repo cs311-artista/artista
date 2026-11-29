@@ -203,4 +203,9 @@
     <string name="friend_screen_title">%1$s\'s</string>
     <string name="friend_screen_unknown_name">Your friend</string>
     <string name="friend_screen_load_error">Oops… Something went wrong.</string>
+    <string name="friend_screen_artists_title">Artists</string>
+    <string name="friend_screen_saved_artworks_title">Saved Artworks</string>
+    <string name="friend_screen_artist_label">Artist</string>
+    <string name="friend_screen_no_artists">%1$s has no preferred artists yet.</string>
+    <string name="friend_screen_no_saved_artworks">%1$s hasn\'t saved any artworks yet.</string>
 </resources>

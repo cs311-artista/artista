@@ -3,6 +3,7 @@ package com.artista.artista.ui.friend
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.R
+import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.FakeUserRepository
@@ -40,6 +43,7 @@ class FriendScreenTest {
   private var backClicks = 0
   private var retries = 0
   private var selectedTab: Tab? = null
+  private var clickedArtwork: Artwork? = null
 
   /** Checks the frame while loading: friend's name, back arrow, placeholder and Profile tab. */
   @Test
@@ -124,6 +128,55 @@ class FriendScreenTest {
     assertNull(viewModel.uiState.value.errorMessageResId)
   }
 
+  /** Checks that both sections show their tiles, and that only artworks can be opened. */
+  @Test
+  fun loaded_showsArtistsAndSavedArtworks() {
+    setContent(
+        FriendScreenUiState(
+            artists = listOf(PICASSO),
+            savedArtworks = listOf(ARTWORK),
+            isLoading = false,
+        )
+    )
+
+    composeTestRule
+        .onNodeWithTag("${FriendScreenTestTags.artistTile(PICASSO.uid)}_title", true)
+        .assertTextEquals("Pablo Picasso")
+    composeTestRule
+        .onNodeWithTag(FriendScreenTestTags.artistTile(PICASSO.uid))
+        .assertHasNoClickAction()
+    composeTestRule
+        .onNodeWithTag("${FriendScreenTestTags.artworkTile(ARTWORK.uid)}_subtitle", true)
+        .assertTextEquals(context.getString(R.string.artwork_unknown_artist))
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.artworkTile(ARTWORK.uid)).performClick()
+
+    assertEquals(ARTWORK, clickedArtwork)
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.NO_ARTISTS).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.NO_SAVED_ARTWORKS).assertDoesNotExist()
+  }
+
+  /** Checks that empty sections name the friend instead of showing tiles. */
+  @Test
+  fun loaded_emptySections_showTheirMessages() {
+    setContent(FriendScreenUiState(userName = "5kyPhy", isLoading = false))
+
+    composeTestRule
+        .onNodeWithTag(FriendScreenTestTags.NO_ARTISTS)
+        .assertTextEquals("5kyPhy has no preferred artists yet.")
+    composeTestRule
+        .onNodeWithTag(FriendScreenTestTags.NO_SAVED_ARTWORKS)
+        .assertTextEquals("5kyPhy hasn't saved any artworks yet.")
+  }
+
+  /** Checks that the preview renders the filled sections, so it keeps compiling and running. */
+  @Test
+  fun preview_showsTheSections() {
+    composeTestRule.setContent { FriendScreenPreview() }
+
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.SECTIONS).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.NO_ARTISTS).assertDoesNotExist()
+  }
+
   /**
    * Displays [FriendScreenContent] for [uiState], with callbacks recording what they receive.
    *
@@ -136,7 +189,7 @@ class FriendScreenTest {
             uiState = uiState,
             onBackClick = { backClicks++ },
             onRetry = { retries++ },
-            onArtworkClick = {},
+            onArtworkClick = { clickedArtwork = it },
             onTabSelected = { selectedTab = it },
         )
       }
@@ -145,5 +198,17 @@ class FriendScreenTest {
 
   private companion object {
     const val FRIEND_UID = "friend-uid"
+    val PICASSO = Artist(uid = "mock-artist-001", name = "Pablo Picasso")
+    val ARTWORK =
+        Artwork(
+            uid = "artwork-1",
+            name = "Le cri",
+            artist = null,
+            description = null,
+            conceptionDate = null,
+            museum = null,
+            location = null,
+            dimension = null,
+        )
   }
 }

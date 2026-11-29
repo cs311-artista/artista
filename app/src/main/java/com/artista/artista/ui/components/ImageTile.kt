@@ -31,11 +31,15 @@ import com.artista.artista.ui.theme.Dimensions
  * artist) or an artist (name and "Artist"). Buttons drawn over the picture, if any, go in
  * [overlay].
  *
+ * Tested through the screens using it: `ArtworkTileTest` covers the tile with buttons, and
+ * `FriendScreenTest` covers it without buttons and without a click action.
+ *
  * @param imageUrl link of the picture, or null to show the fallback icon
  * @param imageDescription description of the picture for accessibility services
  * @param title first line of the band
  * @param subtitle second line of the band
- * @param onClick called when the user taps the tile
+ * @param onClick called when the user taps the tile, or null for a tile that does nothing when
+ *   tapped, so it is not announced as a button
  * @param titleTestTag test tag of the title text
  * @param subtitleTestTag test tag of the subtitle text
  * @param imageTestTag test tag of the picture
@@ -50,7 +54,7 @@ fun ImageTile(
     imageDescription: String,
     title: String,
     subtitle: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     titleTestTag: String,
     subtitleTestTag: String,
     imageTestTag: String,
@@ -64,7 +68,7 @@ fun ImageTile(
               .aspectRatio(Dimensions.ARTWORK_TILE_ASPECT_RATIO)
               .clip(RoundedCornerShape(Dimensions.artworkTileCornerRadius))
               .background(MaterialTheme.colorScheme.surfaceVariant)
-              .clickable(onClick = onClick)
+              .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
   ) {
     // Crop fills the whole tile: pictures come in many aspect ratios, and a grid should stay even.
     ArtworkImage(
