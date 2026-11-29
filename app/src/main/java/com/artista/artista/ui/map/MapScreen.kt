@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,6 +67,7 @@ import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.Coordinate
+import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
 import com.artista.artista.resources.C
@@ -127,6 +130,15 @@ object MapScreenTestTags {
 
   /** Tag identifying the walking route error state. */
   const val ROUTE_ERROR = "map_route_error"
+
+  /** Tag identifying the long-walk Google Maps suggestion. */
+  const val ROUTE_GOOGLE_MAPS_CARD = "map_route_google_maps_card"
+
+  /** Tag identifying the Google Maps directions action. */
+  const val ROUTE_GOOGLE_MAPS_BUTTON = "map_route_google_maps_button"
+
+  /** Tag identifying the button that dismisses the long-walk suggestion. */
+  const val ROUTE_GOOGLE_MAPS_DISMISS_BUTTON = "map_route_google_maps_dismiss_button"
 
   /** Tag identifying the walking route retry button. */
   const val ROUTE_RETRY_BUTTON = "map_route_retry_button"
@@ -209,6 +221,8 @@ fun MapScreen(
   val routeUiState by mapViewModel.routeUiStateFlow.collectAsStateWithLifecycle()
   val routeProgressUiState by mapViewModel.routeProgressUiStateFlow.collectAsStateWithLifecycle()
   val recalculationUiState by mapViewModel.recalculationUiStateFlow.collectAsStateWithLifecycle()
+  val dismissedGoogleMapsSuggestions by
+      mapViewModel.dismissedGoogleMapsSuggestionsFlow.collectAsStateWithLifecycle()
   val hasArrived by mapViewModel.hasArrived.collectAsStateWithLifecycle()
   val isRouteActive = routeUiState is RouteUiState.Success && !hasArrived
   val context = LocalContext.current
@@ -350,6 +364,9 @@ fun MapScreen(
         routeProgressUiState = routeProgressUiState,
         selectedArtwork = uiState.selectedArtwork,
         onNavigate = mapViewModel::navigateToSelectedArtwork,
+        onOpenGoogleMaps = { destination -> openGoogleMaps(context, destination) },
+        dismissedGoogleMapsSuggestions = dismissedGoogleMapsSuggestions,
+        onDismissGoogleMapsSuggestion = mapViewModel::dismissGoogleMapsSuggestion,
         recalculationUiState = recalculationUiState,
         onClearRoute = mapViewModel::clearRoute,
         onRetryRoute = mapViewModel::retryRoute,
@@ -404,10 +421,15 @@ internal fun routeBounds(
  * @param selectedArtwork artwork whose card is shown while no route is active, and whose name is
  *   shown while a route is loading
  * @param onNavigate called when the selected artwork's send action is pressed
+ * @param onOpenGoogleMaps called with the destination when Google Maps directions are requested
  * @param onClearRoute called when the card or route is dismissed
  * @param onRetryRoute called when a retry is requested
  * @param onRecalculateRoute called when a new route from the user's location is requested, from the
  *   "Recalculate route" button or the retry action of a failed recalculation
+ * @param dismissedGoogleMapsSuggestions coordinates of destinations whose long-walk Google Maps
+ *   suggestion has been dismissed
+ * @param onDismissGoogleMapsSuggestion called with the destination when the long-walk Google Maps
+ *   suggestion is dismissed
  * @param recalculationUiState state of the route recalculation: whether the button is offered, its
  *   loading and cooldown states, and the error of a failed request
  * @param hasArrived whether the user is within the arrival threshold of the destination
@@ -421,9 +443,12 @@ internal fun RouteOverlay(
     routeProgressUiState: RouteProgressUiState? = null,
     selectedArtwork: Artwork? = null,
     onNavigate: () -> Unit = {},
+    onOpenGoogleMaps: (Coordinate) -> Unit = {},
     onClearRoute: () -> Unit,
     onRetryRoute: () -> Unit,
     onRecalculateRoute: () -> Unit,
+    dismissedGoogleMapsSuggestions: Set<Coordinate> = emptySet(),
+    onDismissGoogleMapsSuggestion: (Coordinate) -> Unit = {},
     recalculationUiState: RouteRecalculationUiState,
     hasArrived: Boolean,
     onDetailsButtonClicked: (Artwork) -> Unit,
@@ -509,6 +534,18 @@ internal fun RouteOverlay(
             Text(text = stringResource(R.string.map_route_arrived_close))
           }
         }
+        if (!hasArrived && shouldSuggestGoogleMaps(routeUiState.route)) {
+          routeUiState.destination.location?.toCoordinate()?.let { destination ->
+            if (destination !in dismissedGoogleMapsSuggestions) {
+              GoogleMapsRouteCard(
+                  title = stringResource(R.string.map_route_long_walk_title),
+                  message = stringResource(R.string.map_route_google_maps_message),
+                  onOpenGoogleMaps = { onOpenGoogleMaps(destination) },
+                  onDismiss = { onDismissGoogleMapsSuggestion(destination) },
+              )
+            }
+          }
+        }
         if (recalculationUiState.isAvailable && recalculationUiState.error == null) {
           Button(
               modifier =
@@ -537,27 +574,123 @@ internal fun RouteOverlay(
       }
     }
     RouteUiState.NoRoute -> {
-      RouteMessageCard(
-          modifier = modifier.testTag(MapScreenTestTags.ROUTE_NO_ROUTE),
-          message = stringResource(R.string.map_route_no_route),
-          onDismiss = onClearRoute,
-          informational = true,
-      )
+      Column(
+          modifier = modifier,
+          verticalArrangement = Arrangement.spacedBy(Dimensions.mapRouteOverlaySpacing),
+      ) {
+        RouteMessageCard(
+            modifier = Modifier.testTag(MapScreenTestTags.ROUTE_NO_ROUTE),
+            message = stringResource(R.string.map_route_no_route),
+            onDismiss = onClearRoute,
+            informational = true,
+        )
+        GoogleMapsFallbackCard(selectedArtwork, onOpenGoogleMaps)
+      }
     }
     RouteUiState.LocationUnavailable -> {
-      RouteMessageCard(
-          modifier = modifier.testTag(MapScreenTestTags.ROUTE_LOCATION_UNAVAILABLE),
-          message = stringResource(AppException.UserLocationError().toMessageRes()),
-          onDismiss = onClearRoute,
-      )
+      Column(
+          modifier = modifier,
+          verticalArrangement = Arrangement.spacedBy(Dimensions.mapRouteOverlaySpacing),
+      ) {
+        RouteMessageCard(
+            modifier = Modifier.testTag(MapScreenTestTags.ROUTE_LOCATION_UNAVAILABLE),
+            message = stringResource(AppException.UserLocationError().toMessageRes()),
+            onDismiss = onClearRoute,
+        )
+        GoogleMapsFallbackCard(selectedArtwork, onOpenGoogleMaps)
+      }
     }
     is RouteUiState.Error -> {
-      RouteMessageCard(
-          modifier = modifier.testTag(MapScreenTestTags.ROUTE_ERROR),
-          message = stringResource(routeUiState.messageRes),
-          onDismiss = onClearRoute,
-          onRetry = if (routeUiState.kind.canRetry) onRetryRoute else null,
-      )
+      Column(
+          modifier = modifier,
+          verticalArrangement = Arrangement.spacedBy(Dimensions.mapRouteOverlaySpacing),
+      ) {
+        RouteMessageCard(
+            modifier = Modifier.testTag(MapScreenTestTags.ROUTE_ERROR),
+            message = stringResource(routeUiState.messageRes),
+            onDismiss = onClearRoute,
+            onRetry = if (routeUiState.kind.canRetry) onRetryRoute else null,
+        )
+        if (routeUiState.kind != RouteErrorKind.NETWORK)
+            GoogleMapsFallbackCard(selectedArtwork, onOpenGoogleMaps)
+      }
+    }
+  }
+}
+
+private fun Location.toCoordinate() = Coordinate(latitude, longitude)
+
+/** Card offering Google Maps directions to [artwork] when the in-app route is unavailable. */
+@Composable
+private fun GoogleMapsFallbackCard(artwork: Artwork?, onOpenGoogleMaps: (Coordinate) -> Unit) {
+  val destination = artwork?.location?.toCoordinate() ?: return
+  GoogleMapsRouteCard(
+      title = stringResource(R.string.map_route_google_maps_fallback_title),
+      message = stringResource(R.string.map_route_google_maps_message),
+      onOpenGoogleMaps = { onOpenGoogleMaps(destination) },
+  )
+}
+
+@Composable
+private fun GoogleMapsRouteCard(
+    title: String,
+    message: String,
+    onOpenGoogleMaps: () -> Unit,
+    onDismiss: (() -> Unit)? = null,
+) {
+  Card(
+      modifier = Modifier.fillMaxWidth().testTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_CARD),
+      colors =
+          CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+  ) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(Dimensions.mapRouteOverlayContentPadding),
+        verticalArrangement = Arrangement.spacedBy(Dimensions.mapRouteOverlaySpacing),
+    ) {
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(Dimensions.mapRouteOverlaySpacing),
+      ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Dimensions.mapRouteOverlaySpacing / 2),
+        ) {
+          Text(
+              text = title,
+              style = MaterialTheme.typography.titleMedium,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+          )
+          Text(
+              text = message,
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+          )
+        }
+        onDismiss?.let {
+          IconButton(
+              modifier = Modifier.testTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_DISMISS_BUTTON),
+              onClick = it,
+          ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(R.string.map_route_google_maps_dismiss),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+          }
+        }
+      }
+      Button(
+          modifier = Modifier.fillMaxWidth().testTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_BUTTON),
+          onClick = onOpenGoogleMaps,
+      ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize),
+        )
+        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+        Text(text = stringResource(R.string.map_route_google_maps_action))
+      }
     }
   }
 }
