@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -296,7 +298,11 @@ class MapScreenTest {
     var dismissed: Coordinate? = null
     setRouteOverlay(longWalkState(), onDismissGoogleMapsSuggestion = { dismissed = it })
 
-    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_DISMISS_BUTTON).performClick()
+    // Invoke the click action directly so the test doesn't depend on screen size or touch
+    // hit-testing.
+    composeTestRule
+        .onNodeWithTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_DISMISS_BUTTON)
+        .performSemanticsAction(SemanticsActions.OnClick)
     assertEquals(museumCoordinate, dismissed)
   }
 
