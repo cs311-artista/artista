@@ -473,10 +473,6 @@ fun MapTile(
       )
     }
 
-    // TODO(#351): make this button recenter the map on the artwork.
-    // Only drawn for now: recentering is a follow-up, so the button is not clickable yet rather
-    // than doing nothing on tap. Unlike the top bar buttons, it keeps a circle behind it so the
-    // icon stays readable over the map.
     Column(
         modifier =
             Modifier.align(Alignment.BottomEnd)
