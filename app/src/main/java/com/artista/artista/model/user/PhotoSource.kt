@@ -1,0 +1,29 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+package com.artista.artista.model.user
+
+/**
+ * Records what last set the picture of a profile, so that a reader knows whether it may replace it.
+ *
+ * The identity provider reports its picture again on every sign-in. Without this record, the
+ * picture a user chose from an artwork would be replaced by the provider's own at the next session
+ * restore, and nothing afterwards could tell the two apart: both are only a URL.
+ *
+ * @author timo-by
+ */
+enum class PhotoSource {
+
+  /**
+   * The picture reported by the identity provider.
+   *
+   * It is also what a profile written before this enum existed is read as, which keeps the refresh
+   * of the Google picture working on every account without a migration.
+   */
+  PROVIDER,
+
+  /**
+   * An artwork the user picked as their picture.
+   *
+   * The provider never replaces it: the choice was deliberate, and only the user changes it.
+   */
+  ARTWORK,
+}
