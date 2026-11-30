@@ -22,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import com.artista.artista.BuildConfig
 import com.artista.artista.R
+import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.map.AddressRepository
@@ -68,6 +69,7 @@ import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.shared.ArtworkMarker
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
+import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.CameraPositionState
@@ -119,6 +121,7 @@ fun ArtworkScreen(
     modifier: Modifier = Modifier,
     artworkScreenViewModel: ArtworkScreenViewModel,
     onBackClick: () -> Unit,
+    onShowOnMapClick: (Artwork) -> Unit,
 ) {
   val uiState by artworkScreenViewModel.uiState.collectAsState()
   val isSaved = uiState.isSaved
@@ -126,6 +129,7 @@ fun ArtworkScreen(
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
   val loadErrorMessage = uiState.loadErrorMessageResId?.let { stringResource(it) }
+  var mapTileRecenterClicked by remember { mutableStateOf(false) }
 
   LaunchedEffect(errorMessage) {
     errorMessage?.let { message ->
@@ -307,6 +311,15 @@ fun ArtworkScreen(
                   )
                 }
           }
+          LaunchedEffect(mapTileRecenterClicked) {
+            mapTileCameraPositionState.animate(
+                CameraUpdateFactory.newLatLngZoom(
+                    LatLng(artwork.location.latitude, artwork.location.longitude),
+                    C.Constants.DEFAULT_MAP_ZOOM,
+                )
+            )
+            mapTileRecenterClicked = false
+          }
           val mapTileMarkerState =
               remember(key1 = artwork.uid) {
                 MarkerState(position = artwork.location.let { LatLng(it.latitude, it.longitude) })
@@ -328,6 +341,8 @@ fun ArtworkScreen(
               mapTileMarkerState,
               artwork.name,
               onMapPressChanged = { isMapPressed = it },
+              onShowOnMapClick = { onShowOnMapClick(artwork) },
+              onRecenterMapClick = { mapTileRecenterClicked = true },
           )
         }
       }
@@ -412,6 +427,8 @@ fun MapTile(
     markerState: MarkerState,
     artworkName: String?,
     onMapPressChanged: (Boolean) -> Unit = {},
+    onShowOnMapClick: () -> Unit,
+    onRecenterMapClick: () -> Unit,
 ) {
   Box(
       modifier =
@@ -455,13 +472,13 @@ fun MapTile(
     ) {
       MapTileActionButton(
           testTag = ArtworkTestTags.ARTWORK_MAP_SHOW_ON_MAPSCREEN_BUTTON,
-          onClick = {},
-          imageVector = Icons.Outlined.NearMe,
+          onClick = onShowOnMapClick,
+          imageVector = Icons.Outlined.Map,
           contentDescription = stringResource(R.string.artwork_map_show_on_mapscreen),
       )
       MapTileActionButton(
           testTag = ArtworkTestTags.ARTWORK_MAP_RECENTER_BUTTON,
-          onClick = {},
+          onClick = onRecenterMapClick,
           imageVector = Icons.Outlined.Adjust,
           contentDescription = stringResource(R.string.artwork_map_recenter),
       )
@@ -522,32 +539,7 @@ internal fun ArtworkPreview() {
             },
         modifier = Modifier,
         onBackClick = {},
-    )
-  }
-}
-
-@Preview
-@Composable
-internal fun MapTilePreview() {
-  val artwork = mockArtworks.first()
-  artwork.location!!
-  val cameraPositionState = rememberCameraPositionState {
-    position =
-        CameraPosition.fromLatLngZoom(
-            LatLng(artwork.location.latitude, artwork.location.longitude),
-            C.Constants.DEFAULT_MAP_ZOOM,
-        )
-  }
-  val mapTileMarkerState =
-      remember(key1 = artwork.uid) {
-        MarkerState(position = artwork.location.let { LatLng(it.latitude, it.longitude) })
-      }
-  ArtistaTheme {
-    MapTile(
-        cameraPositionState = cameraPositionState,
-        markerState = mapTileMarkerState,
-        artworkName = artwork.name,
-        onMapPressChanged = {},
+        onShowOnMapClick = {},
     )
   }
 }
