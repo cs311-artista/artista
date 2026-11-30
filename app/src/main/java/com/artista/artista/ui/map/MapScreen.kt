@@ -86,6 +86,7 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.CameraMoveStartedReason
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
@@ -216,7 +217,7 @@ fun MapScreen(
   val isRouteActive = routeUiState is RouteUiState.Success && !hasArrived
   val context = LocalContext.current
   val userLocation = uiState.userLocation
-  val latestRouteUiState by rememberUpdatedState(routeUiState)
+  val mapStyle by rememberUpdatedState(MapStyleOptions(MAP_STYLE_JSON))
   val cameraPositionState = rememberCameraPositionState {
     position =
         uiState.lastCamera?.let {
@@ -315,7 +316,11 @@ fun MapScreen(
         cameraPositionState = cameraPositionState,
         onMapLoaded = { mapLoaded = true },
         onMapClick = { mapViewModel.dismissSelectedArtwork() },
-        properties = MapProperties(isMyLocationEnabled = uiState.hasLocationPermission),
+        properties =
+            MapProperties(
+                isMyLocationEnabled = uiState.hasLocationPermission,
+                mapStyleOptions = mapStyle,
+            ),
         uiSettings =
             MapUiSettings(
                 mapToolbarEnabled = false,

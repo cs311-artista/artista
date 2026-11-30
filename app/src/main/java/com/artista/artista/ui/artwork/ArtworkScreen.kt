@@ -43,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,7 @@ import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.resources.C
+import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.shared.ArtworkMarker
 import com.artista.artista.ui.theme.ArtistaTheme
@@ -72,8 +74,10 @@ import com.artista.artista.ui.theme.Dimensions
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
@@ -312,6 +316,7 @@ fun ArtworkScreen(
                   )
                 }
           }
+          val mapStyle by rememberUpdatedState(MapStyleOptions(MAP_STYLE_JSON))
           LaunchedEffect(mapTileRecenterClicked) {
             if (!mapTileRecenterClicked) return@LaunchedEffect
             try {
@@ -348,6 +353,7 @@ fun ArtworkScreen(
               onMapPressChanged = { isMapPressed = it },
               onShowOnMapClick = { onShowOnMapClick(artwork) },
               onRecenterMapClick = { mapTileRecenterClicked = true },
+              mapStyle = mapStyle,
           )
         }
       }
@@ -434,6 +440,7 @@ fun MapTile(
     onMapPressChanged: (Boolean) -> Unit = {},
     onShowOnMapClick: () -> Unit,
     onRecenterMapClick: () -> Unit,
+    mapStyle: MapStyleOptions,
 ) {
   Box(
       modifier =
@@ -454,6 +461,7 @@ fun MapTile(
             },
         // No zoom buttons: they sat where the V2 mockup puts the recenter button, and pinch and
         // double-tap zoom still work on such a small map.
+        properties = MapProperties(mapStyleOptions = mapStyle),
         uiSettings = MapUiSettings(mapToolbarEnabled = false, zoomControlsEnabled = false),
         cameraPositionState = cameraPositionState,
     ) {
