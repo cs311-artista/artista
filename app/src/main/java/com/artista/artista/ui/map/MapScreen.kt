@@ -42,7 +42,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -66,7 +65,6 @@ import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.Coordinate
-import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
 import com.artista.artista.resources.C
@@ -99,6 +97,8 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Contains test tags used by the map screen.
@@ -219,7 +219,7 @@ fun MapScreen(
   val isRouteActive = routeUiState is RouteUiState.Success && !hasArrived
   val context = LocalContext.current
   val userLocation = uiState.userLocation
-  val mapStyle by rememberUpdatedState(MapStyleOptions(MAP_STYLE_JSON))
+  val mapStyle = remember { MapStyleOptions(MAP_STYLE_JSON) }
   val cameraPositionState = rememberCameraPositionState {
     position =
         uiState.lastCamera?.let {
@@ -934,26 +934,17 @@ internal fun cameraPositionFor(userLocation: UserLocation?): CameraPosition {
   return CameraPosition.fromLatLngZoom(target, zoom)
 }
 
-/**
- * Builds camera position for the [Location].
- *
- * @param location location, or null if no location is available.
- * @return Camera position centered on the user or the default map location.
- * @author Felix Burchardt
- */
-internal fun cameraPositionFor(location: Location?): CameraPosition {
-  return cameraPositionFor(location?.let { UserLocation(it.latitude, it.longitude) })
-}
-
 private fun CameraPosition.toMapCamera() = MapCamera(target.latitude, target.longitude, zoom)
 
 private suspend fun CameraPositionState.animateOrMoveTo(target: CameraPosition) {
-  try {
-    animate(CameraUpdateFactory.newCameraPosition(target))
-  } catch (cancellation: CancellationException) {
-    throw cancellation
-  } catch (_: Exception) {
-    position = target
+  withContext(Dispatchers.Main.immediate) {
+    try {
+      animate(CameraUpdateFactory.newCameraPosition(target))
+    } catch (cancellation: CancellationException) {
+      throw cancellation
+    } catch (_: Exception) {
+      position = target
+    }
   }
 }
 

@@ -43,7 +43,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -316,7 +315,7 @@ fun ArtworkScreen(
                   )
                 }
           }
-          val mapStyle by rememberUpdatedState(MapStyleOptions(MAP_STYLE_JSON))
+          val mapStyle = remember { MapStyleOptions(MAP_STYLE_JSON) }
           LaunchedEffect(mapTileRecenterClicked) {
             if (!mapTileRecenterClicked) return@LaunchedEffect
             try {

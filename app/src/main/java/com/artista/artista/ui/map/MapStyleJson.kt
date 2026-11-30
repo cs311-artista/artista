@@ -4,6 +4,6 @@ package com.artista.artista.ui.map
 const val MAP_STYLE_JSON =
     """
     [
-      { "featureType": "poi", "stylers": [{ "visibility": "off" }] },
+      { "featureType": "poi", "stylers": [{ "visibility": "off" }] }
     ]
     """
