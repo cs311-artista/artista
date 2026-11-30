@@ -14,10 +14,14 @@ import com.artista.artista.model.authentication.AuthRepositoryProvider
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.map.Coordinate
+import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.model.user.UserRepositoryProvider
+import com.artista.artista.model.walking.WalkingRoute
+import com.artista.artista.model.walking.WalkingRouteRepository
 import com.artista.artista.resources.C
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.FakeGoogleCredentialProvider
@@ -61,6 +65,17 @@ class ArtistaAppSessionGateTest {
   // One repository for both roles keeps the graph's dependencies trivial: the gate is what is
   // under test, not what the screens below it display.
   private val artworks = ArtworkRepositoryLocal()
+
+  private val walkingRoutes =
+      object : WalkingRouteRepository {
+        override suspend fun getWalkingRoute(
+            origin: Coordinate,
+            destination: Coordinate,
+        ): WalkingRoute =
+            throw AppException.Unknown("Walking routes are not used in session gate tests")
+      }
+
+  private val addressRepository = FakeAddressRepository()
 
   @Before
   fun setUp() {
@@ -241,6 +256,8 @@ class ArtistaAppSessionGateTest {
           credentialProvider = credentialProvider,
           wikiDataRepository = artworks,
           savedArtworksRepository = artworks,
+          walkingRouteRepository = walkingRoutes,
+          addressRepository = addressRepository,
       )
     }
   }
