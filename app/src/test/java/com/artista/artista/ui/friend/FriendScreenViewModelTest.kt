@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -145,6 +146,21 @@ class FriendScreenViewModelTest {
     assertNull(state.errorMessageResId)
     assertFalse(state.isLoading)
     assertEquals(listOf(PICASSO_ID), state.artists.map { it.uid })
+  }
+
+  // Only meant for coverage: the factory is boilerplate with no behavior of its own.
+  /** Verifies that the factory creates the ViewModel it is meant for. */
+  @Test
+  fun provideFactory_createsFriendScreenViewModel() {
+    val factory =
+        FriendScreenViewModel.provideFactory(
+            FRIEND_UID,
+            userRepository,
+            savedArtworksRepository,
+            catalog,
+        )
+
+    assertNotNull(factory.create(FriendScreenViewModel::class.java))
   }
 
   /**
