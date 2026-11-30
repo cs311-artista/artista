@@ -218,14 +218,12 @@ internal object Dimensions {
   val mapArtworkCardImageSpacing = 6.dp
   val mapArtworkCardCompactVerticalPadding = 4.dp
 
-  /** Height of Google's zoom-control strip, which is not a Compose element. */
-  val mapZoomControlsHeight = 96.dp
+  /** Padding for the recenter button on the right side of the map. */
   val mapRecenterButtonEndPadding = 16.dp
   val mapRecenterButtonSpacing = 12.dp
 
   /** Keeps the recenter button above the map's bottom content padding and the zoom controls. */
-  val mapRecenterButtonBottomPadding =
-      bottomMapToolBarPadding + mapZoomControlsHeight + mapRecenterButtonSpacing
+  val mapRecenterButtonBottomPadding = bottomMapToolBarPadding + mapRecenterButtonSpacing
 
   // Map route overlays.
   val mapRouteOverlayHorizontalPadding = 16.dp

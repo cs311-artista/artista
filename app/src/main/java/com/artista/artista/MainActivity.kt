@@ -286,7 +286,7 @@ fun ArtistaNavHost(
               ),
       )
   val showArtworkOnMap: (Artwork) -> Unit = { artwork ->
-    mapViewModel.selectArtwork(artwork)
+    mapViewModel.focusArtwork(artwork)
     navigationActions.navigateTo(Tab.Map.destination)
   }
 

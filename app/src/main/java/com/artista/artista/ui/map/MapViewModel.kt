@@ -26,6 +26,7 @@ import com.artista.artista.model.walking.advanceProgress
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.model.walking.pathLengthMeters
 import com.artista.artista.model.walking.trimPath
+import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlin.time.Duration.Companion.milliseconds
@@ -40,6 +41,8 @@ import kotlinx.coroutines.flow.update
 /** Minimum time between two route recalculation requests. */
 const val RECALCULATE_COOLDOWN_MS = 15_000L
 
+data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Float)
+
 /**
  * Stores the location state displayed by the map.
  *
@@ -49,6 +52,9 @@ const val RECALCULATE_COOLDOWN_MS = 15_000L
  * @property hasLocationPermission Indicates whether the app has location permissions.
  * @property errorMsg Resource ID for the error message, or null when no error exists.
  * @property selectedArtwork Artwork whose card is currently shown, or null when no pin is selected.
+ * @property isFollowingUser Indicates whether the map is following the user's location.
+ * @property lastCamera The last camera position, or null if not available.
+ * @property pendingCamera The pending camera position, or null if not available.
  * @author Felix Burchardt
  */
 data class MapViewUiState(
@@ -58,6 +64,9 @@ data class MapViewUiState(
     val hasLocationPermission: Boolean = false,
     @param:StringRes val errorMsg: Int? = null,
     val selectedArtwork: Artwork? = null,
+    val isFollowingUser: Boolean = true,
+    val lastCamera: MapCamera? = null,
+    val pendingCamera: MapCamera? = null,
 )
 
 /**
@@ -525,7 +534,21 @@ class MapViewModel(
     if (_routeUiState.value != RouteUiState.Idle) {
       clearRoute()
     }
-    _uiState.update { it.copy(selectedArtwork = artwork) }
+    selectAndFocus(artwork)
+  }
+
+  /**
+   * Focuses [artwork] on the map without toggling: unlike [selectArtwork], asking for the artwork
+   * that is already selected keeps it selected, and moves the camera to it.
+   */
+  fun focusArtwork(artwork: Artwork) {
+    if (isRoutingTo(artwork)) {
+      // Keep the route; just bring the artwork into view.
+      selectAndFocus(artwork)
+      return
+    }
+    if (_routeUiState.value != RouteUiState.Idle) clearRoute()
+    selectAndFocus(artwork)
   }
 
   fun unselectArtwork() {
@@ -568,7 +591,7 @@ class MapViewModel(
    * @author patrickmcdan
    */
   fun loadRouteTo(artwork: Artwork) {
-    _uiState.update { it.copy(selectedArtwork = artwork) }
+    selectAndFocus(artwork)
     if (isRoutingTo(artwork)) return
     requestRoute(artwork)
   }
@@ -683,6 +706,69 @@ class MapViewModel(
     ) {
       val location = locationProvider.getUserLocation()
       updateUserLocation(UserLocation(location.latitude, location.longitude))
+    }
+  }
+
+  /**
+   * Remembers where the camera was, so returning to the map doesn't reset it.
+   *
+   * @param camera the camera position after the user moved it
+   * @author 5kyPhy
+   */
+  fun onCameraSettled(camera: MapCamera) {
+    _uiState.update { it.copy(lastCamera = camera) }
+  }
+
+  /**
+   * Stops the camera from following the device location (the user moved the map).
+   *
+   * @author 5hyPhy
+   */
+  fun stopFollowingUser() {
+    _uiState.update { if (it.isFollowingUser) it.copy(isFollowingUser = false) else it }
+  }
+
+  /**
+   * Follows the device location again and moves the camera to it right away.
+   *
+   * @author 5kyPhy
+   */
+  fun followUser() {
+    _uiState.update { state ->
+      state.copy(
+          isFollowingUser = true,
+          pendingCamera =
+              state.userLocation?.let {
+                MapCamera(it.latitude, it.longitude, C.Constants.USER_LOCATION_ZOOM)
+              },
+      )
+    }
+  }
+
+  /**
+   * Consumes the pending camera, removing it from the UI state.
+   *
+   * @author 5kyPhy
+   */
+  fun consumePendingCamera() {
+    _uiState.update { it.copy(pendingCamera = null) }
+  }
+
+  /**
+   * Selects [artwork], stops following the user and asks the camera to move to it.
+   *
+   * @author 5kyPhy
+   */
+  private fun selectAndFocus(artwork: Artwork) {
+    _uiState.update {
+      it.copy(
+          selectedArtwork = artwork,
+          isFollowingUser = false,
+          pendingCamera =
+              artwork.location?.let { l ->
+                MapCamera(l.latitude, l.longitude, C.Constants.USER_LOCATION_ZOOM)
+              },
+      )
     }
   }
 

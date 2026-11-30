@@ -37,12 +37,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -84,6 +86,7 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.maps.android.compose.CameraMoveStartedReason
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
@@ -215,7 +218,10 @@ fun MapScreen(
   val userLocation = uiState.userLocation
   val latestRouteUiState by rememberUpdatedState(routeUiState)
   val cameraPositionState = rememberCameraPositionState {
-    position = cameraPositionFor(userLocation = null)
+    position =
+        uiState.lastCamera?.let {
+          CameraPosition.fromLatLngZoom(LatLng(it.latitude, it.longitude), it.zoom)
+        } ?: cameraPositionFor(userLocation)
   }
 
   var locationAcquisitionRequested by remember { mutableStateOf(false) }
@@ -250,17 +256,38 @@ fun MapScreen(
     errorMessage?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
   }
 
-  // Recenter map when user location changes.
-  // Only recenter when no route is currently displayed, so the user can explore the map without
-  // being interrupted by the camera moving back to their location.
-  LaunchedEffect(userLocation) {
-    userLocation?.let {
-      if (latestRouteUiState !is RouteUiState.Success && uiState.selectedArtwork == null) {
-        cameraPositionState.position = cameraPositionFor(it)
-      } else if (uiState.selectedArtwork != null) {
-        cameraPositionState.position = cameraPositionFor(uiState.selectedArtwork?.location)
-      }
+  // Follow the device while following is on. On first launch this also covers the case where the
+  // location arrives after the map is already shown.
+  LaunchedEffect(userLocation, uiState.isFollowingUser) {
+    if (uiState.isFollowingUser && userLocation != null) {
+      cameraPositionState.position = cameraPositionFor(userLocation)
     }
+  }
+
+  // One-shot camera requests (pin tap, "show on map", route start, recenter).
+  LaunchedEffect(uiState.pendingCamera) {
+    uiState.pendingCamera?.let {
+      cameraPositionState.position =
+          CameraPosition.fromLatLngZoom(LatLng(it.latitude, it.longitude), it.zoom)
+      mapViewModel.consumePendingCamera()
+    }
+  }
+
+  // A user gesture turns following off; a settled camera is remembered for the next visit.
+  LaunchedEffect(cameraPositionState) {
+    snapshotFlow { cameraPositionState.isMoving }
+        .collect { moving ->
+          if (moving) {
+            if (cameraPositionState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE) {
+              mapViewModel.stopFollowingUser()
+            }
+          } else {
+            mapViewModel.onCameraSettled(cameraPositionState.position.toMapCamera())
+          }
+        }
+  }
+  DisposableEffect(cameraPositionState) {
+    onDispose { mapViewModel.onCameraSettled(cameraPositionState.position.toMapCamera()) }
   }
 
   var mapSize by remember { mutableStateOf(IntSize.Zero) }
@@ -294,6 +321,7 @@ fun MapScreen(
                 mapToolbarEnabled = false,
                 // The app draws its own recenter control; Google's sits under the artwork card.
                 myLocationButtonEnabled = false,
+                zoomControlsEnabled = false,
             ),
         contentPadding =
             PaddingValues(
@@ -339,7 +367,7 @@ fun MapScreen(
 
     if (userLocation != null) {
       MapRecenterButton(
-          onClick = { cameraPositionState.position = cameraPositionFor(userLocation) },
+          onClick = mapViewModel::followUser,
           modifier =
               Modifier.align(Alignment.BottomEnd)
                   .padding(
@@ -903,6 +931,8 @@ internal fun cameraPositionFor(location: Location?): CameraPosition {
   return cameraPositionFor(location?.let { UserLocation(it.latitude, it.longitude) })
 }
 
+private fun CameraPosition.toMapCamera() = MapCamera(target.latitude, target.longitude, zoom)
+
 /**
  * Previews the map screen layout.
  *
@@ -924,7 +954,6 @@ internal fun MapScreenPreview() {
                         locationProvider = UserLocationProvider(locationClient),
                     )
             ),
-        onDetailsButtonClicked = {},
     )
   }
 }
