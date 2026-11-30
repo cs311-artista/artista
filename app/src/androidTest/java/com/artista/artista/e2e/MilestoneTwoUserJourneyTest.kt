@@ -8,7 +8,10 @@ import android.annotation.SuppressLint
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -54,6 +57,7 @@ import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.preferences.ArtistPreferencesTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
+import com.artista.artista.ui.search.SearchScreenTestTags
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -146,6 +150,7 @@ class MilestoneTwoUserJourneyTest {
   fun milestoneTwoJourney_persistsProfileAndArtistPreference() {
     signIn()
     searchForArtwork()
+    openArtworkThenGoBack()
     openArtworkAndVerifyDetails(firstArtworkTitle)
     openArtworkAndVerifyDetails(secondArtworkTitle)
     saveArtwork(firstArtworkTitle)
@@ -259,6 +264,44 @@ class MilestoneTwoUserJourneyTest {
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
+  }
+
+  /** Matches only the clickable artwork tile, not its inner save/map/title/artist/image nodes. */
+  private val isArtworkTile =
+      SemanticsMatcher("is an artwork tile") { node ->
+        val tag =
+            node.config.getOrNull(SemanticsProperties.TestTag) ?: return@SemanticsMatcher false
+        val innerPrefixes = listOf("save_button_", "map_button_", "title_", "artist_", "image_")
+        tag.startsWith("artwork_tile_") &&
+            innerPrefixes.none { tag.removePrefix("artwork_tile_").startsWith(it) }
+      }
+
+  /**
+   * Opens the first artwork of the search results, goes back, and verifies that artworks are still
+   * displayed. Assumes [searchForArtwork] has been called.
+   */
+  private fun openArtworkThenGoBack() {
+    waitUntil("search results to contain an artwork tile") {
+      composeTestRule
+          .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+    composeTestRule
+        .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))[0]
+        .performScrollTo()
+        .performClick()
+
+    waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+    onDisplayed(ArtworkTestTags.BACK_BUTTON).performClick()
+
+    waitUntil("artworks to be displayed again after going back") {
+      composeTestRule
+          .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+    composeTestRule.onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))[0].assertIsDisplayed()
   }
 
   /** Saves the artwork titled [title] from the Overview and remembers it for later checks. */

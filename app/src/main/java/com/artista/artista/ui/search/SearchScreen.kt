@@ -554,8 +554,10 @@ private fun SearchInput(
   }
 
   LaunchedEffect(Unit) {
-    focusRequester.requestFocus()
-    keyboardController?.show()
+    if (expanded) {
+      focusRequester.requestFocus()
+      keyboardController?.show()
+    }
   }
 
   LaunchedEffect(textFieldState) {

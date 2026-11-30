@@ -61,7 +61,7 @@ import kotlinx.coroutines.flow.update
  */
 data class SearchScreenUiState(
     val selectedTab: SearchTab = SearchTab.ARTWORKS,
-    val isSuggesting: Boolean = false,
+    val isSuggesting: Boolean = true,
     val query: String = "",
     val selection: TextRange = TextRange.Zero,
     val typeValues: List<ArtworkType> = ArtworkType.entries,
