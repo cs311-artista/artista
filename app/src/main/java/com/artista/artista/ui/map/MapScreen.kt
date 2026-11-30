@@ -1,5 +1,4 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
-
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.map
@@ -65,6 +64,7 @@ import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.Coordinate
+import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
 import com.artista.artista.resources.C
@@ -214,7 +214,9 @@ fun MapScreen(
   val context = LocalContext.current
   val userLocation = uiState.userLocation
   val latestRouteUiState by rememberUpdatedState(routeUiState)
-  val cameraPositionState = rememberCameraPositionState { position = cameraPositionFor(null) }
+  val cameraPositionState = rememberCameraPositionState {
+    position = cameraPositionFor(userLocation = null)
+  }
 
   var locationAcquisitionRequested by remember { mutableStateOf(false) }
 
@@ -253,8 +255,10 @@ fun MapScreen(
   // being interrupted by the camera moving back to their location.
   LaunchedEffect(userLocation) {
     userLocation?.let {
-      if (latestRouteUiState !is RouteUiState.Success) {
+      if (latestRouteUiState !is RouteUiState.Success && uiState.selectedArtwork == null) {
         cameraPositionState.position = cameraPositionFor(it)
+      } else if (uiState.selectedArtwork != null) {
+        cameraPositionState.position = cameraPositionFor(uiState.selectedArtwork?.location)
       }
     }
   }
@@ -355,7 +359,12 @@ fun MapScreen(
         onRetryRoute = mapViewModel::retryRoute,
         onRecalculateRoute = mapViewModel::recalculateRoute,
         hasArrived = hasArrived,
-        onDetailsButtonClicked = onDetailsButtonClicked,
+        onDetailsButtonClicked = { artwork ->
+          // Before moving to the ArtworkScreen, the selected Artwork must be set to null in the
+          // uiState, as otherwise the uiState keeps the artwork as selected.
+          mapViewModel.unselectArtwork()
+          onDetailsButtonClicked(artwork)
+        },
         modifier =
             Modifier.align(Alignment.TopCenter)
                 .padding(
@@ -881,6 +890,17 @@ internal fun cameraPositionFor(userLocation: UserLocation?): CameraPosition {
   val zoom =
       if (userLocation == null) C.Constants.DEFAULT_MAP_ZOOM else C.Constants.USER_LOCATION_ZOOM
   return CameraPosition.fromLatLngZoom(target, zoom)
+}
+
+/**
+ * Builds camera position for the [Location].
+ *
+ * @param location location, or null if no location is available.
+ * @return Camera position centered on the user or the default map location.
+ * @author Felix Burchardt
+ */
+internal fun cameraPositionFor(location: Location?): CameraPosition {
+  return cameraPositionFor(location?.let { UserLocation(it.latitude, it.longitude) })
 }
 
 /**
