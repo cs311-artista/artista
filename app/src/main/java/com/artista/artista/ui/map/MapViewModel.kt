@@ -737,10 +737,6 @@ class MapViewModel(
     _uiState.update { state ->
       state.copy(
           isFollowingUser = true,
-          pendingCamera =
-              state.userLocation?.let {
-                MapCamera(it.latitude, it.longitude, C.Constants.USER_LOCATION_ZOOM)
-              },
       )
     }
   }

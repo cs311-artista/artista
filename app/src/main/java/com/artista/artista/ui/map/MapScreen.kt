@@ -88,6 +88,7 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.CameraMoveStartedReason
+import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
@@ -97,6 +98,7 @@ import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 
 /**
  * Contains test tags used by the map screen.
@@ -261,16 +263,23 @@ fun MapScreen(
   // location arrives after the map is already shown.
   LaunchedEffect(userLocation, uiState.isFollowingUser) {
     if (uiState.isFollowingUser && userLocation != null) {
-      cameraPositionState.position = cameraPositionFor(userLocation)
+      cameraPositionState.animateOrMoveTo(cameraPositionFor(userLocation))
     }
   }
 
   // One-shot camera requests (pin tap, "show on map", route start, recenter).
   LaunchedEffect(uiState.pendingCamera) {
-    uiState.pendingCamera?.let {
-      cameraPositionState.position =
-          CameraPosition.fromLatLngZoom(LatLng(it.latitude, it.longitude), it.zoom)
-      mapViewModel.consumePendingCamera()
+    val request = uiState.pendingCamera ?: return@LaunchedEffect
+    try {
+      cameraPositionState.animateOrMoveTo(
+          CameraPosition.fromLatLngZoom(LatLng(request.latitude, request.longitude), request.zoom)
+      )
+    } finally {
+      // Consumed only after the animation, because consuming resets this effect's key and would
+      // cancel the animation. In `finally` so a user gesture that cancels the animation doesn't
+      // leave a stale request that jumps the camera when you return to the map. The equality
+      // check keeps a newer request, which is what cancelled this one, from being consumed.
+      if (uiState.pendingCamera == request) mapViewModel.consumePendingCamera()
     }
   }
 
@@ -937,6 +946,16 @@ internal fun cameraPositionFor(location: Location?): CameraPosition {
 }
 
 private fun CameraPosition.toMapCamera() = MapCamera(target.latitude, target.longitude, zoom)
+
+private suspend fun CameraPositionState.animateOrMoveTo(target: CameraPosition) {
+  try {
+    animate(CameraUpdateFactory.newCameraPosition(target))
+  } catch (cancellation: CancellationException) {
+    throw cancellation
+  } catch (_: Exception) {
+    position = target
+  }
+}
 
 /**
  * Previews the map screen layout.
