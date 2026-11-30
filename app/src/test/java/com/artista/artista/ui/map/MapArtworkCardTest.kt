@@ -22,12 +22,17 @@ import coil3.test.FakeImageLoaderEngine
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
+import com.artista.artista.model.artwork.ArtworkRepositoryProvider
+import com.artista.artista.model.error.AppException
+import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.walking.WalkingRoute
+import com.artista.artista.model.walking.WalkingRouteRepository
 import com.artista.artista.ui.artwork.IMAGE_URL
 import com.artista.artista.ui.artwork.installFakeImageLoader
 import com.artista.artista.ui.theme.ArtistaTheme
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -332,6 +337,37 @@ class MapArtworkCardTest {
   }
 
   @Test
+  fun artworkCard_whenDetailsButtonIsClicked_unselectsArtworkAndInvokes_onDetailsButtonClicked() {
+    var detailsButtonClicked = false
+    val artwork = artwork()
+    ArtworkRepositoryProvider.populateAPI(listOf(artwork))
+    val mapViewModel =
+        MapViewModel(
+            wikiDataRepository = ArtworkRepositoryProvider.mockRepository,
+            savedArtworksRepository = ArtworkRepositoryProvider.mockRepository,
+            walkingRouteRepository = FakeWalkingRouteRepository(),
+            locationProvider = FakeLocationProvider(),
+        )
+
+    mapViewModel.selectArtwork(artwork)
+
+    composeTestRule.setContent {
+      ArtistaTheme {
+        MapScreen(
+            mapViewModel = mapViewModel,
+            onDetailsButtonClicked = { detailsButtonClicked = true },
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_DETAILS).performClick()
+    composeTestRule.waitForIdle()
+
+    assert(mapViewModel.uiState.selectedArtwork == null)
+    assertTrue(detailsButtonClicked)
+  }
+
+  @Test
   fun routeOverlay_whenArrived_hidesDismissAndShowsCloseButton() {
     var cleared = false
     val destination = artwork()
@@ -393,4 +429,41 @@ class MapArtworkCardTest {
           dimension = null,
           imageUrl = imageUrl,
       )
+
+  /**
+   * Controls route completion per invocation so tests can observe cancellation and ordering.
+   *
+   * Each blocked call waits on its own gate; recorded coordinates and configured failures let tests
+   * verify the exact request sent by the ViewModel.
+   */
+  private class FakeWalkingRouteRepository(
+      var route: WalkingRoute = WalkingRoute(emptyList(), 1.minutes, 1),
+      var exception: AppException? = null,
+      var blockCalls: Boolean = false,
+  ) : WalkingRouteRepository {
+    private val releaseSignals = mutableListOf<CompletableDeferred<Unit>>()
+    var callCount = 0
+    var origin: Coordinate? = null
+    var destination: Coordinate? = null
+
+    override suspend fun getWalkingRoute(
+        origin: Coordinate,
+        destination: Coordinate,
+    ): WalkingRoute {
+      callCount++
+      this.origin = origin
+      this.destination = destination
+      if (blockCalls) {
+        val releaseSignal = CompletableDeferred<Unit>()
+        releaseSignals += releaseSignal
+        releaseSignal.await()
+      }
+      exception?.let { throw it }
+      return route
+    }
+
+    fun release(index: Int) {
+      releaseSignals[index].complete(Unit)
+    }
+  }
 }
