@@ -82,6 +82,8 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import java.text.DateFormat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Provides stable semantics test tags for ArtworkScreen UI tests.
@@ -529,15 +531,17 @@ internal suspend fun recenterCamera(
     location: LatLng,
     onFinished: () -> Unit,
 ) {
-  try {
-    cameraPositionState.animate(
-        CameraUpdateFactory.newLatLngZoom(
-            location,
-            C.Constants.DEFAULT_MAP_ZOOM,
-        )
-    )
-  } finally {
-    onFinished()
+  withContext(Dispatchers.Main.immediate) {
+    try {
+      cameraPositionState.animate(
+          CameraUpdateFactory.newLatLngZoom(
+              location,
+              C.Constants.DEFAULT_MAP_ZOOM,
+          )
+      )
+    } finally {
+      onFinished()
+    }
   }
 }
 
