@@ -31,7 +31,7 @@ class MapScreenTest {
    */
   @Test
   fun cameraPositionFor_withoutUserLocation_usesDefaultCenter() {
-    val camera = cameraPositionFor(null)
+    val camera = cameraPositionFor(userLocation = null)
 
     assertEquals(C.Constants.DEFAULT_MAP_LAT, camera.target.latitude, COORDINATE_TOLERANCE)
     assertEquals(C.Constants.DEFAULT_MAP_LONG, camera.target.longitude, COORDINATE_TOLERANCE)

@@ -109,7 +109,9 @@ class ArtworkScreenLayoutTest {
             FakeAddressRepository(),
         )
     composeTestRule.setContent {
-      MaterialTheme { ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}) }
+      MaterialTheme {
+        ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}, onShowOnMapClick = {})
+      }
     }
     // Before the artwork is loaded, the loading indicator replaces the whole content.
     composeTestRule.waitUntilDoesNotExist(
