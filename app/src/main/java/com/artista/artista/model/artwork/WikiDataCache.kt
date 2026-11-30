@@ -9,6 +9,8 @@ import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Thread-safe LRU cache whose entries also expire after [ttl].
@@ -53,6 +55,8 @@ internal class TtlCache<K : Any, V : Any>(
   }
 
   @Synchronized fun clear() = entries.clear()
+
+  val loadLock = Mutex()
 }
 
 /**
@@ -61,11 +65,17 @@ internal class TtlCache<K : Any, V : Any>(
  * The lock is never held while [load] runs, so a slow request cannot block other cache users. If
  * [load] throws, nothing is cached.
  */
-internal inline fun <K : Any, V : Any> TtlCache<K, V>.getOrLoad(key: K, load: () -> V): V {
+internal suspend inline fun <K : Any, V : Any> TtlCache<K, V>.getOrLoad(key: K, load: () -> V): V {
   get(key)?.let {
     return it
+  } // fast path, no suspension on a hit
+
+  return loadLock.withLock {
+    get(key)?.let {
+      return it
+    } // re-check: someone may have filled it while we waited
+    load().also { put(key, it) }
   }
-  return load().also { put(key, it) }
 }
 
 internal data class SearchAreaKey(val area: SearchArea, val types: Set<ArtworkType>, val limit: Int)

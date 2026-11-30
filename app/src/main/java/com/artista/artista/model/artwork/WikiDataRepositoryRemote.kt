@@ -2,6 +2,7 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.artwork
 
+import android.util.Log
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
 import com.artista.artista.model.artist.ArtistId
@@ -632,16 +633,55 @@ class WikiDataRepositoryRemote(
               .build()
 
       try {
+        Log.d("Wikidata", "Starting Wikidata GET request: ${request.url}")
+
         client.newCall(request).await().use { response ->
+          Log.d(
+              "Wikidata",
+              """
+            Response received:
+            URL: ${request.url}
+            Status: ${response.code}
+            Message: ${response.message}
+            Successful: ${response.isSuccessful}
+            Retry-After: ${response.header("Retry-After")}
+            Content-Type: ${response.header("Content-Type")}
+            Content-Length: ${response.header("Content-Length")}
+            Headers: ${response.headers}
+            """
+                  .trimIndent(),
+          )
+
           if (!response.isSuccessful) {
             guard.record(response.code, response.header("Retry-After")?.toLongOrNull())
+
+            val errorBody = response.peekBody(8192).string()
+
+            Log.e(
+                "Wikidata",
+                "HTTP error ${response.code}: $errorBody",
+            )
 
             throw AppException.Network(
                 "Wikidata GET request failed with status ${response.code}: ${response.message}"
             )
           }
-          response.body?.string()
-              ?: throw AppException.InvalidData("Wikidata GET response body was empty")
+          val body = response.body?.string()
+          if (body.isNullOrEmpty()) {
+            Log.e(
+                "Wikidata",
+                "Response body was empty. Status: ${response.code}, URL: ${request.url}",
+            )
+
+            throw AppException.InvalidData("Wikidata GET response body was empty")
+          }
+
+          Log.d(
+              "Wikidata",
+              "Successfully read response body. Size: ${body.length} characters",
+          )
+
+          body
         }
       } catch (exception: AppException) {
         throw exception
