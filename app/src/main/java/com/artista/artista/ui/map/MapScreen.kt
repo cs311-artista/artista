@@ -943,7 +943,9 @@ private suspend fun CameraPositionState.animateOrMoveTo(target: CameraPosition) 
     } catch (cancellation: CancellationException) {
       throw cancellation
     } catch (_: Exception) {
-      position = target
+      // The animation was interrupted (typically the user grabbed the map) or is unavailable.
+      // Don't call moveCamera here: from inside the SDK's cancel callback it throws
+      // "Camera moved during a cancellation", and snapping would fight the user's gesture.
     }
   }
 }

@@ -16,10 +16,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -46,6 +49,7 @@ import kotlin.time.Duration.Companion.minutes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -397,6 +401,29 @@ class MapScreenTest {
     }
   }
 
+  @Test
+  fun panningMapScreen_deactivates_userPositionFollowing() {
+    val mapViewModel =
+        MapViewModel(
+            ArtworkRepositoryProvider.mockRepository,
+            ArtworkRepositoryProvider.mockRepository,
+            WalkingRouteRepositoryRemote(),
+            FakeLocationProvider(),
+        )
+    composeTestRule.setContent { ArtistaTheme { MapScreen(mapViewModel = mapViewModel) } }
+
+    composeTestRule.waitUntil(TIMEOUT_MILLIS) {
+      composeTestRule.onNodeWithTag(MapScreenTestTags.MAP).isDisplayed()
+    }
+
+    assertTrue(mapViewModel.uiState.isFollowingUser)
+    composeTestRule.onNodeWithTag(MapScreenTestTags.MAP).performTouchInput {
+      swipeUp(centerY, centerY - 100f)
+    }
+    composeTestRule.waitForIdle()
+    assertTrue(!mapViewModel.uiState.isFollowingUser)
+  }
+
   private fun setRouteOverlay(
       routeUiState: RouteUiState,
       onClearRoute: () -> Unit = {},
@@ -434,6 +461,7 @@ class MapScreenTest {
   private companion object {
     const val MOCK_LATITUDE = C.Constants.DEFAULT_MAP_LAT
     const val MOCK_LONGITUDE = C.Constants.DEFAULT_MAP_LONG
+    const val TIMEOUT_MILLIS = 5_000L
   }
 
   private fun mockDeviceLocation(): Location =
