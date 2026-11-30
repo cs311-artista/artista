@@ -1,6 +1,7 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.profile
 
+import androidx.lifecycle.ViewModel
 import com.artista.artista.MainDispatcherRule
 import com.artista.artista.R
 import com.artista.artista.model.artwork.Artwork
@@ -22,7 +23,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -96,10 +99,51 @@ class ProfilePicturePickerViewModelTest {
     assertNull(viewModel.uiState.value.currentPhotoSource)
   }
 
+  /** Checks that a blank picture URL is no picture: it has nothing to display and no owner. */
+  @Test
+  fun start_withABlankPictureUrl_exposesNoPictureAndNoOwner() = runTest {
+    userRepository.store(User(uid = userId, photoUrl = "   ", preference = UserPreference()))
+
+    startPicker()
+
+    assertNull(viewModel.uiState.value.currentPhotoUrl)
+    assertNull(viewModel.uiState.value.currentPhotoSource)
+  }
+
+  /**
+   * Checks that a user whose profile document does not exist yet is not reported as a failure.
+   *
+   * The picker opens on the first sign-in of an account whose profile is still being created, so a
+   * missing document is a user who set no picture, not a load that went wrong.
+   */
+  @Test
+  fun start_whenTheProfileIsMissing_offersNoPicture() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+
+    startPicker()
+
+    val state = viewModel.uiState.value
+    assertNull(state.currentPhotoUrl)
+    assertNull(state.currentPhotoSource)
+    assertFalse(state.hasLoadFailed)
+    assertEquals(listOf(monaLisa), state.artworks)
+  }
+
   /** Checks that an artwork without an image is not offered: it holds no picture to store. */
   @Test
   fun start_withArtworksWithoutImages_hidesThem() = runTest {
     savedArtworksRepository.savedList = listOf(monaLisa, headlessStatue)
+
+    startPicker()
+
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+  }
+
+  /** Checks that an artwork whose image is blank is hidden like one without an image. */
+  @Test
+  fun start_withABlankArtworkImage_hidesIt() = runTest {
+    savedArtworksRepository.savedList =
+        listOf(monaLisa, artwork("blankImage", "Blank Image", imageUrl = "   "))
 
     startPicker()
 
@@ -113,6 +157,22 @@ class ProfilePicturePickerViewModelTest {
 
     assertTrue(viewModel.uiState.value.isEmpty)
     assertFalse(viewModel.uiState.value.hasLoadFailed)
+  }
+
+  /**
+   * Checks that a picker is empty only once it has loaded, succeeded, and found nothing.
+   *
+   * A spinner and a failure both show no artwork, so without these the screen would invite the user
+   * to save one while it is still loading or after a failure.
+   */
+  @Test
+  fun isEmpty_whenLoadingFailedOrFilled_isFalse() {
+    assertFalse(ProfilePicturePickerUiState(isLoading = true).isEmpty)
+    assertFalse(ProfilePicturePickerUiState(isLoading = false, hasLoadFailed = true).isEmpty)
+    assertFalse(
+        ProfilePicturePickerUiState(isLoading = false, artworks = listOf(monaLisa)).isEmpty,
+    )
+    assertTrue(ProfilePicturePickerUiState(isLoading = false).isEmpty)
   }
 
   /** Checks that a load that cannot reach the backend reports it in the app's own vocabulary. */
@@ -192,6 +252,41 @@ class ProfilePicturePickerViewModelTest {
     assertEquals(0, userRepository.writeCount)
   }
 
+  /**
+   * Checks that an artwork holding no picture, or only a blank one, is never written.
+   *
+   * Storing a blank URL would replace the picture the user has with nothing to display.
+   */
+  @Test
+  fun select_withoutAPicture_writesNothing() = runTest {
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    startPicker()
+
+    viewModel.selectArtwork(headlessStatue)
+    viewModel.selectArtwork(artwork("blankImage", "Blank Image", imageUrl = "   "))
+    advanceUntilIdle()
+
+    assertEquals(0, userRepository.writeCount)
+    assertNull(viewModel.uiState.value.currentPhotoUrl)
+    assertFalse(viewModel.uiState.value.isSaving)
+  }
+
+  /** Checks that a pick made while nobody is signed in is dropped instead of written. */
+  @Test
+  fun select_whenSignedOut_writesNothing() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    startPicker()
+    authRepository.setAuthState(null)
+    advanceUntilIdle()
+
+    viewModel.selectArtwork(monaLisa)
+    advanceUntilIdle()
+
+    assertEquals(0, userRepository.writeCount)
+    assertFalse(viewModel.uiState.value.isSaving)
+  }
+
   /** Checks that a failed pick keeps the stored picture and reports the failure. */
   @Test
   fun select_onFailure_keepsTheStoredPicture() = runTest {
@@ -209,6 +304,25 @@ class ProfilePicturePickerViewModelTest {
     assertEquals(PhotoSource.ARTWORK, viewModel.uiState.value.currentPhotoSource)
     assertFalse(viewModel.uiState.value.isSaving)
     assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that clearing the error of a failed pick removes the message and nothing else. */
+  @Test
+  fun clearError_afterAFailedPick_removesOnlyTheMessage() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(pictureOwnedByAnArtwork())
+    userRepository.writeFailure = AppException.Network("offline")
+    startPicker()
+    viewModel.selectArtwork(monaLisa)
+    advanceUntilIdle()
+
+    viewModel.clearErrorMessage()
+
+    val state = viewModel.uiState.value
+    assertNull(state.errorMessageResId)
+    assertEquals(TEST_OTHER_PICTURE_URL, state.currentPhotoUrl)
+    assertEquals(PhotoSource.ARTWORK, state.currentPhotoSource)
+    assertFalse(state.isSaving)
   }
 
   /**
@@ -251,6 +365,22 @@ class ProfilePicturePickerViewModelTest {
     advanceUntilIdle()
 
     assertEquals(listOf(guernica), viewModel.uiState.value.artworks)
+  }
+
+  /** Checks that refreshing while nobody is signed in starts no load at all. */
+  @Test
+  fun refresh_whenSignedOut_loadsNothing() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    startPicker()
+    authRepository.setAuthState(null)
+    advanceUntilIdle()
+    val readsAfterSignOut = userRepository.readCount
+
+    viewModel.refresh()
+    advanceUntilIdle()
+
+    assertEquals(readsAfterSignOut, userRepository.readCount)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
   }
 
   /**
@@ -298,6 +428,37 @@ class ProfilePicturePickerViewModelTest {
     assertNull(userRepository.storedUser(userId)?.photoUrl)
   }
 
+  // ---- Factory ----
+
+  // Only meant for coverage: the factory is boilerplate with no behavior of its own.
+  /** Verifies that the factory creates the ViewModel it is meant for. */
+  @Test
+  fun provideFactory_createsProfilePicturePickerViewModel() {
+    val factory =
+        ProfilePicturePickerViewModel.provideFactory(
+            authRepository,
+            userRepository,
+            savedArtworksRepository,
+        )
+
+    assertNotNull(factory.create(ProfilePicturePickerViewModel::class.java))
+  }
+
+  /** Verifies that the factory refuses a ViewModel class it does not build. */
+  @Test
+  fun provideFactory_forUnknownViewModelClass_throws() {
+    val factory =
+        ProfilePicturePickerViewModel.provideFactory(
+            authRepository,
+            userRepository,
+            savedArtworksRepository,
+        )
+
+    assertThrows(IllegalArgumentException::class.java) {
+      factory.create(OtherViewModel::class.java)
+    }
+  }
+
   /** Creates the ViewModel under test with the fakes, and lets its first load finish. */
   private fun TestScope.startPicker() {
     viewModel =
@@ -328,4 +489,7 @@ class ProfilePicturePickerViewModelTest {
           dimension = null,
           imageUrl = imageUrl,
       )
+
+  /** A ViewModel the picker's factory does not build, used to check that it refuses one. */
+  private class OtherViewModel : ViewModel()
 }
