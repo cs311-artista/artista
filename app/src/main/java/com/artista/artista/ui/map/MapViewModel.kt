@@ -722,7 +722,7 @@ class MapViewModel(
   /**
    * Stops the camera from following the device location (the user moved the map).
    *
-   * @author 5hyPhy
+   * @author 5kyPhy
    */
   fun stopFollowingUser() {
     _uiState.update { if (it.isFollowingUser) it.copy(isFollowingUser = false) else it }
