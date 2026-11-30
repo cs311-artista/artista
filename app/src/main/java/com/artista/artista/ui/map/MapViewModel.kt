@@ -528,6 +528,11 @@ class MapViewModel(
     _uiState.update { it.copy(selectedArtwork = artwork) }
   }
 
+  fun unselectArtwork() {
+    if (uiState.selectedArtwork == null) return
+    _uiState.update { it.copy(selectedArtwork = null) }
+  }
+
   /**
    * Starts a route to the currently selected artwork, when one is selected.
    *
