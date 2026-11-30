@@ -56,6 +56,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,6 +80,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
@@ -218,6 +222,7 @@ fun SearchScreen(
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val searchErrorMessage = uiState.fetchErrorMessageResId?.let { stringResource(it) }
   val saveErrorMessage = uiState.saveErrorMessageResId?.let { stringResource(it) }
   val textFieldState =
@@ -237,6 +242,18 @@ fun SearchScreen(
       Toast.makeText(context, it, Toast.LENGTH_LONG).show()
       viewModel.clearSaveError()
     }
+  }
+
+  // Overview may stay in memory while the artwork screen changes saved-artwork storage. Reload
+  // saved IDs whenever Overview resumes so its bookmark icons reflect those external changes.
+  DisposableEffect(lifecycleOwner, viewModel) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        viewModel.loadSavedArtworks()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
   SearchScreenContent(
@@ -620,7 +637,7 @@ private fun SearchTextField(
   SearchBarDefaults.InputField(
       state = textFieldState,
       onSearch = onSearch,
-      expanded = false,
+      expanded = expanded,
       onExpandedChange = onExpandedChange,
       shape = MaterialTheme.shapes.extraLarge,
       colors =

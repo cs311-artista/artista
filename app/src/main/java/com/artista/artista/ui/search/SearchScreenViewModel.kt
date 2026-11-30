@@ -117,7 +117,6 @@ class SearchScreenViewModel(
   val uiState: StateFlow<SearchScreenUiState> = _uiState.asStateFlow()
 
   init {
-    loadSavedArtworks()
     loadNearbyArtworks()
   }
 
@@ -304,7 +303,7 @@ class SearchScreenViewModel(
 
   // region Loading of local recommendation sources
 
-  private fun loadSavedArtworks() {
+  fun loadSavedArtworks() {
     viewModelScope.launchCatching(
         tag = TAG,
         onError = { error ->
