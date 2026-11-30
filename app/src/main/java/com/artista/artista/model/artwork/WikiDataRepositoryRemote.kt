@@ -11,6 +11,7 @@ import com.artista.artista.model.artist.RemoteArtistRepository
 import com.artista.artista.model.error.AppException
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.collections.forEach
 import kotlin.collections.ifEmpty
 import kotlin.collections.map
@@ -88,7 +89,11 @@ enum class WikiDataItems(val qid: String) {
  */
 class WikiDataRepositoryRemote(
     private val client: OkHttpClient =
-        OkHttpClient().newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build(),
+        OkHttpClient()
+            .newBuilder()
+            .readTimeout(60, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
+            .build(),
     private val jsonResponseParser: JsonResponseParser = JsonResponseParser(),
     private val caches: WikiDataCaches = WikiDataCaches(),
 ) : WikiDataRepository {
