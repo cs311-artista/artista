@@ -318,14 +318,11 @@ fun ArtworkScreen(
           val mapStyle = remember { MapStyleOptions(MAP_STYLE_JSON) }
           LaunchedEffect(mapTileRecenterClicked) {
             if (!mapTileRecenterClicked) return@LaunchedEffect
-            try {
-              mapTileCameraPositionState.animate(
-                  CameraUpdateFactory.newLatLngZoom(
-                      LatLng(artwork.location.latitude, artwork.location.longitude),
-                      C.Constants.DEFAULT_MAP_ZOOM,
-                  )
-              )
-            } finally {
+
+            recenterCamera(
+                cameraPositionState = mapTileCameraPositionState,
+                location = LatLng(artwork.location.latitude, artwork.location.longitude),
+            ) {
               mapTileRecenterClicked = false
             }
           }
@@ -516,6 +513,31 @@ private fun MapTileActionButton(
         tint = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.size(Dimensions.iconSizeMedium),
     )
+  }
+}
+
+/**
+ * Recenters the camera on the artwork marker when the recenter button is clicked.
+ *
+ * @param cameraPositionState the state of the camera position on the map
+ * @param location the location of the artwork marker
+ * @param onFinished callback invoked when the camera animation is finished
+ * @author 5kyPhy
+ */
+internal suspend fun recenterCamera(
+    cameraPositionState: CameraPositionState,
+    location: LatLng,
+    onFinished: () -> Unit,
+) {
+  try {
+    cameraPositionState.animate(
+        CameraUpdateFactory.newLatLngZoom(
+            location,
+            C.Constants.DEFAULT_MAP_ZOOM,
+        )
+    )
+  } finally {
+    onFinished()
   }
 }
 
