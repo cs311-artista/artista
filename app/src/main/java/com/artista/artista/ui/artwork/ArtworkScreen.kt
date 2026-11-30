@@ -92,6 +92,7 @@ object ArtworkTestTags {
   const val BACK_BUTTON = "artwork_back_button"
   const val ARTWORK_TITLE = "artwork_title"
   const val ARTWORK_TOP_BAR_TITLE = "artwork_top_bar_title"
+  const val ARTWORK_MAP_ACTIONS_COLUMN = "artwork_map_actions_column"
   const val ARTWORK_MAP_RECENTER_BUTTON = "artwork_map_recenter_button"
   const val ARTWORK_MAP_SHOW_ON_MAPSCREEN_BUTTON = "artwork_map_show_on_mapscreen_button"
   const val ARTWORK_MAP_HEADER = "artwork_map_header"
@@ -312,13 +313,17 @@ fun ArtworkScreen(
                 }
           }
           LaunchedEffect(mapTileRecenterClicked) {
-            mapTileCameraPositionState.animate(
-                CameraUpdateFactory.newLatLngZoom(
-                    LatLng(artwork.location.latitude, artwork.location.longitude),
-                    C.Constants.DEFAULT_MAP_ZOOM,
-                )
-            )
-            mapTileRecenterClicked = false
+            if (!mapTileRecenterClicked) return@LaunchedEffect
+            try {
+              mapTileCameraPositionState.animate(
+                  CameraUpdateFactory.newLatLngZoom(
+                      LatLng(artwork.location.latitude, artwork.location.longitude),
+                      C.Constants.DEFAULT_MAP_ZOOM,
+                  )
+              )
+            } finally {
+              mapTileRecenterClicked = false
+            }
           }
           val mapTileMarkerState =
               remember(key1 = artwork.uid) {
@@ -468,7 +473,7 @@ fun MapTile(
         modifier =
             Modifier.align(Alignment.BottomEnd)
                 .padding(Dimensions.artworkMapRecenterButtonPadding)
-                .testTag(ArtworkTestTags.ARTWORK_MAP_RECENTER_BUTTON),
+                .testTag(ArtworkTestTags.ARTWORK_MAP_ACTIONS_COLUMN),
     ) {
       MapTileActionButton(
           testTag = ArtworkTestTags.ARTWORK_MAP_SHOW_ON_MAPSCREEN_BUTTON,

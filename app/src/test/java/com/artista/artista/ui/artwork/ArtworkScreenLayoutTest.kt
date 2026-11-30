@@ -3,7 +3,7 @@ package com.artista.artista.ui.artwork
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -69,7 +69,7 @@ class ArtworkScreenLayoutTest {
     composeTestRule
         .onNodeWithTag(ArtworkTestTags.ARTWORK_MAP_RECENTER_BUTTON)
         .assertExists()
-        .assertHasNoClickAction() // flip when #351 lands
+        .assertHasClickAction()
   }
 
   /** Checks that no recenter button exists when the artwork has no location, hence no map. */
