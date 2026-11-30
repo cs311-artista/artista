@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.artwork
@@ -8,7 +10,7 @@ import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkFilter
 import com.artista.artista.model.artwork.ArtworkId
-import com.artista.artista.model.artwork.SavedArtworksRepository
+import com.artista.artista.model.artwork.FakeSavedArtworksRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.map.Location
 import java.time.Instant
@@ -387,49 +389,4 @@ class SavedArtworksViewModelTest {
           location = null,
           dimension = null,
       )
-
-  /** In-memory test double implementing [SavedArtworksRepository]. */
-  private class FakeSavedArtworksRepository : SavedArtworksRepository {
-    /** When set, [getSavedArtworks] throws it. */
-    var loadFailure: Exception? = null
-
-    /** When set, [removeArtworkFromSaved] throws it. */
-    var removeFailure: Exception? = null
-
-    /** Saved artworks stored on the device, returned by [getCachedSavedArtworks]. */
-    var cachedList: List<Artwork> = emptyList()
-
-    /** When set, [getCachedSavedArtworks] throws it. */
-    var cacheFailure: Exception? = null
-
-    /** Saved artworks list returned when [pendingLoads] is empty. */
-    var savedList: List<Artwork> = emptyList()
-
-    /** Answers given to successive loads, each one suspending until the test completes it. */
-    val pendingLoads = ArrayDeque<CompletableDeferred<List<Artwork>>>()
-
-    override suspend fun isArtworkSaved(uid: ArtworkId): Boolean = false
-
-    override suspend fun saveArtwork(artwork: Artwork) = Unit
-
-    override suspend fun removeArtworkFromSaved(uid: ArtworkId) {
-      removeFailure?.let { throw it }
-    }
-
-    override suspend fun getSavedArtworks(): List<Artwork> {
-      loadFailure?.let { throw it }
-      return pendingLoads.removeFirstOrNull()?.await() ?: savedList
-    }
-
-    override suspend fun getSavedArtwork(uid: ArtworkId): Artwork? = savedList.firstOrNull {
-      it.uid == uid
-    }
-
-    override suspend fun getCachedSavedArtwork(uid: ArtworkId): Artwork? = getSavedArtwork(uid)
-
-    override suspend fun getCachedSavedArtworks(): List<Artwork> {
-      cacheFailure?.let { throw it }
-      return cachedList
-    }
-  }
 }

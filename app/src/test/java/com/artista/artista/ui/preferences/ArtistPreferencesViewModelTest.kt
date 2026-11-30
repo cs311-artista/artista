@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.preferences
 
 import com.artista.artista.MainDispatcherRule
@@ -10,6 +11,7 @@ import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.utils.TEST_PICTURE_URL
@@ -559,6 +561,27 @@ class ArtistPreferencesViewModelTest {
     assertTrue(state.deselectedArtists.isEmpty())
     assertFalse(state.canSave)
     assertNull(state.messageResId)
+  }
+
+  /**
+   * Verifies that saving preferences keeps the picture owned by the artwork the user chose.
+   *
+   * This screen reads the profile and writes it back whole. If the owner were dropped anywhere in
+   * that round trip, the next sign-in would replace the chosen picture with the Google one, which
+   * is the very bug recording the owner exists to prevent, arriving through another door.
+   */
+  @Test
+  fun saveChanges_keepsThePictureOwner() = runTest {
+    userRepository.store(
+        userWithArtists(listOf(KLIMT.uid, PICASSO.uid))
+            .copy(photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signIn()
+
+    untoggleAndSave(PICASSO.uid)
+    advanceUntilIdle()
+
+    assertEquals(PhotoSource.ARTWORK, userRepository.storedUser(UID)?.photoSource)
   }
 
   /** Verifies that several untoggled artists are removed together, in a single write. */

@@ -1,0 +1,331 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+package com.artista.artista.ui.profile
+
+import com.artista.artista.MainDispatcherRule
+import com.artista.artista.R
+import com.artista.artista.model.artwork.Artwork
+import com.artista.artista.model.artwork.FakeSavedArtworksRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
+import com.artista.artista.model.error.AppException
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.PhotoSource
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
+import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
+import com.artista.artista.utils.TEST_PICTURE_URL
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Unit tests for [ProfilePicturePickerViewModel].
+ *
+ * Drives the ViewModel through the fakes of the authentication, user and saved-artwork
+ * repositories: what the picker offers, what it writes when an artwork is chosen, what it forgets
+ * on sign-out.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProfilePicturePickerViewModelTest {
+
+  @get:Rule val mainDispatcherRule = MainDispatcherRule()
+
+  private val userId = "user-1"
+
+  private lateinit var authRepository: FakeAuthRepository
+  private lateinit var userRepository: FakeUserRepository
+  private lateinit var savedArtworksRepository: FakeSavedArtworksRepository
+  private lateinit var viewModel: ProfilePicturePickerViewModel
+
+  private val monaLisa = artwork("monaLisa", "Mona Lisa", "https://example.test/mona-lisa.jpg")
+  private val guernica = artwork("guernica", "Guernica", "https://example.test/guernica.jpg")
+  private val headlessStatue = artwork("headlessStatue", "Headless Statue", imageUrl = null)
+
+  @Before
+  fun setUp() {
+    authRepository = FakeAuthRepository(FakeAuthUser(uid = userId, photoUrl = TEST_PICTURE_URL))
+    userRepository = FakeUserRepository()
+    savedArtworksRepository = FakeSavedArtworksRepository()
+  }
+
+  /** Checks that the picker offers the artworks the user saved, in the order they are stored. */
+  @Test
+  fun start_loadsTheSavedArtworks() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa, guernica)
+
+    startPicker()
+
+    assertEquals(listOf(monaLisa, guernica), viewModel.uiState.value.artworks)
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  /**
+   * Checks that the picker knows which picture the profile holds and what set it.
+   *
+   * The same artwork may be the picture or simply a picture the provider happens to report, so the
+   * screen cannot mark the current choice from the URL alone.
+   */
+  @Test
+  fun start_exposesTheCurrentPictureAndItsOwner() = runTest {
+    userRepository.store(pictureOwnedByAnArtwork())
+
+    startPicker()
+
+    assertEquals(TEST_OTHER_PICTURE_URL, viewModel.uiState.value.currentPhotoUrl)
+    assertEquals(PhotoSource.ARTWORK, viewModel.uiState.value.currentPhotoSource)
+  }
+
+  /** Checks that a profile with no picture exposes no owner either. */
+  @Test
+  fun start_withoutAPicture_exposesNoPictureAndNoOwner() = runTest {
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+
+    startPicker()
+
+    assertNull(viewModel.uiState.value.currentPhotoUrl)
+    assertNull(viewModel.uiState.value.currentPhotoSource)
+  }
+
+  /** Checks that an artwork without an image is not offered: it holds no picture to store. */
+  @Test
+  fun start_withArtworksWithoutImages_hidesThem() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa, headlessStatue)
+
+    startPicker()
+
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+  }
+
+  /** Checks that no saved artwork is an empty picker, not a failure. */
+  @Test
+  fun start_withNoSavedArtwork_isEmpty() = runTest {
+    startPicker()
+
+    assertTrue(viewModel.uiState.value.isEmpty)
+    assertFalse(viewModel.uiState.value.hasLoadFailed)
+  }
+
+  /** Checks that a load that cannot reach the backend reports it in the app's own vocabulary. */
+  @Test
+  fun start_onNetworkFailure_reportsTheNetworkMessage() = runTest {
+    savedArtworksRepository.loadFailure = AppException.Network()
+
+    startPicker()
+
+    assertEquals(R.string.error_network, viewModel.uiState.value.loadErrorMessageResId)
+    assertTrue(viewModel.uiState.value.hasLoadFailed)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+  }
+
+  /** Checks that an unexpected failure is reported as unknown instead of taking the screen down. */
+  @Test
+  fun start_onUnexpectedFailure_reportsTheUnknownMessage() = runTest {
+    savedArtworksRepository.loadFailure = IllegalStateException("Simulated failure")
+
+    startPicker()
+
+    assertEquals(R.string.error_unknown, viewModel.uiState.value.loadErrorMessageResId)
+    assertTrue(viewModel.uiState.value.hasLoadFailed)
+  }
+
+  /**
+   * Checks that picking an artwork stores its image as the picture, as a picture the user chose.
+   *
+   * The owner is asserted next to the URL because it is what keeps the choice from being replaced
+   * at the next sign-in.
+   */
+  @Test
+  fun select_storesTheArtworkPicture() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    startPicker()
+
+    viewModel.selectArtwork(monaLisa)
+    advanceUntilIdle()
+
+    val stored = userRepository.storedUser(userId)
+    assertEquals(monaLisa.imageUrl, stored?.photoUrl)
+    assertEquals(PhotoSource.ARTWORK, stored?.photoSource)
+    // The screen marks the chosen tile from the state, not from the repository: without these two
+    // the marker would never move and the suite would still pass.
+    assertEquals(monaLisa.imageUrl, viewModel.uiState.value.currentPhotoUrl)
+    assertEquals(PhotoSource.ARTWORK, viewModel.uiState.value.currentPhotoSource)
+    assertFalse(viewModel.uiState.value.isSaving)
+  }
+
+  /** Checks that picking an artwork leaves the name and the preferences alone. */
+  @Test
+  fun select_keepsNameAndPreferences() = runTest {
+    val preference = UserPreference(artists = listOf("VanGogh"), type = listOf("Painting"))
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(User(uid = userId, userName = "Alice", preference = preference))
+    startPicker()
+
+    viewModel.selectArtwork(monaLisa)
+    advanceUntilIdle()
+
+    val stored = userRepository.storedUser(userId)
+    assertEquals("Alice", stored?.userName)
+    assertEquals(preference, stored?.preference)
+  }
+
+  /** Checks that picking the artwork already displayed as the picture writes nothing. */
+  @Test
+  fun select_theCurrentArtwork_writesNothing() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(pictureOwnedByAnArtwork())
+    startPicker()
+
+    viewModel.selectArtwork(monaLisa.copy(imageUrl = TEST_OTHER_PICTURE_URL))
+    advanceUntilIdle()
+
+    assertEquals(0, userRepository.writeCount)
+  }
+
+  /** Checks that a failed pick keeps the stored picture and reports the failure. */
+  @Test
+  fun select_onFailure_keepsTheStoredPicture() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(pictureOwnedByAnArtwork())
+    userRepository.writeFailure = AppException.Network("offline")
+    startPicker()
+
+    viewModel.selectArtwork(monaLisa)
+    advanceUntilIdle()
+
+    assertEquals(TEST_OTHER_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
+    // The marker stays on the picture the user already had, not on the one that failed to save.
+    assertEquals(TEST_OTHER_PICTURE_URL, viewModel.uiState.value.currentPhotoUrl)
+    assertEquals(PhotoSource.ARTWORK, viewModel.uiState.value.currentPhotoSource)
+    assertFalse(viewModel.uiState.value.isSaving)
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
+   * Checks that a second pick made while the first is written is ignored.
+   *
+   * Two writes racing could leave the first choice stored while the screen shows the second.
+   */
+  @Test
+  fun select_whileSaving_ignoresTheSecondPick() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa, guernica)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    userRepository.writeDelays[userId] = 1_000
+    startPicker()
+
+    viewModel.selectArtwork(monaLisa)
+    runCurrent()
+    viewModel.selectArtwork(guernica)
+    advanceUntilIdle()
+
+    assertEquals(1, userRepository.writeCount)
+    assertEquals(monaLisa.imageUrl, userRepository.storedUser(userId)?.photoUrl)
+  }
+
+  /**
+   * Checks that a load overtaken by a newer one cannot replace the newer list.
+   *
+   * A user who refreshes before the first answer arrives would otherwise see an older list win.
+   */
+  @Test
+  fun refresh_whenAStaleLoadFinishesLate_keepsTheNewerList() = runTest {
+    val olderLoad = CompletableDeferred<List<Artwork>>()
+    val newerLoad = CompletableDeferred<List<Artwork>>()
+    savedArtworksRepository.pendingLoads += listOf(olderLoad, newerLoad)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    startPicker()
+
+    viewModel.refresh()
+    newerLoad.complete(listOf(guernica))
+    olderLoad.complete(listOf(monaLisa))
+    advanceUntilIdle()
+
+    assertEquals(listOf(guernica), viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that signing out empties the picker.
+   *
+   * On a shared phone the grid would otherwise offer one person's artworks to whoever signs in
+   * next.
+   */
+  @Test
+  fun signOut_clearsThePicker() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(pictureOwnedByAnArtwork())
+    startPicker()
+
+    authRepository.setAuthState(null)
+    advanceUntilIdle()
+
+    val state = viewModel.uiState.value
+    assertTrue(state.artworks.isEmpty())
+    assertNull(state.currentPhotoUrl)
+    assertNull(state.currentPhotoSource)
+    assertFalse(state.isLoading)
+  }
+
+  /**
+   * Checks that a pick still being written when the user signs out is cancelled, not reported.
+   *
+   * A write landing after the session ended could set a picture for an account nobody is looking
+   * at. A write already committed to the backend cannot be recalled; what the ViewModel guarantees
+   * is that it stops waiting and reports nothing.
+   */
+  @Test
+  fun signOut_whileSaving_cancelsTheWrite() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    userRepository.writeDelays[userId] = 1_000
+    startPicker()
+
+    viewModel.selectArtwork(monaLisa)
+    runCurrent()
+    authRepository.setAuthState(null)
+    advanceUntilIdle()
+
+    assertEquals(0, userRepository.writeCount)
+    assertNull(userRepository.storedUser(userId)?.photoUrl)
+  }
+
+  /** Creates the ViewModel under test with the fakes, and lets its first load finish. */
+  private fun TestScope.startPicker() {
+    viewModel =
+        ProfilePicturePickerViewModel(authRepository, userRepository, savedArtworksRepository)
+    advanceUntilIdle()
+  }
+
+  /** Builds a stored profile whose picture was set by an artwork. */
+  private fun pictureOwnedByAnArtwork(): User =
+      User(
+          uid = userId,
+          userName = "Alice",
+          preference = UserPreference(),
+          photoUrl = TEST_OTHER_PICTURE_URL,
+          photoSource = PhotoSource.ARTWORK,
+      )
+
+  /** Builds an artwork with every optional field empty, so a test states only what it needs. */
+  private fun artwork(uid: String, name: String, imageUrl: String?): Artwork =
+      Artwork(
+          uid = uid,
+          name = name,
+          artist = null,
+          description = null,
+          conceptionDate = null,
+          museum = null,
+          location = null,
+          dimension = null,
+          imageUrl = imageUrl,
+      )
+}
