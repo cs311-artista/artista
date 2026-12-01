@@ -12,12 +12,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -33,8 +35,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.ArtistaApp
+import com.artista.artista.R
 import com.artista.artista.model.artist.failingWikiDataRepository
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
+import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.AuthRepositoryProvider
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
@@ -293,6 +297,16 @@ class MilestoneTwoUserJourneyTest {
         .performClick()
 
     waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+
+    onDisplayed(ArtworkTestTags.SAVE_BUTTON).performClick()
+    val artwork = mockArtworks.first { it.name == firstArtworkTitle }
+    waitUntil("The Thinker to be saved from the artwork screen") {
+      runCatching {
+            runBlocking { ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
+          }
+          .getOrDefault(false)
+    }
+
     onDisplayed(ArtworkTestTags.BACK_BUTTON).performClick()
 
     waitUntil("artworks to be displayed again after going back") {
@@ -301,12 +315,25 @@ class MilestoneTwoUserJourneyTest {
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
+
     composeTestRule.onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))[0].assertIsDisplayed()
+    onDisplayed(ArtworkTileTestTags.saveButton(artwork))
+        .assert(
+            hasContentDescription(
+                instrumentation.targetContext.getString(
+                    R.string.artwork_unsave,
+                    firstArtworkTitle,
+                )
+            )
+        )
+
+    onDisplayed(ArtworkTileTestTags.saveButton(artwork)).performClick()
   }
 
   /** Saves the artwork titled [title] from the Overview and remembers it for later checks. */
   private fun saveArtwork(title: String) {
     goToOverview()
+    // val artwork = mockArtworks.first { it.name == title }
     val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(title, ignoreCase = true)
     onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
     composeTestRule
@@ -315,6 +342,28 @@ class MilestoneTwoUserJourneyTest {
         )
         .performScrollTo()
         .performClick()
+
+    //   val isAlreadySaved = runCatching {
+    //       runBlocking { ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
+    //   }
+    //       .getOrDefault(false)
+    //   if (!isAlreadySaved) {
+    //       composeTestRule
+    //           .onNode(
+    //               hasTestTagStartingWith(ArtworkTileTestTags.SAVE_BUTTON_PREFIX) and
+    //                       hasAnyAncestor(card)
+    //           )
+    //           .performScrollTo()
+    //           .performClick()
+    //       waitUntil("'$title' to be saved") {
+    //           runCatching {
+    //               runBlocking {
+    // ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
+    //           }
+    //               .getOrDefault(false)
+    //       }
+    //   }
+
     savedArtworkTitles += title
   }
 
