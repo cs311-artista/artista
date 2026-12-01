@@ -653,6 +653,7 @@ private fun GoogleMapsRouteCard(
           horizontalArrangement = Arrangement.spacedBy(Dimensions.mapRouteOverlaySpacing),
       ) {
         Column(
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(Dimensions.mapRouteOverlaySpacing / 2),
         ) {
           Text(
