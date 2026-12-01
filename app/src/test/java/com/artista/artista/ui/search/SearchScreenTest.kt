@@ -550,6 +550,58 @@ class SearchScreenTest {
     composeTestRule.runOnIdle { assertEquals(null, viewModel.uiState.value.saveErrorMessageResId) }
   }
 
+  @Test
+  fun searchError_showsToastAndClearsError() = runTest {
+    val base = SearchTestData.wikiDataRepository()
+    val wikiRepository =
+        object : WikiDataRepository by base {
+          override suspend fun getArtworksFromQuery(
+              searchQuery: String,
+              typeValues: List<ArtworkType>,
+              limit: Int,
+          ): List<Artwork> {
+            throw AppException.Network()
+          }
+        }
+    val viewModel = createViewModel(wikiDataRepository = wikiRepository)
+
+    advanceUntilIdle()
+    showSearchScreen(viewModel)
+    closeSuggestions(viewModel)
+    viewModel.onSearchSubmitted("star")
+    advanceUntilIdle()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.runOnIdle { assertEquals(null, viewModel.uiState.value.fetchErrorMessageResId) }
+  }
+
+  @Test
+  fun artistSaveError_showsToastAndClearsError() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = uid, preference = UserPreference()))
+          writeFailure = AppException.Network()
+        }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+
+    advanceUntilIdle()
+    showSearchScreen(viewModel)
+    closeSuggestions(viewModel)
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.runOnIdle {
+      assertEquals(null, viewModel.uiState.value.artistSaveErrorMessageResId)
+    }
+  }
+
   // endregion
 
   // region Artist suggestions
@@ -592,6 +644,63 @@ class SearchScreenTest {
       assertEquals(candidate, selected)
       assertEquals(false, suggestingValue)
     }
+  }
+
+  @Test
+  fun artistSuggestionSelection_loadsArtistAndInvokesCallerCallback() = runTest {
+    val artist = SearchTestData.starryNight.artist!!
+    val candidate = artistCandidate(artist.uid, artist.name, description = null)
+    var selectedByCaller: ArtistCandidate? = null
+    val base = SearchTestData.wikiDataRepository()
+    val wikiRepository =
+        object : WikiDataRepository by base {
+          override suspend fun getArtworksNearLocation(
+              searchArea: SearchArea,
+              typeValues: List<ArtworkType>,
+              limit: Int,
+          ): List<Artwork> = emptyList()
+
+          override suspend fun getArtworkCandidates(
+              query: String,
+              typeValues: List<ArtworkType>,
+              limit: Int,
+          ): List<ArtworkCandidate> = emptyList()
+
+          override suspend fun getArtistCandidates(
+              query: String,
+              limit: Int,
+          ): List<ArtistCandidate> = listOf(candidate)
+
+          override suspend fun getArtist(qid: String): Artist = artist
+        }
+    val viewModel =
+        SearchScreenViewModel(
+            SearchTestData.savedArtworksRepository(),
+            wikiRepository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
+    advanceUntilIdle()
+
+    showSearchScreen(viewModel, onArtistRecommendationSelected = { selectedByCaller = it })
+    composeTestRule.runOnIdle {
+      viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+      viewModel.onSearchInputChanged("van", TextRange(3))
+      viewModel.onSuggestingChange(true)
+    }
+    advanceUntilIdle()
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(SearchScreenTestTags.SEARCH_ARTIST_RECOMMENDATION)
+        .performSemanticsAction(SemanticsActions.OnClick)
+    advanceUntilIdle()
+    composeTestRule.waitForIdle()
+
+    assertEquals(candidate, selectedByCaller)
+    assertEquals(listOf(artist), viewModel.uiState.value.resultArtist)
+    composeTestRule.onNodeWithTag(SearchScreenTestTags.artistCard(artist.uid)).assertIsDisplayed()
   }
 
   @Test
@@ -829,9 +938,18 @@ class SearchScreenTest {
           userRepository,
       )
 
-  private fun showSearchScreen(viewModel: SearchScreenViewModel) {
+  private fun showSearchScreen(
+      viewModel: SearchScreenViewModel,
+      onArtistRecommendationSelected: (ArtistCandidate) -> Unit = {},
+  ) {
     composeTestRule.setContent {
-      MaterialTheme { SearchScreen(onTabSelected = {}, viewModel = viewModel) }
+      MaterialTheme {
+        SearchScreen(
+            onTabSelected = {},
+            viewModel = viewModel,
+            onArtistRecommendationSelected = onArtistRecommendationSelected,
+        )
+      }
     }
   }
 
