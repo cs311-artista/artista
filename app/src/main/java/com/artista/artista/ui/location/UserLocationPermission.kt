@@ -1,5 +1,4 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
-
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.location
 
@@ -51,8 +50,8 @@ fun UserLocationPermission(
       }
 
   LaunchedEffect(Unit) {
-    if (hasAllPermissions) {
-      currentPermissionResult(true)
+    if (hasAllPermissions || !requestOnStart) {
+      currentPermissionResult(hasAllPermissions)
     } else {
       permissionLauncher.launch(USER_LOCATION_PERMISSIONS.toTypedArray())
     }

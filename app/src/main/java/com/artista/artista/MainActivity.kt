@@ -73,6 +73,7 @@ import com.artista.artista.ui.navigation.Screen
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewScreen
 import com.artista.artista.ui.overview.OverviewViewModel
+import com.artista.artista.ui.permission.LocationPermissionRoute
 import com.artista.artista.ui.preferences.ArtistPreferencesScreen
 import com.artista.artista.ui.preferences.ArtistPreferencesViewModel
 import com.artista.artista.ui.profile.UserProfileScreen
@@ -272,6 +273,12 @@ fun ArtistaNavHost(
     hasLocationPermissions: (Context) -> Boolean = ::hasUserLocationPermissions,
 ) {
   val navigationActions = remember { NavigationActions(navController) }
+  val context = LocalContext.current
+  // Resolved once: the graph must not be rebuilt when the permission state changes underneath it,
+  // because that would discard the destination that is about to hand over to Overview.
+  val overviewStartDestination = remember {
+    if (hasLocationPermissions(context)) Screen.Overview.route else Screen.LocationPermission.route
+  }
   // Read here, outside the NavHost, where the owner is the store [ArtistaApp] scopes to the graph:
   // inside a destination it is the navigation entry, which the bottom bar discards on every tab
   // change.
@@ -294,14 +301,29 @@ fun ArtistaNavHost(
     mapViewModel.loadRouteTo(artwork)
     navigationActions.navigateTo(Tab.Map.destination)
   }
+  // The explanation is only useful until the decision is made: popping it keeps back from Overview
+  // from returning to it, and keeps it out of the tab's saved state.
+  val openOverview: () -> Unit = {
+    navController.navigate(Screen.Overview.route) {
+      popUpTo(Screen.LocationPermission.route) { inclusive = true }
+      launchSingleTop = true
+    }
+  }
 
   NavHost(navController = navController, startDestination = startDestination) {
 
     // 1. Overview Tab Flow
     navigation(
-        startDestination = Screen.Overview.route,
+        startDestination = overviewStartDestination,
         route = C.Constants.OVERVIEW_GRAPH_ROUTE,
     ) {
+      composable(Screen.LocationPermission.route) {
+        LocationPermissionRoute(
+            onPermissionGranted = openOverview,
+            onContinueWithoutLocation = openOverview,
+            hasPermissions = hasLocationPermissions,
+        )
+      }
       composable(Screen.Overview.route) {
         OverviewScreen(
             viewModel =
@@ -320,6 +342,7 @@ fun ArtistaNavHost(
             onSavedArtworksClick = { navController.navigate(Screen.SavedArtworks.route) },
             onSearchClick = { navController.navigate(Screen.Search.route) },
             onMapClick = showRouteOnMap,
+            hasLocationPermissions = hasLocationPermissions,
         )
       }
       composable(Screen.Search.route) {

@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.overview
@@ -66,7 +68,6 @@ import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.mockArtworks
-import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.ui.artwork.ArtworkFilterDialog
 import com.artista.artista.ui.artwork.ArtworkListCard
@@ -146,17 +147,19 @@ fun OverviewScreen(
     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
+  // The explanation before the request belongs to the location permission route, so Overview only
+  // observes the resulting state: it reloads once access becomes available, and keeps showing its
+  // load error when the user chose to continue without location.
   UserLocationPermission(
       onPermissionResult = { granted ->
         viewModel.handleLocationPermissionResult(granted)
         if (granted && (!locationAcquisitionRequested || uiState.userLocation == null)) {
           locationAcquisitionRequested = true
           viewModel.refreshUiState()
-        } else if (!granted) {
-          viewModel.setErrorMessage(AppException.PermissionsError())
         }
       },
       hasPermissions = hasLocationPermissions,
+      requestOnStart = false,
   )
 
   LaunchedEffect(errorMessage) {
