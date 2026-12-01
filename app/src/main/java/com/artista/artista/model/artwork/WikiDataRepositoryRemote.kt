@@ -3,6 +3,7 @@
 package com.artista.artista.model.artwork
 
 import android.util.Log
+import android.util.Log.d
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
 import com.artista.artista.model.artist.ArtistId
@@ -345,6 +346,11 @@ class WikiDataRepositoryRemote(
     const val ROW_FAN_OUT = 10 // generous: observed fan-out is ~1-2 rows per artwork
     const val MAX_ROWS = 2_000 // absolute ceiling against runaway queries
 
+    const val PEEK_BUFFER_SIZE = 8192
+    const val RETRY_AFTER = "Retry-After"
+    const val CONTENT_LENGTH = "Content-Length"
+    const val CONTENT_TYPE = "Content-Type"
+
     internal fun rowGuard(limit: Int): Int = minOf(limit * ROW_FAN_OUT, MAX_ROWS)
   }
 
@@ -458,9 +464,7 @@ class WikiDataRepositoryRemote(
       limit: Int,
   ): String {
     val wikidataTypeFilter =
-        typeValues.joinToString(separator = "|") {
-          "${com.artista.artista.model.artwork.WikiDataProperty.INSTANCE_OF}=${it.qid}"
-        }
+        typeValues.joinToString(separator = "|") { "${WikiDataProperty.INSTANCE_OF}=${it.qid}" }
 
     return """
       $ARTWORK_SELECT_LINE
@@ -483,7 +487,7 @@ class WikiDataRepositoryRemote(
         }
         $ARTWORK_DETAILS
       }
-      LIMIT ${WikiDataRepositoryRemote.rowGuard(limit)}
+      LIMIT ${rowGuard(limit)}
     """
         .trimIndent()
   }
@@ -638,10 +642,10 @@ class WikiDataRepositoryRemote(
               .build()
 
       try {
-        Log.d("Wikidata", "Starting Wikidata GET request: ${request.url}")
+        d("Wikidata", "Starting Wikidata GET request: ${request.url}")
 
         client.newCall(request).await().use { response ->
-          Log.d(
+          d(
               "Wikidata",
               """
             Response received:
@@ -649,9 +653,9 @@ class WikiDataRepositoryRemote(
             Status: ${response.code}
             Message: ${response.message}
             Successful: ${response.isSuccessful}
-            Retry-After: ${response.header("Retry-After")}
-            Content-Type: ${response.header("Content-Type")}
-            Content-Length: ${response.header("Content-Length")}
+            Retry-After: ${response.header(RETRY_AFTER)}
+            Content-Type: ${response.header(CONTENT_TYPE)}
+            Content-Length: ${response.header(CONTENT_LENGTH)}
             Headers: ${response.headers}
             """
                   .trimIndent(),
@@ -660,7 +664,7 @@ class WikiDataRepositoryRemote(
           if (!response.isSuccessful) {
             guard.record(response.code, response.header("Retry-After")?.toLongOrNull())
 
-            val errorBody = response.peekBody(8192).string()
+            val errorBody = response.peekBody(PEEK_BUFFER_SIZE.toLong()).string()
 
             Log.e(
                 "Wikidata",
@@ -681,7 +685,7 @@ class WikiDataRepositoryRemote(
             throw AppException.InvalidData("Wikidata GET response body was empty")
           }
 
-          Log.d(
+          d(
               "Wikidata",
               "Successfully read response body. Size: ${body.length} characters",
           )
