@@ -110,6 +110,7 @@ object ArtistCardDefaults {
  * @param artist artist displayed by the card
  * @param selected whether the artist is currently selected
  * @param onToggle called when the card is clicked, to select or unselect the artist
+ * @param enabled whether the card can be toggled
  * @param cardTestTag test tag applied to the card
  * @param imageTestTag test tag applied to the artist's picture
  * @param fallbackTestTag test tag applied to the icon shown while the picture is missing or loading
@@ -122,6 +123,7 @@ fun ArtistCard(
     artist: Artist,
     selected: Boolean,
     onToggle: () -> Unit,
+    enabled: Boolean = true,
     cardTestTag: String,
     imageTestTag: String,
     fallbackTestTag: String,
@@ -132,6 +134,7 @@ fun ArtistCard(
   Surface(
       checked = selected,
       onCheckedChange = { onToggle() },
+      enabled = enabled,
       modifier =
           modifier
               .fillMaxWidth()

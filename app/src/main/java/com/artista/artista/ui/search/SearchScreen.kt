@@ -82,11 +82,13 @@ import androidx.compose.ui.unit.dp
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
+import com.artista.artista.model.artist.ArtistId
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkCandidate
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkType
 import com.artista.artista.ui.artwork.ArtworkTile
+import com.artista.artista.ui.components.ArtistCard
 import com.artista.artista.ui.navigation.BottomNavigationMenu
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.search.SearchScreenTestTags.SEARCH_BACK_BUTTON
@@ -129,6 +131,33 @@ object SearchScreenTestTags {
   const val FILTER_SCROLL_HINT = "search_filter_scroll_hint"
 
   const val ARTWORK_TILE = "artwork_tile"
+
+  /**
+   * Returns the stable tag of an artist result card.
+   *
+   * @param artistId identifier of the artist shown by the card
+   * @return test tag of the card
+   * @author Copilot
+   */
+  fun artistCard(artistId: ArtistId): String = "search_artist_card_$artistId"
+
+  /**
+   * Returns the stable tag of an artist result image.
+   *
+   * @param artistId identifier of the artist shown by the image
+   * @return test tag of the image
+   * @author Copilot
+   */
+  fun artistImage(artistId: ArtistId): String = "search_artist_image_$artistId"
+
+  /**
+   * Returns the stable tag of an artist result image fallback.
+   *
+   * @param artistId identifier of the artist shown by the fallback
+   * @return test tag of the fallback
+   * @author Copilot
+   */
+  fun artistImageFallback(artistId: ArtistId): String = "search_artist_image_fallback_$artistId"
 
   /**
    * Returns the stable tag of an artwork-type filter.
@@ -199,7 +228,6 @@ internal fun buildArtworkSuggestions(
  *   result state
  * @param onTabSelected callback invoked when the user selects a bottom-navigation tab
  * @param onArtworkClick callback invoked when the user selects an artwork in the results list
- * @param onArtistClick callback invoked when the user selects an artist in the results list
  * @param onMapClick callback invoked when the user selects the map action for a result
  * @param onArtworkRecommendationSelected callback invoked when the user selects an artwork
  *   suggestion
@@ -211,7 +239,6 @@ fun SearchScreen(
     viewModel: SearchScreenViewModel,
     onTabSelected: (Tab) -> Unit,
     onArtworkClick: (Artwork) -> Unit = {},
-    onArtistClick: (Artist) -> Unit = {},
     onMapClick: (Artwork) -> Unit = {},
     onArtworkRecommendationSelected: (ArtworkCandidate) -> Unit = {},
     onArtistRecommendationSelected: (ArtistCandidate) -> Unit = {},
@@ -220,6 +247,7 @@ fun SearchScreen(
   val context = LocalContext.current
   val searchErrorMessage = uiState.fetchErrorMessageResId?.let { stringResource(it) }
   val saveErrorMessage = uiState.saveErrorMessageResId?.let { stringResource(it) }
+  val artistSaveErrorMessage = uiState.artistSaveErrorMessageResId?.let { stringResource(it) }
   val textFieldState =
       remember(viewModel) {
         TextFieldState(initialText = uiState.query, initialSelection = uiState.selection)
@@ -239,6 +267,13 @@ fun SearchScreen(
     }
   }
 
+  LaunchedEffect(artistSaveErrorMessage) {
+    artistSaveErrorMessage?.let {
+      Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+      viewModel.clearArtistSaveError()
+    }
+  }
+
   SearchScreenContent(
       uiState = uiState,
       textFieldState = textFieldState,
@@ -249,7 +284,7 @@ fun SearchScreen(
       onArtworkTypeToggle = viewModel::toggleArtworkType,
       onBottomTabSelected = onTabSelected,
       onArtworkClick = onArtworkClick,
-      onArtistClick = onArtistClick,
+      onArtistSaveClick = viewModel::toggleSavedArtist,
       onMapClick = onMapClick,
       onSaveClick = viewModel::toggleSavedArtwork,
       onRecommendationSelected = onArtworkRecommendationSelected,
@@ -273,7 +308,7 @@ fun SearchScreen(
  * @param onArtworkTypeToggle called when the user toggles an artwork type
  * @param onBottomTabSelected called when the user picks a bottom-navigation tab
  * @param onArtworkClick called when the user selects an artwork result
- * @param onArtistClick called when the user selects an artist result
+ * @param onArtistSaveClick called when the user saves or unsaves an artist result
  * @param onMapClick called when the user selects the map action of a result
  * @param onSaveClick called when the user saves or unsaves a result
  * @param onRecommendationSelected called when the user picks an artwork suggestion
@@ -290,7 +325,7 @@ internal fun SearchScreenContent(
     onArtworkTypeToggle: (ArtworkType) -> Unit = {},
     onBottomTabSelected: (Tab) -> Unit = {},
     onArtworkClick: (Artwork) -> Unit = {},
-    onArtistClick: (Artist) -> Unit = {},
+    onArtistSaveClick: (Artist) -> Unit = {},
     onMapClick: (Artwork) -> Unit = {},
     onSaveClick: (Artwork) -> Unit = {},
     onRecommendationSelected: (ArtworkCandidate) -> Unit = {},
@@ -360,7 +395,7 @@ internal fun SearchScreenContent(
       uiState.selectedTab == SearchTab.ARTISTS ->
           ArtistSearchBody(
               uiState = uiState,
-              onArtistClick = onArtistClick,
+              onArtistSaveClick = onArtistSaveClick,
               modifier = bodyModifier,
           )
       else ->
@@ -378,7 +413,7 @@ internal fun SearchScreenContent(
 @Composable
 private fun ArtistSearchBody(
     uiState: SearchScreenUiState,
-    onArtistClick: (Artist) -> Unit,
+    onArtistSaveClick: (Artist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
   val loadingDescription = stringResource(R.string.search_loading)
@@ -408,7 +443,13 @@ private fun ArtistSearchBody(
     else ->
         ArtistResults(
             artists = uiState.resultArtist,
-            onArtistClick = onArtistClick,
+            savedArtistIds = uiState.savedArtistIds,
+            pendingArtistIds = uiState.pendingArtistIds,
+            canToggleArtists =
+                uiState.isAuthenticated &&
+                    !uiState.isSavedArtistsLoading &&
+                    !uiState.hasSavedArtistsLoadFailed,
+            onArtistSaveClick = onArtistSaveClick,
             modifier = modifier,
         )
   }
@@ -417,21 +458,33 @@ private fun ArtistSearchBody(
 @Composable
 private fun ArtistResults(
     artists: List<Artist>,
-    onArtistClick: (Artist) -> Unit,
+    savedArtistIds: Set<ArtistId>,
+    pendingArtistIds: Set<ArtistId>,
+    canToggleArtists: Boolean,
+    onArtistSaveClick: (Artist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-  LazyColumn(
+  LazyVerticalGrid(
+      columns = GridCells.Fixed(ARTWORK_GRID_COLUMN),
       modifier = modifier.testTag(SearchScreenTestTags.SEARCH_RESULT),
       contentPadding =
           PaddingValues(
               horizontal = Dimensions.searchResultsHorizontalPadding,
               vertical = Dimensions.searchResultsVerticalPadding,
           ),
+      horizontalArrangement = Arrangement.spacedBy(Dimensions.searchResultItemSpacing),
       verticalArrangement = Arrangement.spacedBy(Dimensions.searchResultItemSpacing),
   ) {
-    items(artists) { artist ->
-      // TODO(use same artist card as in user pref.) need Kaio's PR
-      Text(artist.name)
+    items(artists, key = { it.uid }) { artist ->
+      ArtistCard(
+          artist = artist,
+          selected = artist.uid in savedArtistIds,
+          enabled = canToggleArtists && artist.uid !in pendingArtistIds,
+          onToggle = { onArtistSaveClick(artist) },
+          cardTestTag = SearchScreenTestTags.artistCard(artist.uid),
+          imageTestTag = SearchScreenTestTags.artistImage(artist.uid),
+          fallbackTestTag = SearchScreenTestTags.artistImageFallback(artist.uid),
+      )
     }
   }
 }

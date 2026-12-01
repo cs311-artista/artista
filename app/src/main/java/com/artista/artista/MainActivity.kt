@@ -44,11 +44,13 @@ import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.artwork.createArtworkImageLoader
+import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthRepositoryProvider
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.AddressRepositoryGeocoder
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.user.UserRepositoryProvider
 import com.artista.artista.model.user.UsernameCacheDataStore
 import com.artista.artista.model.user.usernameDataStore
@@ -248,6 +250,8 @@ fun ArtistaApp(
  * @param savedArtworksRepository storage of the saved artworks
  * @param walkingRouteRepository source of the walking routes between artworks
  * @param addressRepository source of the readable addresses of the artwork coordinates
+ * @param authRepository source of the signed-in user
+ * @param userRepository storage of user profiles and preferences
  * @param navController Controller used to manage destinations in the root graph.
  * @param startDestination Route displayed when the graph is first opened.
  * @author hixeum, Timz3rr
@@ -259,6 +263,8 @@ fun ArtistaNavHost(
     savedArtworksRepository: SavedArtworksRepository,
     walkingRouteRepository: WalkingRouteRepository,
     addressRepository: AddressRepository,
+    authRepository: AuthRepository = AuthRepositoryProvider.repository,
+    userRepository: UserRepository = UserRepositoryProvider.repository,
     navController: NavHostController = rememberNavController(),
     locationProvider: LocationProvider =
         UserLocationProvider(LocationServices.getFusedLocationProviderClient(LocalContext.current)),
@@ -326,6 +332,8 @@ fun ArtistaNavHost(
                             savedArtworksRepository,
                             wikiDataRepository,
                             locationProvider,
+                            authRepository,
+                            userRepository,
                         )
                 ),
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
@@ -373,8 +381,8 @@ fun ArtistaNavHost(
                     viewModelStoreOwner = graphViewModelStoreOwner,
                     factory =
                         UserProfileViewModel.provideFactory(
-                            authRepository = AuthRepositoryProvider.repository,
-                            userRepository = UserRepositoryProvider.repository,
+                            authRepository = authRepository,
+                            userRepository = userRepository,
                             usernameCache =
                                 UsernameCacheDataStore(
                                     LocalContext.current.applicationContext.usernameDataStore
