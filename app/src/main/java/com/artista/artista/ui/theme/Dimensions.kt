@@ -222,7 +222,7 @@ internal object Dimensions {
   val mapRecenterButtonEndPadding = 16.dp
   val mapRecenterButtonSpacing = 12.dp
 
-  /** Keeps the recenter button above the map's bottom content padding and the zoom controls. */
+  /** Keeps the recenter button above the map's bottom content padding. */
   val mapRecenterButtonBottomPadding = bottomMapToolBarPadding + mapRecenterButtonSpacing
 
   // Map route overlays.

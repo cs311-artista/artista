@@ -48,6 +48,7 @@ import java.lang.reflect.Proxy
 import kotlin.time.Duration.Companion.minutes
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -421,7 +422,7 @@ class MapScreenTest {
       swipeUp(centerY, centerY - 100f)
     }
     composeTestRule.waitForIdle()
-    assertTrue(!mapViewModel.uiState.isFollowingUser)
+    assertFalse(mapViewModel.uiState.isFollowingUser)
   }
 
   private fun setRouteOverlay(

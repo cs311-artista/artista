@@ -76,6 +76,7 @@ import com.artista.artista.ui.navigation.BottomNavigationMenu
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.shared.ArtworkMarker
 import com.artista.artista.ui.shared.MarkerType
+import com.artista.artista.ui.shared.animateOrMoveTo
 import com.artista.artista.ui.theme.ArtistaColors
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
@@ -86,7 +87,6 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.CameraMoveStartedReason
-import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
@@ -96,9 +96,6 @@ import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Contains test tags used by the map screen.
@@ -935,20 +932,6 @@ internal fun cameraPositionFor(userLocation: UserLocation?): CameraPosition {
 }
 
 private fun CameraPosition.toMapCamera() = MapCamera(target.latitude, target.longitude, zoom)
-
-private suspend fun CameraPositionState.animateOrMoveTo(target: CameraPosition) {
-  withContext(Dispatchers.Main.immediate) {
-    try {
-      animate(CameraUpdateFactory.newCameraPosition(target))
-    } catch (cancellation: CancellationException) {
-      throw cancellation
-    } catch (_: Exception) {
-      // The animation was interrupted (typically the user grabbed the map) or is unavailable.
-      // Don't call moveCamera here: from inside the SDK's cancel callback it throws
-      // "Camera moved during a cancellation", and snapping would fight the user's gesture.
-    }
-  }
-}
 
 /**
  * Previews the map screen layout.

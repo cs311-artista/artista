@@ -4,7 +4,6 @@
 package com.artista.artista.ui.artwork
 
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,7 +15,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
@@ -24,13 +22,7 @@ import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
 import com.artista.artista.ui.theme.ArtistaTheme
-import com.google.android.gms.maps.MapsInitializer
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -77,9 +69,6 @@ class ArtworkScreenTest {
 
   @Before
   fun setUp() {
-    InstrumentationRegistry.getInstrumentation().targetContext.let {
-      MapsInitializer.initialize(it)
-    }
     savedRepository.clear()
     wikiDataRepository.clear()
     wikiDataRepository.putArtworkInRepositoryUnsavedSection(sampleArtwork)
@@ -221,38 +210,6 @@ class ArtworkScreenTest {
           .isNotEmpty()
     }
     composeTestRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON).assertIsNotEnabled()
-  }
-
-  @Test
-  fun recenterCamera_movesCameraToArtworkLocation() {
-    val expectedLocation = LatLng(46.5197, 6.6323)
-
-    var actualLocation: LatLng? = null
-    var animationFinished = false
-
-    composeTestRule.setContent {
-      val cameraState = rememberCameraPositionState {
-        position =
-            CameraPosition.fromLatLngZoom(
-                LatLng(40.0, 30.0),
-                2f,
-            )
-      }
-
-      GoogleMap(cameraPositionState = cameraState)
-
-      LaunchedEffect(Unit) {
-        recenterCamera(cameraState, expectedLocation) {}
-        actualLocation = cameraState.position.target
-        animationFinished = true
-      }
-    }
-
-    composeTestRule.waitUntil(15_000) { animationFinished }
-
-    assertTrue(actualLocation != null)
-    assertEquals(expectedLocation.latitude, actualLocation!!.latitude, 0.01)
-    assertEquals(expectedLocation.longitude, actualLocation!!.longitude, 0.01)
   }
 
   private fun setScreenContent(

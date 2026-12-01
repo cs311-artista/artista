@@ -68,9 +68,9 @@ import com.artista.artista.resources.C
 import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.shared.ArtworkMarker
+import com.artista.artista.ui.shared.animateOrMoveTo
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
-import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MapStyleOptions
@@ -82,8 +82,6 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import java.text.DateFormat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Provides stable semantics test tags for ArtworkScreen UI tests.
@@ -321,9 +319,11 @@ fun ArtworkScreen(
           LaunchedEffect(mapTileRecenterClicked) {
             if (!mapTileRecenterClicked) return@LaunchedEffect
 
-            recenterCamera(
-                cameraPositionState = mapTileCameraPositionState,
-                location = LatLng(artwork.location.latitude, artwork.location.longitude),
+            mapTileCameraPositionState.animateOrMoveTo(
+                CameraPosition.fromLatLngZoom(
+                    LatLng(artwork.location.latitude, artwork.location.longitude),
+                    C.Constants.DEFAULT_MAP_ZOOM,
+                )
             ) {
               mapTileRecenterClicked = false
             }
@@ -421,12 +421,16 @@ fun ArtworkFieldItem(
 }
 
 /**
- * Displays the Map Tile on the screen, with a recenter button over its top end corner.
+ * Displays the Map Tile on the screen, with a recenter and show on map button over its bottom end
+ * corner.
  *
  * @param cameraPositionState the state of the camera position on the map
  * @param markerState the state of the marker position on the map
  * @param artworkName the name of the artwork which is displayed on the map
  * @param onMapPressChanged callback invoked when a pointer starts or stops pressing the map
+ * @param onShowOnMapClick callback invoked when the "Show on Map" button is clicked
+ * @param onRecenterMapClick callback invoked when the recenter button is clicked
+ * @param mapStyle the style of the map to be displayed
  * @author 5kyPhy
  * @author Timz3rr
  */
@@ -515,33 +519,6 @@ private fun MapTileActionButton(
         tint = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.size(Dimensions.iconSizeMedium),
     )
-  }
-}
-
-/**
- * Recenters the camera on the artwork marker when the recenter button is clicked.
- *
- * @param cameraPositionState the state of the camera position on the map
- * @param location the location of the artwork marker
- * @param onFinished callback invoked when the camera animation is finished
- * @author 5kyPhy
- */
-internal suspend fun recenterCamera(
-    cameraPositionState: CameraPositionState,
-    location: LatLng,
-    onFinished: () -> Unit,
-) {
-  withContext(Dispatchers.Main.immediate) {
-    try {
-      cameraPositionState.animate(
-          CameraUpdateFactory.newLatLngZoom(
-              location,
-              C.Constants.DEFAULT_MAP_ZOOM,
-          )
-      )
-    } finally {
-      onFinished()
-    }
   }
 }
 

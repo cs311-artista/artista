@@ -34,6 +34,7 @@ import com.artista.artista.ui.theme.ArtistaTheme
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -363,7 +364,7 @@ class MapArtworkCardTest {
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_DETAILS).performClick()
     composeTestRule.waitForIdle()
 
-    assert(mapViewModel.uiState.selectedArtwork == null)
+    assertNull(mapViewModel.uiState.selectedArtwork)
     assertTrue(detailsButtonClicked)
   }
 

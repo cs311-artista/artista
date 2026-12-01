@@ -41,6 +41,14 @@ import kotlinx.coroutines.flow.update
 /** Minimum time between two route recalculation requests. */
 const val RECALCULATE_COOLDOWN_MS = 15_000L
 
+/**
+ * Stores the camera position of the map.
+ *
+ * @property latitude Latitude of the camera position.
+ * @property longitude Longitude of the camera position.
+ * @property zoom Zoom level of the camera position.
+ * @author 5kyPhy
+ */
 data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Float)
 
 /**
@@ -540,6 +548,9 @@ class MapViewModel(
   /**
    * Focuses [artwork] on the map without toggling: unlike [selectArtwork], asking for the artwork
    * that is already selected keeps it selected, and moves the camera to it.
+   *
+   * @param artwork artwork whose card should be shown
+   * @author 5kyPhy
    */
   fun focusArtwork(artwork: Artwork) {
     if (isRoutingTo(artwork)) {
@@ -551,8 +562,13 @@ class MapViewModel(
     selectAndFocus(artwork)
   }
 
+  /**
+   * Clears the selected artwork, if any, without affecting the route.
+   *
+   * @author 5kyPhy
+   */
   fun unselectArtwork() {
-    if (uiState.selectedArtwork == null) return
+    if (_routeUiState.value != RouteUiState.Idle) return
     _uiState.update { it.copy(selectedArtwork = null) }
   }
 
@@ -753,6 +769,7 @@ class MapViewModel(
   /**
    * Selects [artwork], stops following the user and asks the camera to move to it.
    *
+   * @param artwork artwork whose card should be shown
    * @author 5kyPhy
    */
   private fun selectAndFocus(artwork: Artwork) {

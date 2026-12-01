@@ -1524,7 +1524,7 @@ class MapViewModelTest {
   }
 
   @Test
-  fun unselectArtwork_whenRouteActive_thenKeepsTheRoute() = runTest {
+  fun unselectArtwork_whenRouteActive_thenKeepsSelectionAndRoute() = runTest {
     val artwork = artworkWithLocation("destination")
     val viewModel = createRouteViewModel()
     viewModel.updateUserLocation(UserLocation(46.52, 6.63))
@@ -1534,7 +1534,7 @@ class MapViewModelTest {
     // Leaving for the details screen must not end the navigation.
     viewModel.unselectArtwork()
 
-    assertNull(viewModel.uiState.selectedArtwork)
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
     assertEquals(
         RouteUiState.Success(WalkingRoute(emptyList(), 1.minutes, 1), artwork),
         viewModel.routeUiState,
