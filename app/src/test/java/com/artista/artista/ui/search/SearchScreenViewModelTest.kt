@@ -422,6 +422,39 @@ class SearchScreenViewModelTest {
   }
 
   @Test
+  fun onArtistRecommendationSelected_loadsOnlyTheSelectedArtist() = runTest {
+    val selectedArtist = SearchTestData.starryNight.artist!!
+    val candidate =
+        ArtistCandidate(
+            qid = selectedArtist.uid,
+            label = selectedArtist.name,
+            description = null,
+        )
+    val requestedIds = mutableListOf<ArtistId>()
+    val viewModel =
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onGetArtist = { qid ->
+                      requestedIds += qid
+                      selectedArtist
+                    }
+                )
+        )
+    advanceUntilIdle()
+    viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    viewModel.onArtistRecommendationSelected(candidate)
+    advanceUntilIdle()
+
+    assertEquals(SearchTab.ARTISTS, viewModel.uiState.value.selectedTab)
+    assertEquals(selectedArtist.name, viewModel.uiState.value.query)
+    assertEquals(listOf(selectedArtist), viewModel.uiState.value.resultArtist)
+    assertEquals(listOf(selectedArtist.uid), requestedIds)
+    assertTrue(viewModel.uiState.value.hasAlreadySearched)
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  @Test
   fun onSearchInputChanged_withTooShortQuery_clearsRemoteSuggestions() = runTest {
     val viewModel = createViewModel(wikiDataRepository = wikiRepositoryWithArtworkCandidates())
 
@@ -992,6 +1025,7 @@ class SearchScreenViewModelTest {
       private val onArtistsFromQuery: suspend (String) -> List<Artist> = { emptyList() },
       private val onArtworkCandidates: suspend (String) -> List<ArtworkCandidate> = { emptyList() },
       private val onArtistCandidates: suspend (String) -> List<ArtistCandidate> = { emptyList() },
+      private val onGetArtist: suspend (ArtistId) -> Artist? = { null },
   ) : WikiDataRepository by base {
 
     override suspend fun getArtworksNearLocation(
@@ -1009,7 +1043,7 @@ class SearchScreenViewModelTest {
     override suspend fun getArtistsFromQuery(query: String, limit: Int): List<Artist> =
         onArtistsFromQuery(query)
 
-    override suspend fun getArtist(uid: ArtistId): Artist? = null
+    override suspend fun getArtist(uid: ArtistId): Artist? = onGetArtist(uid)
 
     override suspend fun getArtworksFromQuery(
         artworkTitle: String,
