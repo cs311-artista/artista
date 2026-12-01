@@ -13,9 +13,11 @@ import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlin.coroutines.cancellation.CancellationException
@@ -61,6 +63,7 @@ sealed interface ArtworkAddressState {
  * @property loadErrorMessageResId localized message for the latest artwork fetch failure
  * @property errorMessageResId localized message for the most recent repository failure
  * @property addressState state of the address looked up from the artwork coordinates
+ * @property distanceMeters distance from the user to the artwork in meters, or null if unknown
  * @author hixeum, Timz3rr
  */
 data class ArtworkScreenUIState(
@@ -72,6 +75,7 @@ data class ArtworkScreenUIState(
     @param:StringRes val loadErrorMessageResId: Int? = null,
     @param:StringRes val errorMessageResId: Int? = null,
     val addressState: ArtworkAddressState = ArtworkAddressState.NoLocation,
+    val distanceMeters: Double? = null,
 )
 
 /**
@@ -85,6 +89,8 @@ data class ArtworkScreenUIState(
  * @param savedArtworksRepository repository responsible for checking, saving, and deleting
  *   artworks[cite: 1]
  * @param addressRepository repository turning the artwork coordinates into a readable address
+ * @param locationProvider provider of the user location, used to compute the distance to the
+ *   artwork
  * @author hixeum, Timz3rr
  */
 class ArtworkScreenViewModel(
@@ -92,6 +98,7 @@ class ArtworkScreenViewModel(
     private val wikiDataRepository: WikiDataRepository,
     private val savedArtworksRepository: SavedArtworksRepository,
     private val addressRepository: AddressRepository,
+    private val locationProvider: LocationProvider,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtworkScreenUIState())
@@ -102,6 +109,8 @@ class ArtworkScreenViewModel(
   // Declared before init: init starts the first load, which can assign this field right away on
   // the main dispatcher, and a later initializer would then reset it to null.
   private var addressJob: Job? = null
+  // Declared before init for the same reason as addressJob.
+  private var distanceJob: Job? = null
 
   init {
     setArtwork(artworkId)
@@ -209,11 +218,14 @@ class ArtworkScreenViewModel(
     }
     if (fresh == cached) return
     _uiState.update { it.copy(artwork = fresh) }
-    if (fresh.location != cached.location) loadAddress(fresh.location)
+    if (fresh.location != cached.location) {
+      loadAddress(fresh.location)
+      loadDistance(fresh.location)
+    }
   }
 
   /**
-   * Displays a loaded artwork and starts looking up its address.
+   * Displays a loaded artwork and starts looking up its address and its distance from the user.
    *
    * @param artwork the artwork to display
    * @param isSaved whether the current user has saved it
@@ -230,6 +242,7 @@ class ArtworkScreenViewModel(
       )
     }
     loadAddress(artwork.location)
+    loadDistance(artwork.location)
   }
 
   /**
@@ -260,6 +273,36 @@ class ArtworkScreenViewModel(
                   Coordinate(latitude = location.latitude, longitude = location.longitude)
               )
           _uiState.update { it.copy(addressState = ArtworkAddressState.Found(address)) }
+        }
+  }
+
+  /**
+   * Computes the straight-line distance from the user to the artwork, replacing any computation
+   * still in flight.
+   *
+   * It runs apart from the artwork load, so a missing permission or an unknown user location only
+   * leaves the distance unknown instead of failing the whole screen.
+   *
+   * @param location the coordinates of the displayed artwork, or null if it has none
+   */
+  private fun loadDistance(location: Location?) {
+    // A computation started for a previous load would otherwise answer late and overwrite this one.
+    distanceJob?.cancel()
+    // Cleared right away so a distance to the previous coordinates is never shown for new ones.
+    _uiState.update { it.copy(distanceMeters = null) }
+    if (location == null) return
+    distanceJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { _uiState.update { it.copy(distanceMeters = null) } },
+        ) {
+          val user = locationProvider.getUserLocation()
+          val distance =
+              distanceMeters(
+                  Coordinate(latitude = user.latitude, longitude = user.longitude),
+                  Coordinate(latitude = location.latitude, longitude = location.longitude),
+              )
+          _uiState.update { it.copy(distanceMeters = distance) }
         }
   }
 
@@ -334,6 +377,7 @@ class ArtworkScreenViewModel(
      * @param wikiDataRepository the repository for fetching wiki data
      * @param savedArtworksRepository the repository for managing saved artworks
      * @param addressRepository the repository turning coordinates into addresses
+     * @param locationProvider the provider of the user location
      * @return factory capable of producing instances of [ArtworkScreenViewModel][cite: 1]
      */
     fun provideFactory(
@@ -341,6 +385,7 @@ class ArtworkScreenViewModel(
         wikiDataRepository: WikiDataRepository,
         savedArtworksRepository: SavedArtworksRepository,
         addressRepository: AddressRepository,
+        locationProvider: LocationProvider,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -351,6 +396,7 @@ class ArtworkScreenViewModel(
                   wikiDataRepository,
                   savedArtworksRepository,
                   addressRepository,
+                  locationProvider,
               )
                   as T
             }

@@ -21,6 +21,7 @@ import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
 import org.junit.After
 import org.junit.Before
@@ -150,6 +151,7 @@ class ArtworkScreenImageTest {
             SingleArtworkWikiDataRepository(artwork),
             repository,
             FakeAddressRepository(),
+            FakeLocationProvider(),
         )
     composeTestRule.setContent {
       MaterialTheme { ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}) }
