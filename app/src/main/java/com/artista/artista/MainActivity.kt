@@ -3,6 +3,7 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista
 
+import android.content.Context
 import android.location.Geocoder
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -64,6 +65,7 @@ import com.artista.artista.ui.authentication.AuthSession
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.GoogleCredentialProvider
 import com.artista.artista.ui.authentication.rememberGoogleCredentialProvider
+import com.artista.artista.ui.location.hasUserLocationPermissions
 import com.artista.artista.ui.map.MapScreen
 import com.artista.artista.ui.map.MapViewModel
 import com.artista.artista.ui.navigation.NavigationActions
@@ -250,6 +252,8 @@ fun ArtistaApp(
  * @param addressRepository source of the readable addresses of the artwork coordinates
  * @param navController Controller used to manage destinations in the root graph.
  * @param startDestination Route displayed when the graph is first opened.
+ * @param hasLocationPermissions checks whether location access is already granted; injectable so a
+ *   test can decide whether the location permission screen is shown
  * @author hixeum, Timz3rr
  */
 @Composable
@@ -265,6 +269,7 @@ fun ArtistaNavHost(
     // The start destination has to be a direct child of the root graph, and Overview lives in the
     // nested graph of its tab, so the graph route is used rather than Screen.Overview.route.
     startDestination: String = C.Constants.OVERVIEW_GRAPH_ROUTE,
+    hasLocationPermissions: (Context) -> Boolean = ::hasUserLocationPermissions,
 ) {
   val navigationActions = remember { NavigationActions(navController) }
   // Read here, outside the NavHost, where the owner is the store [ArtistaApp] scopes to the graph:

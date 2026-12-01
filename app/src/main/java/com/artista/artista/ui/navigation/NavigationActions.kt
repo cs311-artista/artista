@@ -1,5 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-// Co-authored-by: DeepSeek Flash
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.navigation
 
 import androidx.navigation.NavHostController
@@ -21,6 +21,14 @@ sealed class Screen(
     val name: String,
     val isTopLevelDestination: Boolean = false,
 ) {
+
+  /**
+   * The screen explaining why location access is needed, shown before the first request.
+   *
+   * It is not a top-level destination: it belongs to the Overview flow and is popped once the user
+   * grants access or chooses to continue without it.
+   */
+  data object LocationPermission : Screen("location_permission", "Location Permission")
 
   /** The overview screen. */
   data object Overview : Screen("overview", "Overview", true)
