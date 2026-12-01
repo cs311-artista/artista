@@ -77,7 +77,7 @@ import kotlinx.coroutines.sync.withLock
  */
 data class SearchScreenUiState(
     val selectedTab: SearchTab = SearchTab.ARTWORKS,
-    val isSuggesting: Boolean = false,
+    val isSuggesting: Boolean = true,
     val query: String = "",
     val selection: TextRange = TextRange.Zero,
     val typeValues: List<ArtworkType> = ArtworkType.entries,
@@ -410,7 +410,7 @@ class SearchScreenViewModel(
 
   // region Loading of local recommendation sources
 
-  private fun loadSavedArtworks() {
+  fun loadSavedArtworks() {
     viewModelScope.launchCatching(
         tag = TAG,
         onError = { error ->

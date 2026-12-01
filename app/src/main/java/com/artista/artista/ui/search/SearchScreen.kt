@@ -56,6 +56,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -78,7 +79,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
@@ -245,6 +248,7 @@ fun SearchScreen(
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val searchErrorMessage = uiState.fetchErrorMessageResId?.let { stringResource(it) }
   val saveErrorMessage = uiState.saveErrorMessageResId?.let { stringResource(it) }
   val artistSaveErrorMessage = uiState.artistSaveErrorMessageResId?.let { stringResource(it) }
@@ -272,6 +276,18 @@ fun SearchScreen(
       Toast.makeText(context, it, Toast.LENGTH_LONG).show()
       viewModel.clearArtistSaveError()
     }
+  }
+
+  // Overview may stay in memory while the artwork screen changes saved-artwork storage. Reload
+  // saved IDs whenever Overview resumes so its bookmark icons reflect those external changes.
+  DisposableEffect(lifecycleOwner, viewModel) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        viewModel.loadSavedArtworks()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
   SearchScreenContent(
@@ -344,6 +360,7 @@ internal fun SearchScreenContent(
               onQueryChanged = onQueryChanged,
               onSearchSubmitted = onSearchSubmitted,
               onArtworkTypeToggle = onArtworkTypeToggle,
+              selectedTab = uiState.selectedTab,
           )
           SearchTabSwitch(
               selectedTab = uiState.selectedTab,
@@ -594,6 +611,7 @@ private fun SearchInput(
     onQueryChanged: (String, TextRange) -> Unit,
     onSearchSubmitted: (String) -> Unit,
     onArtworkTypeToggle: (ArtworkType) -> Unit,
+    selectedTab: SearchTab,
 ) {
   val focusRequester = remember { FocusRequester() }
   val focusManager = LocalFocusManager.current
@@ -607,8 +625,10 @@ private fun SearchInput(
   }
 
   LaunchedEffect(Unit) {
-    focusRequester.requestFocus()
-    keyboardController?.show()
+    if (expanded) {
+      focusRequester.requestFocus()
+      keyboardController?.show()
+    }
   }
 
   LaunchedEffect(textFieldState) {
@@ -645,6 +665,7 @@ private fun SearchInput(
                   .height(Dimensions.overviewSearchBarHeight)
                   .focusRequester(focusRequester)
                   .testTag(SearchScreenTestTags.SEARCH_INPUT),
+          selectedTab = selectedTab,
       )
       ArtworkTypeFilter(
           selectedTypeValues = selectedTypeValues,
@@ -663,6 +684,7 @@ private fun SearchTextField(
     onSearch: (String) -> Unit,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    selectedTab: SearchTab,
 ) {
   // Same rounded shape and card fill as the Overview search bar.
   val containerColor =
@@ -671,7 +693,7 @@ private fun SearchTextField(
   SearchBarDefaults.InputField(
       state = textFieldState,
       onSearch = onSearch,
-      expanded = false,
+      expanded = expanded,
       onExpandedChange = onExpandedChange,
       shape = MaterialTheme.shapes.extraLarge,
       colors =
@@ -686,7 +708,14 @@ private fun SearchTextField(
                   if (hasInvalidSearchInput) SearchBarPalette.error else SearchBarPalette.content,
           ),
       modifier = modifier,
-      placeholder = { Text(stringResource(R.string.search_placeholder)) },
+      placeholder = {
+        Text(
+            stringResource(
+                if (selectedTab == SearchTab.ARTWORKS) R.string.search_artwork_placeholder
+                else R.string.search_artist_placeholder
+            )
+        )
+      },
       leadingIcon = {
         if (expanded) {
           IconButton(
@@ -840,6 +869,7 @@ private fun ArtworkTypeFilter(
  * The "Powered by Wikidata" attribution sits at the bottom of the Artworks tab, as in the design.
  *
  * @param selectedTab tab whose suggestions are shown
+ * @param isLoading if suggestions are loading
  * @param artworkSuggestions artwork suggestions in display order
  * @param artistSuggestions artist suggestions in display order
  * @param onArtworkSuggestionClick called when the user picks an artwork suggestion
@@ -916,8 +946,8 @@ private fun LoadingSuggestionRow(modifier: Modifier = Modifier) {
         leadingContent = {
           // Same footprint as the 24dp suggestion icons so the rows line up.
           CircularProgressIndicator(
-              modifier = Modifier.size(24.dp),
-              strokeWidth = 2.dp,
+              modifier = Modifier.size(Dimensions.iconSizeLarge),
+              strokeWidth = Dimensions.standardStrokeWidth,
               color = MaterialTheme.colorScheme.primary,
           )
         },

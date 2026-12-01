@@ -274,6 +274,7 @@ class SearchScreenViewModelTest {
   @Test
   fun onSuggestingChange_whenOpened_loadsRecommendationsForCurrentQuery() = runTest {
     val viewModel = createViewModel(wikiDataRepository = wikiRepositoryWithArtworkCandidates())
+    viewModel.onSearchSubmitted("mo") // set isSuggesting to false
 
     advanceUntilIdle()
     viewModel.onSearchInputChanged("mo", TextRange(2))
@@ -328,6 +329,7 @@ class SearchScreenViewModelTest {
     viewModel.onSearchInputChanged("mo", TextRange(2))
     advanceUntilIdle()
     assertTrue(viewModel.uiState.value.isRecommendationLoading)
+    viewModel.onSearchSubmitted("mo")
 
     viewModel.onSearchTabSelected(SearchTab.ARTISTS)
 
