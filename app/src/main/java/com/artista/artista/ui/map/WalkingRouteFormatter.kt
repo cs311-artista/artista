@@ -42,7 +42,7 @@ fun formatWalkingRouteSummary(
  * @return the formatted distance, as "850 m" or "1.3 km"
  * @author Timz3rr
  */
-fun formatDistance(distanceMeters: Int, locale: Locale = Locale.getDefault()): String =
+fun formatDistance(distanceMeters: Int, locale: Locale): String =
     if (distanceMeters < 1000) {
       "$distanceMeters m"
     } else {

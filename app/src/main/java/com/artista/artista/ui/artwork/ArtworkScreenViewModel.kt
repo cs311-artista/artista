@@ -53,6 +53,34 @@ sealed interface ArtworkAddressState {
 }
 
 /**
+ * State of the distance from the user to the artwork.
+ *
+ * Sealed rather than a nullable distance, so a distance still being computed is not mistaken for
+ * one that cannot be computed.
+ *
+ * @author Timz3rr
+ */
+sealed interface ArtworkDistanceState {
+  /** The artwork has no coordinates, so there is no distance to compute. */
+  data object NoLocation : ArtworkDistanceState
+
+  /** The user location is being read to compute the distance. */
+  data object Loading : ArtworkDistanceState
+
+  /**
+   * The distance from the user to the artwork was computed.
+   *
+   * @property meters the straight-line distance in meters
+   */
+  data class Found(val meters: Double) : ArtworkDistanceState
+
+  /**
+   * The user location could not be read (missing permission, error), so the distance is unknown.
+   */
+  data object Unavailable : ArtworkDistanceState
+}
+
+/**
  * Immutable UI state model for the artwork details screen[cite: 1].
  *
  * @property artwork the active artwork model currently viewed, or null if uninitialized[cite: 1]
@@ -63,7 +91,7 @@ sealed interface ArtworkAddressState {
  * @property loadErrorMessageResId localized message for the latest artwork fetch failure
  * @property errorMessageResId localized message for the most recent repository failure
  * @property addressState state of the address looked up from the artwork coordinates
- * @property distanceMeters distance from the user to the artwork in meters, or null if unknown
+ * @property distanceState state of the distance from the user to the artwork
  * @author hixeum, Timz3rr
  */
 data class ArtworkScreenUIState(
@@ -75,7 +103,7 @@ data class ArtworkScreenUIState(
     @param:StringRes val loadErrorMessageResId: Int? = null,
     @param:StringRes val errorMessageResId: Int? = null,
     val addressState: ArtworkAddressState = ArtworkAddressState.NoLocation,
-    val distanceMeters: Double? = null,
+    val distanceState: ArtworkDistanceState = ArtworkDistanceState.NoLocation,
 )
 
 /**
@@ -281,20 +309,25 @@ class ArtworkScreenViewModel(
    * still in flight.
    *
    * It runs apart from the artwork load, so a missing permission or an unknown user location only
-   * leaves the distance unknown instead of failing the whole screen.
+   * marks the distance unavailable instead of failing the whole screen.
    *
    * @param location the coordinates of the displayed artwork, or null if it has none
    */
   private fun loadDistance(location: Location?) {
     // A computation started for a previous load would otherwise answer late and overwrite this one.
     distanceJob?.cancel()
-    // Cleared right away so a distance to the previous coordinates is never shown for new ones.
-    _uiState.update { it.copy(distanceMeters = null) }
-    if (location == null) return
+    if (location == null) {
+      _uiState.update { it.copy(distanceState = ArtworkDistanceState.NoLocation) }
+      return
+    }
+    // Set right away so a distance to the previous coordinates is never shown for new ones.
+    _uiState.update { it.copy(distanceState = ArtworkDistanceState.Loading) }
     distanceJob =
         viewModelScope.launchCatching(
             tag = TAG,
-            onError = { _uiState.update { it.copy(distanceMeters = null) } },
+            onError = {
+              _uiState.update { it.copy(distanceState = ArtworkDistanceState.Unavailable) }
+            },
         ) {
           val user = locationProvider.getUserLocation()
           val distance =
@@ -302,7 +335,7 @@ class ArtworkScreenViewModel(
                   Coordinate(latitude = user.latitude, longitude = user.longitude),
                   Coordinate(latitude = location.latitude, longitude = location.longitude),
               )
-          _uiState.update { it.copy(distanceMeters = distance) }
+          _uiState.update { it.copy(distanceState = ArtworkDistanceState.Found(distance)) }
         }
   }
 

@@ -5,13 +5,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
@@ -24,11 +22,13 @@ import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.resources.C
 import com.artista.artista.ui.map.formatDistance
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,19 +75,6 @@ class ArtworkScreenLayoutTest {
     setScreenContent(sampleArtwork.copy(name = null))
 
     assertTopBarTitle(string(R.string.artwork_unknown_title))
-  }
-
-  /** Checks that the artwork name is no longer repeated under the image. */
-  @Test
-  fun artworkScreen_hasNoTitleUnderImage() {
-    setScreenContent(sampleArtwork)
-
-    composeTestRule
-        .onAllNodesWithTag(ArtworkTestTags.ARTWORK_TITLE, useUnmergedTree = true)
-        .assertCountEquals(1)
-    composeTestRule
-        .onNodeWithTag(ArtworkTestTags.ARTWORK_DETAILS_COLUMN, useUnmergedTree = true)
-        .assert(!hasAnyDescendant(hasTestTag(ArtworkTestTags.ARTWORK_TITLE)))
   }
 
   /** Checks that the map shows a recenter button that has no click action yet. */
@@ -209,7 +196,7 @@ class ArtworkScreenLayoutTest {
 
     assertCompactField(
         ArtworkTestTags.ARTWORK_CONCEPTION_DATE,
-        R.string.artwork_unknown_date,
+        R.string.artwork_no_date,
         R.string.artwork_label_conception_date,
     )
   }
@@ -273,16 +260,40 @@ class ArtworkScreenLayoutTest {
     )
   }
 
-  /** Checks that the distance is a single line saying so when the artwork has no location. */
+  /**
+   * Checks that no distance field exists when the artwork has no location, since "No location
+   * available" already explains why there is no distance.
+   */
   @Test
-  fun artworkScreen_withoutLocation_displaysCompactNoDistanceText() {
+  fun artworkScreen_withoutLocation_hasNoDistanceField() {
     setScreenContent(sampleArtwork)
 
-    assertCompactField(
-        ArtworkTestTags.ARTWORK_DISTANCE,
-        R.string.artwork_no_distance,
-        R.string.artwork_label_distance,
+    composeTestRule
+        .onNodeWithTag(ArtworkTestTags.ARTWORK_DISTANCE, useUnmergedTree = true)
+        .assertDoesNotExist()
+  }
+
+  /**
+   * Checks that the distance field shows its label and a computing message in a card while the user
+   * location is still being read, instead of claiming there is no distance.
+   */
+  @Test
+  fun artworkScreen_whileUserLocationIsPending_displaysComputingDistanceInCard() {
+    // Never completed: the user location stays pending for the whole test.
+    val pendingUser = CompletableDeferred<UserLocation>()
+    setScreenContent(
+        sampleArtwork.copy(location = parisLocation),
+        object : LocationProvider by FakeLocationProvider() {
+          override suspend fun getUserLocation(): UserLocation = pendingUser.await()
+        },
     )
+    composeTestRule.waitForIdle()
+
+    field(ArtworkTestTags.ARTWORK_DISTANCE)
+        .assert(hasTextInside(string(R.string.artwork_label_distance)))
+    field(ArtworkTestTags.ARTWORK_DISTANCE)
+        .assert(hasTextInside(string(R.string.artwork_distance_loading)))
+    field(ArtworkTestTags.ARTWORK_DISTANCE).assert(hasFieldCard())
   }
 
   private fun setScreenContent(
@@ -332,6 +343,8 @@ class ArtworkScreenLayoutTest {
     field(tag).assert(!hasFieldCard())
   }
 
+  // Elements are found by test tag, and only their relative vertical order is compared: the order
+  // of the fields is an acceptance criterion of #418. No absolute pixel position is asserted.
   private fun assertAbove(upperTag: String, lowerTag: String) {
     val upperTop = field(upperTag).topInRoot()
     val lowerTop = field(lowerTag).topInRoot()

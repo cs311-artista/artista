@@ -80,6 +80,7 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import java.text.DateFormat
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -314,17 +315,7 @@ fun ArtworkScreen(
 
         ArtworkLocationField(addressState = uiState.addressState)
 
-        // Shown even without artwork coordinates, so the user learns the distance is unknown
-        // rather than wondering where the field went.
-        ArtworkFieldItem(
-            label = stringResource(R.string.artwork_label_distance),
-            value =
-                uiState.distanceMeters?.let { meters ->
-                  formatDistance(meters.roundToInt(), locale)
-                },
-            unavailableText = stringResource(R.string.artwork_no_distance),
-            modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_DISTANCE),
-        )
+        ArtworkDistanceField(distanceState = uiState.distanceState, locale = locale)
 
         ArtworkFieldItem(
             label = stringResource(R.string.artwork_label_artist),
@@ -336,7 +327,7 @@ fun ArtworkScreen(
         ArtworkFieldItem(
             label = stringResource(R.string.artwork_label_conception_date),
             value = artwork.conceptionDate?.let { date -> dateFormatter.format(date) },
-            unavailableText = stringResource(R.string.artwork_unknown_date),
+            unavailableText = stringResource(R.string.artwork_no_date),
             modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_CONCEPTION_DATE),
         )
 
@@ -401,6 +392,39 @@ fun ArtworkLocationField(
 }
 
 /**
+ * Displays the distance from the user to an artwork, or nothing when the artwork has no
+ * coordinates.
+ *
+ * @param distanceState state of the distance from the user to the artwork
+ * @param locale locale used to format the distance
+ * @param modifier optional layout modifier for the field container
+ * @author Timz3rr
+ */
+@Composable
+fun ArtworkDistanceField(
+    distanceState: ArtworkDistanceState,
+    locale: Locale,
+    modifier: Modifier = Modifier,
+) {
+  // Loading keeps the card: the distance is expected to appear in it, unlike when it is unknown.
+  val value =
+      when (distanceState) {
+        // Without coordinates there cannot be a distance, and "No location available" just above
+        // already says so: a second "unavailable" line would only repeat it.
+        ArtworkDistanceState.NoLocation -> return
+        is ArtworkDistanceState.Found -> formatDistance(distanceState.meters.roundToInt(), locale)
+        ArtworkDistanceState.Loading -> stringResource(R.string.artwork_distance_loading)
+        ArtworkDistanceState.Unavailable -> null
+      }
+  ArtworkFieldItem(
+      label = stringResource(R.string.artwork_label_distance),
+      value = value,
+      unavailableText = stringResource(R.string.artwork_no_distance),
+      modifier = modifier.testTag(ArtworkTestTags.ARTWORK_DISTANCE),
+  )
+}
+
+/**
  * Displays a single property of an artwork: its label and value in a borderless card when the value
  * is known, or a single muted line saying it is unavailable otherwise.
  *
@@ -428,28 +452,32 @@ fun ArtworkFieldItem(
     return
   }
 
-  // The caller modifier goes on a wrapper: a node keeps only one test tag, so the card tag must sit
-  // on a descendant to keep the tag the caller gives to the whole field.
-  Box(modifier = modifier.fillMaxWidth()) {
-    Card(
-        modifier = Modifier.fillMaxWidth().testTag(ArtworkTestTags.ARTWORK_FIELD_CARD),
-        shape = RoundedCornerShape(Dimensions.cornerRadiusSmall),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+  Card(
+      modifier = modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(Dimensions.cornerRadiusSmall),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+  ) {
+    // The card tag sits on the content column: a node keeps only one test tag, so tagging the Card
+    // would replace the tag the caller gives to the whole field, and a wrapper would add a layout
+    // node only for tests.
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(Dimensions.artworkFieldContentPadding)
+                .testTag(ArtworkTestTags.ARTWORK_FIELD_CARD)
     ) {
-      Column(modifier = Modifier.fillMaxWidth().padding(Dimensions.artworkFieldContentPadding)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.Normal,
-        )
-        Spacer(modifier = Modifier.height(Dimensions.artworkFieldLabelValueSpacing))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-      }
+      Text(
+          text = label,
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          fontWeight = FontWeight.Normal,
+      )
+      Spacer(modifier = Modifier.height(Dimensions.artworkFieldLabelValueSpacing))
+      Text(
+          text = value,
+          style = MaterialTheme.typography.bodyLarge,
+          color = MaterialTheme.colorScheme.onSurface,
+      )
     }
   }
 }

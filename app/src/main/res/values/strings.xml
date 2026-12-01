@@ -16,7 +16,7 @@
     <!-- Artwork Fallback / Default Values -->
     <string name="artwork_unknown_artist">Unknown Artist</string>
     <string name="artwork_unknown_title">Untitled</string>
-    <string name="artwork_unknown_date">No date available</string>
+    <string name="artwork_no_date">No date available</string>
     <string name="artwork_no_museum">No museum available</string>
     <string name="artwork_no_description">No description available</string>
     <string name="artwork_no_location">No location available</string>
@@ -24,6 +24,7 @@
     <string name="artwork_address_unavailable">No address available</string>
     <string name="artwork_no_dimensions">No dimensions available</string>
     <string name="artwork_no_artist">No artist available</string>
+    <string name="artwork_distance_loading">Computing distance…</string>
     <string name="artwork_no_distance">No distance available</string>
     <string name="artwork_card_map">Map</string>
     <string name="artwork_card_save">Save</string>

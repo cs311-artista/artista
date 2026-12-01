@@ -87,6 +87,10 @@ class ArtworkScreenLoadingTest {
     composeTestRule.onAllNodesWithTag(ArtworkTestTags.ARTWORK_ERROR_MESSAGE).assertCountEquals(0)
   }
 
+  /**
+   * Checks that the loading indicator disappears once the artwork is loaded, and that the top bar
+   * then names the artwork instead of showing the fixed screen title.
+   */
   @Test
   fun artworkScreen_afterArtworkLoads_hidesLoadingIndicatorAndDisplaysArtwork() = runTest {
     val artworkResult = CompletableDeferred<Artwork>()
@@ -103,7 +107,10 @@ class ArtworkScreenLoadingTest {
     composeTestRule
         .onAllNodesWithTag(ArtworkTestTags.ARTWORK_LOADING_INDICATOR)
         .assertCountEquals(0)
-    composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_TITLE).assertIsDisplayed()
+    // The title tag also exists while loading, so only the artwork name proves it is displayed.
+    composeTestRule
+        .onNodeWithTag(ArtworkTestTags.ARTWORK_TITLE, useUnmergedTree = true)
+        .assertTextEquals(checkNotNull(sampleArtwork.name))
   }
 
   /** Checks that the top bar shows the fixed screen title while the artwork is loading. */
