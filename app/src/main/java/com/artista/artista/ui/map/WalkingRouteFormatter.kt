@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.map
 
 import java.util.Locale
@@ -30,11 +31,20 @@ fun formatWalkingRouteSummary(
           if (remainingMinutes == 0L) "$hours h" else "$hours h $remainingMinutes min"
         }
       }
-  val distanceText =
-      if (distanceMeters < 1000) {
-        "$distanceMeters m"
-      } else {
-        String.format(locale, "%.1f km", distanceMeters / 1000.0)
-      }
-  return "$durationText · $distanceText"
+  return "$durationText · ${formatDistance(distanceMeters, locale)}"
 }
+
+/**
+ * Formats a distance for display: meters under one kilometer, kilometers with one decimal above.
+ *
+ * @param distanceMeters the distance in meters
+ * @param locale locale used for the decimal separator
+ * @return the formatted distance, as "850 m" or "1.3 km"
+ * @author Timz3rr
+ */
+fun formatDistance(distanceMeters: Int, locale: Locale = Locale.getDefault()): String =
+    if (distanceMeters < 1000) {
+      "$distanceMeters m"
+    } else {
+      String.format(locale, "%.1f km", distanceMeters / 1000.0)
+    }
