@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +44,7 @@ import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.google.android.gms.maps.model.LatLng
 import java.lang.reflect.Proxy
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -242,6 +245,140 @@ class MapScreenTest {
     assertEquals(true, cleared)
   }
 
+  private val museum = ArtworkLocation(latitude = 48.8584, longitude = 2.2945, name = "Museum")
+  private val museumCoordinate = Coordinate(48.8584, 2.2945)
+
+  private fun museumArtwork() = routeArtwork().copy(location = museum)
+
+  private fun longWalkState(location: ArtworkLocation? = museum) =
+      RouteUiState.Success(
+          WalkingRoute(
+              listOf(Coordinate(MOCK_LATITUDE, MOCK_LONGITUDE), museumCoordinate),
+              100.hours,
+              1_000_000,
+          ),
+          routeArtwork().copy(location = location),
+      )
+
+  private fun googleMapsButton() =
+      composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_BUTTON)
+
+  /** Shows [state] with a known destination and checks the fallback button opens it. */
+  private fun assertGoogleMapsFallbackOpens(state: RouteUiState) {
+    var opened: Coordinate? = null
+    setRouteOverlay(state, selectedArtwork = museumArtwork(), onOpenGoogleMaps = { opened = it })
+
+    googleMapsButton().assertIsDisplayed().performClick()
+    assertEquals(museumCoordinate, opened)
+  }
+
+  /** Shows [state] and checks no Google Maps action exists, even when a destination is known. */
+  private fun assertNoGoogleMapsAction(
+      state: RouteUiState,
+      selectedArtwork: Artwork? = museumArtwork(),
+  ) {
+    setRouteOverlay(state, selectedArtwork = selectedArtwork)
+
+    googleMapsButton().assertDoesNotExist()
+  }
+
+  @Test
+  fun routeOverlay_longWalk_displaysGoogleMapsOptionAndCallsCallback() {
+    var opened: Coordinate? = null
+    setRouteOverlay(longWalkState(), onOpenGoogleMaps = { opened = it })
+
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_CARD).assertIsDisplayed()
+    composeTestRule.onNodeWithText("This is a long walk").assertIsDisplayed()
+    googleMapsButton().performClick()
+    assertEquals(museumCoordinate, opened)
+  }
+
+  @Test
+  fun routeOverlay_longWalkDismissClick_reportsDestination() {
+    var dismissed: Coordinate? = null
+    setRouteOverlay(longWalkState(), onDismissGoogleMapsSuggestion = { dismissed = it })
+
+    // Invoke the click action directly so the test doesn't depend on screen size or touch
+    // hit-testing.
+    composeTestRule
+        .onNodeWithTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_DISMISS_BUTTON)
+        .performSemanticsAction(SemanticsActions.OnClick)
+    assertEquals(museumCoordinate, dismissed)
+  }
+
+  @Test
+  fun routeOverlay_longWalkDismissedDestination_hidesSuggestionButKeepsRoute() {
+    setRouteOverlay(longWalkState(), dismissedGoogleMapsSuggestions = setOf(museumCoordinate))
+
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_CARD).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_SUMMARY_CARD).assertIsDisplayed()
+  }
+
+  @Test
+  fun routeOverlay_longWalkWithoutDestinationLocation_hidesSuggestion() {
+    setRouteOverlay(longWalkState(location = null))
+
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_CARD).assertDoesNotExist()
+  }
+
+  @Test
+  fun routeOverlay_longWalkArrived_hidesSuggestion() {
+    arrived = true
+    setRouteOverlay(longWalkState())
+
+    composeTestRule.onNodeWithText("You've arrived").assertIsDisplayed()
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_GOOGLE_MAPS_CARD).assertDoesNotExist()
+  }
+
+  @Test
+  fun routeOverlay_loadingWithDestination_hidesGoogleMapsAction() {
+    assertNoGoogleMapsAction(RouteUiState.Loading)
+  }
+
+  @Test
+  fun routeOverlay_noRouteWithDestination_offersGoogleMapsFallback() {
+    assertGoogleMapsFallbackOpens(RouteUiState.NoRoute)
+  }
+
+  @Test
+  fun routeOverlay_locationUnavailableWithDestination_offersGoogleMapsFallback() {
+    assertGoogleMapsFallbackOpens(RouteUiState.LocationUnavailable)
+  }
+
+  @Test
+  fun routeOverlay_genericErrorWithDestination_offersFallbackAndKeepsRetry() {
+    assertGoogleMapsFallbackOpens(
+        RouteUiState.Error(RouteErrorKind.GENERIC, R.string.error_unknown)
+    )
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_RETRY_BUTTON).assertIsDisplayed()
+  }
+
+  @Test
+  fun routeOverlay_networkErrorWithDestination_hidesFallbackAndKeepsRetry() {
+    assertNoGoogleMapsAction(RouteUiState.Error(RouteErrorKind.NETWORK, R.string.error_network))
+
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_ERROR).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_RETRY_BUTTON).assertIsDisplayed()
+  }
+
+  @Test
+  fun routeOverlay_noRouteWithoutDestination_hidesGoogleMapsFallback() {
+    assertNoGoogleMapsAction(RouteUiState.NoRoute, selectedArtwork = null)
+  }
+
+  @Test
+  fun routeOverlay_locationUnavailableWithoutDestination_hidesGoogleMapsFallback() {
+    assertNoGoogleMapsAction(RouteUiState.LocationUnavailable, selectedArtwork = null)
+  }
+
+  @Test
+  fun routeOverlay_errorWithoutDestination_hidesGoogleMapsFallback() {
+    assertNoGoogleMapsAction(
+        RouteUiState.Error(RouteErrorKind.GENERIC, R.string.error_unknown),
+        selectedArtwork = null,
+    )
+  }
+
   @Test
   fun routeOverlay_loading_displaysProgressMessage() {
     setRouteOverlay(RouteUiState.Loading)
@@ -399,19 +536,27 @@ class MapScreenTest {
 
   private fun setRouteOverlay(
       routeUiState: RouteUiState,
+      selectedArtwork: Artwork? = null,
       onClearRoute: () -> Unit = {},
       onRetryRoute: () -> Unit = {},
       onRecalculateRoute: () -> Unit = {},
+      onOpenGoogleMaps: (Coordinate) -> Unit = {},
+      dismissedGoogleMapsSuggestions: Set<Coordinate> = emptySet(),
+      onDismissGoogleMapsSuggestion: (Coordinate) -> Unit = {},
       onDetailsClicked: (Artwork) -> Unit = {},
   ) {
     composeTestRule.setContent {
       ArtistaTheme {
         RouteOverlay(
             routeUiState = routeUiState,
+            selectedArtwork = selectedArtwork,
+            onOpenGoogleMaps = onOpenGoogleMaps,
             recalculationUiState = recalculationState,
             onClearRoute = onClearRoute,
             onRetryRoute = onRetryRoute,
             onRecalculateRoute = onRecalculateRoute,
+            dismissedGoogleMapsSuggestions = dismissedGoogleMapsSuggestions,
+            onDismissGoogleMapsSuggestion = onDismissGoogleMapsSuggestion,
             hasArrived = arrived,
             onDetailsButtonClicked = onDetailsClicked,
         )
