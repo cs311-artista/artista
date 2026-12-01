@@ -304,7 +304,10 @@ fun SearchScreen(
       onMapClick = onMapClick,
       onSaveClick = viewModel::toggleSavedArtwork,
       onRecommendationSelected = onArtworkRecommendationSelected,
-      onArtistRecommendationSelected = onArtistRecommendationSelected,
+      onArtistRecommendationSelected = { candidate ->
+        viewModel.onArtistRecommendationSelected(candidate)
+        onArtistRecommendationSelected(candidate)
+      },
   )
 }
 

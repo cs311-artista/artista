@@ -236,6 +236,47 @@ class SearchScreenViewModel(
   }
 
   /**
+   * Loads the artist selected from the suggestions as the only artist search result.
+   *
+   * @param candidate selected Wikidata artist suggestion
+   * @author Copilot
+   */
+  fun onArtistRecommendationSelected(candidate: ArtistCandidate) {
+    cancelSuggestions()
+    val tab = SearchTab.ARTISTS
+    val slot = searchSlots.getValue(tab)
+    val requestId = slot.cancel()
+
+    updateState {
+      it.copy(
+          selectedTab = tab,
+          query = candidate.label,
+          selection = TextRange(candidate.label.length),
+          isSuggesting = false,
+          loadingTabs = it.loadingTabs + tab,
+          invalidInputTabs = it.invalidInputTabs - tab,
+          fetchErrorMessageResId = null,
+      )
+    }
+
+    slot.track(
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              finishSearch(slot, requestId, tab) {
+                it.copy(fetchErrorMessageResId = error.toMessageRes()).withoutResults(tab)
+              }
+            },
+        ) {
+          val artist = wikiDataRepository.getArtist(candidate.qid)
+          finishSearch(slot, requestId, tab) {
+            it.copy(resultArtist = listOfNotNull(artist), fetchErrorMessageResId = null)
+          }
+        }
+    )
+  }
+
+  /**
    * Switches between searching artworks and artists.
    *
    * Searches keep running in the background; each tab shows its own loading state and results.
@@ -608,7 +649,8 @@ class SearchScreenViewModel(
   ): (SearchScreenUiState) -> SearchScreenUiState =
       when (tab) {
         SearchTab.ARTWORKS ->
-            wikiDataRepository.getArtworksFromQuery(query, typeValues, SEARCH_RESULTS_LIMIT).let { results ->
+            wikiDataRepository.getArtworksFromQuery(query, typeValues, SEARCH_RESULTS_LIMIT).let {
+                results ->
               { state: SearchScreenUiState -> state.copy(resultArtworks = results) }
             }
         SearchTab.ARTISTS ->
