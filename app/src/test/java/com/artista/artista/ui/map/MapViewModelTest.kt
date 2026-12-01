@@ -518,6 +518,18 @@ class MapViewModelTest {
   }
 
   @Test
+  fun dismissGoogleMapsSuggestion_persistsUntilRouteCleared() {
+    val viewModel = createViewModel(FakeLocationProvider())
+    val destination = Coordinate(48.8584, 2.2945)
+
+    viewModel.dismissGoogleMapsSuggestion(destination)
+    assertEquals(setOf(destination), viewModel.dismissedGoogleMapsSuggestions)
+
+    viewModel.clearRoute()
+    assertEquals(emptySet<Coordinate>(), viewModel.dismissedGoogleMapsSuggestions)
+  }
+
+  @Test
   fun clearRoute_whenRouteActive_thenStopsUpdatesAndClearsProgressAndSelection() = runTest {
     val provider = FakeLocationProvider()
     val viewModel =

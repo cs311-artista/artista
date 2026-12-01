@@ -192,6 +192,7 @@ class MapViewModel(
 
   private val _uiState = MutableStateFlow(MapViewUiState())
   private val _routeUiState = MutableStateFlow<RouteUiState>(RouteUiState.Idle)
+  private val _dismissedGoogleMapsSuggestionsFlow = MutableStateFlow<Set<Coordinate>>(emptySet())
   private var routeRequestJob: Job? = null
   private var lastRouteArtwork: Artwork? = null
   private var pendingRouteArtwork: Artwork? = null
@@ -211,6 +212,10 @@ class MapViewModel(
    */
   val hasArrived: StateFlow<Boolean> = _hasArrived.asStateFlow()
 
+  /** Destinations whose long-walk Google Maps suggestion was dismissed for the current route. */
+  val dismissedGoogleMapsSuggestionsFlow: StateFlow<Set<Coordinate>> =
+      _dismissedGoogleMapsSuggestionsFlow.asStateFlow()
+
   /** Returns the current map state for synchronous consumers such as tests. */
   val uiState: MapViewUiState
     get() = _uiState.value
@@ -218,6 +223,13 @@ class MapViewModel(
   /** Returns the current walking route state for synchronous consumers such as tests. */
   val routeUiState: RouteUiState
     get() = _routeUiState.value
+
+  /**
+   * Returns the current dismissed Google Maps suggestions state for synchronous consumers such as
+   * tests.
+   */
+  val dismissedGoogleMapsSuggestions: Set<Coordinate>
+    get() = _dismissedGoogleMapsSuggestionsFlow.value
 
   private val _routeProgressUiState = MutableStateFlow<RouteProgressUiState?>(null)
   private var routeProgress: RouteProgress? = null
@@ -280,6 +292,16 @@ class MapViewModel(
             route.duration.toDouble(DurationUnit.SECONDS) * ratio,
         )
     if (isAtDestination(success.destination, location)) markArrived()
+  }
+
+  /**
+   * Hides the long-walk Google Maps suggestion for [destination] until the route is cleared.
+   *
+   * @param destination coordinate of the destination whose suggestion was dismissed
+   * @author patrickmcdan
+   */
+  fun dismissGoogleMapsSuggestion(destination: Coordinate) {
+    _dismissedGoogleMapsSuggestionsFlow.update { it + destination }
   }
 
   private fun isAtDestination(destination: Artwork, location: UserLocation): Boolean {
@@ -663,6 +685,7 @@ class MapViewModel(
     _hasArrived.value = false
     stopLocationUpdates()
     _routeUiState.value = RouteUiState.Idle
+    _dismissedGoogleMapsSuggestionsFlow.value = emptySet()
     _uiState.update { it.copy(selectedArtwork = null) }
   }
 

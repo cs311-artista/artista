@@ -84,6 +84,12 @@
     <string name="map_route_recalculate">Recalculate route</string>
     <string name="map_route_arrived">You\'ve arrived</string>
     <string name="map_route_arrived_close">Close</string>
+    <string name="map_route_long_walk_title">This is a long walk</string>
+    <string name="map_route_google_maps_fallback_title">Try Google Maps instead</string>
+    <string name="map_route_google_maps_message">Explore other travel options for this destination.</string>
+    <string name="map_route_google_maps_action">Open in Google Maps</string>
+    <string name="map_route_google_maps_unavailable">No app is available to open directions.</string>
+    <string name="map_route_google_maps_dismiss">Dismiss suggestion</string>
     <!-- Saved artworks screen -->
     <string name="saved_artworks_title">Saved Artworks</string>
     <string name="saved_artworks_empty">You have no saved artworks yet.</string>
