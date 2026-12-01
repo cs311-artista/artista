@@ -13,6 +13,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -218,7 +219,7 @@ class GetOrLoadTest {
   private fun newCache(ttl: Duration = 1.hours) = TtlCache<String, String>(10, ttl, clock.now)
 
   @Test
-  fun getOrLoad_runsTheLoaderOnAMissAndCachesTheResult() {
+  fun getOrLoad_runsTheLoaderOnAMissAndCachesTheResult() = runTest {
     val cache = newCache()
     var calls = 0
 
@@ -239,7 +240,7 @@ class GetOrLoadTest {
   }
 
   @Test
-  fun getOrLoad_returnsAnEntryStoredWithPutWithoutLoading() {
+  fun getOrLoad_returnsAnEntryStoredWithPutWithoutLoading() = runTest {
     val cache = newCache()
     cache.put("k", "stored")
 
@@ -249,11 +250,11 @@ class GetOrLoadTest {
   }
 
   @Test
-  fun getOrLoad_doesNotCacheWhenTheLoaderThrows() {
+  fun getOrLoad_doesNotCacheWhenTheLoaderThrows() = runTest {
     val cache = newCache()
     var calls = 0
 
-    assertThrows(IllegalStateException::class.java) {
+    assertThrowsSuspend<IllegalStateException> {
       cache.getOrLoad("k") {
         calls++
         error("network down")
@@ -272,7 +273,7 @@ class GetOrLoadTest {
   }
 
   @Test
-  fun getOrLoad_loadsAgainAfterTheEntryExpired() {
+  fun getOrLoad_loadsAgainAfterTheEntryExpired() = runTest {
     val cache = newCache(ttl = 10.minutes)
     var calls = 0
 
@@ -285,7 +286,7 @@ class GetOrLoadTest {
   }
 
   @Test
-  fun getOrLoad_doesNotHoldTheLockWhileLoading() {
+  fun getOrLoad_doesNotHoldTheLockWhileLoading() = runTest {
     val cache = newCache()
     val otherThreadFinished = CountDownLatch(1)
 
@@ -310,7 +311,7 @@ class CacheKeysTest {
   }
 
   @Test
-  fun cacheText_returnsAnEmptyStringForBlankInput() {
+  fun cacheText_returnsAnEmptyStringForBlankInput() = runTest {
     assertEquals("", cacheText("   "))
     assertEquals("", cacheText(""))
   }
@@ -480,4 +481,19 @@ class WikiDataCachesTest {
     assertNull(caches.searchedArtists.get(artistKey))
     assertNull(caches.artistsById.get("Q2"))
   }
+}
+
+private suspend inline fun <reified T : Throwable> assertThrowsSuspend(
+    crossinline block: suspend () -> Unit
+) {
+  try {
+    block()
+  } catch (exception: Throwable) {
+    if (exception is T) return
+    throw AssertionError(
+        "Expected ${T::class.simpleName}, got ${exception::class.simpleName}",
+        exception,
+    )
+  }
+  throw AssertionError("Expected ${T::class.simpleName} to be thrown")
 }
