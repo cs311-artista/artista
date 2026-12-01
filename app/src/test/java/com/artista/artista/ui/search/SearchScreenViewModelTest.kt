@@ -455,6 +455,31 @@ class SearchScreenViewModelTest {
   }
 
   @Test
+  fun onArtistRecommendationSelected_whenLookupFails_setsFetchErrorAndClearsResults() = runTest {
+    val candidate = ArtistCandidate(qid = "Q5582", label = "Vincent van Gogh", description = null)
+    val viewModel =
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onGetArtist = { throw AppException.Network("Artist lookup failed") }
+                )
+        )
+    advanceUntilIdle()
+    viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    viewModel.onSearchSubmitted("previous search")
+    advanceUntilIdle()
+    viewModel.onArtistRecommendationSelected(candidate)
+    advanceUntilIdle()
+
+    assertEquals(SearchTab.ARTISTS, viewModel.uiState.value.selectedTab)
+    assertEquals(candidate.label, viewModel.uiState.value.query)
+    assertTrue(viewModel.uiState.value.resultArtist.isEmpty())
+    assertEquals(R.string.error_network, viewModel.uiState.value.fetchErrorMessageResId)
+    assertTrue(viewModel.uiState.value.hasAlreadySearched)
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  @Test
   fun onSearchInputChanged_withTooShortQuery_clearsRemoteSuggestions() = runTest {
     val viewModel = createViewModel(wikiDataRepository = wikiRepositoryWithArtworkCandidates())
 
