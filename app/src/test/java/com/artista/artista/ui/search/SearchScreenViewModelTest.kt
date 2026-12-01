@@ -14,8 +14,13 @@ import com.artista.artista.model.artwork.ArtworkType
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -812,6 +817,115 @@ class SearchScreenViewModelTest {
     assertTrue(repository.savedArtworks.none { it.uid == artwork.uid })
   }
 
+  @Test
+  fun toggleSavedArtist_updatesPreferenceAndPreservesOtherProfileFields() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val authRepository = FakeAuthRepository(FakeAuthUser(uid))
+    val userRepository = FakeUserRepository()
+    userRepository.store(
+        User(
+            uid = uid,
+            userName = "Artista",
+            preference = UserPreference(artists = listOf(artist.uid), type = listOf("painting")),
+            photoUrl = "photo",
+        )
+    )
+    val viewModel =
+        createViewModel(authRepository = authRepository, userRepository = userRepository)
+
+    advanceUntilIdle()
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.savedArtistIds)
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertTrue(artist.uid !in viewModel.uiState.value.savedArtistIds)
+    val updated = userRepository.storedUser(uid)!!
+    assertTrue(updated.preference.artists.isEmpty())
+    assertEquals(listOf("painting"), updated.preference.type)
+    assertEquals("Artista", updated.userName)
+    assertEquals("photo", updated.photoUrl)
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.savedArtistIds)
+    assertEquals(listOf(artist.uid), userRepository.storedUser(uid)!!.preference.artists)
+  }
+
+  @Test
+  fun toggleSavedArtist_whenWriteFails_rollsBackSelection() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val authRepository = FakeAuthRepository(FakeAuthUser(uid))
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = uid, preference = UserPreference())) }
+    val viewModel =
+        createViewModel(authRepository = authRepository, userRepository = userRepository)
+    advanceUntilIdle()
+    userRepository.writeFailure = AppException.Network("Could not save artist")
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertTrue(artist.uid !in viewModel.uiState.value.savedArtistIds)
+    assertEquals(
+        R.string.error_network,
+        viewModel.uiState.value.artistSaveErrorMessageResId,
+    )
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+  }
+
+  @Test
+  fun toggleSavedArtist_serializesWritesForDifferentArtists() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val otherArtist = artist.copy(uid = "test-artist-2", name = "Other artist")
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = uid, preference = UserPreference())) }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    viewModel.toggleSavedArtist(otherArtist)
+    advanceUntilIdle()
+
+    assertEquals(
+        setOf(artist.uid, otherArtist.uid),
+        userRepository.storedUser(uid)!!.preference.artists.toSet(),
+    )
+    assertEquals(setOf(artist.uid, otherArtist.uid), viewModel.uiState.value.savedArtistIds)
+  }
+
+  @Test
+  fun authStateChange_replacesSavedArtistIdsForNewUser() = runTest {
+    val firstUid = "first-user"
+    val secondUid = "second-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val otherArtist = artist.copy(uid = "test-artist-2", name = "Other artist")
+    val authRepository = FakeAuthRepository(FakeAuthUser(firstUid))
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = firstUid, preference = UserPreference(artists = listOf(artist.uid))))
+          store(
+              User(uid = secondUid, preference = UserPreference(artists = listOf(otherArtist.uid)))
+          )
+        }
+    val viewModel =
+        createViewModel(authRepository = authRepository, userRepository = userRepository)
+    advanceUntilIdle()
+
+    authRepository.setAuthState(FakeAuthUser(secondUid))
+    advanceUntilIdle()
+
+    assertEquals(setOf(otherArtist.uid), viewModel.uiState.value.savedArtistIds)
+  }
+
   // endregion
 
   @Test
@@ -821,6 +935,8 @@ class SearchScreenViewModelTest {
             SearchTestData.savedArtworksRepository(),
             SearchTestData.wikiDataRepository(),
             FakeLocationProvider(errorType = AppException.PermissionsError()),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     assertThrows(IllegalArgumentException::class.java) {
@@ -833,11 +949,15 @@ class SearchScreenViewModelTest {
   private fun createViewModel(
       savedArtworksRepository: SavedArtworksRepository = SearchTestData.savedArtworksRepository(),
       wikiDataRepository: WikiDataRepository = FakeWikiDataRepository(),
-  ) =
+      authRepository: FakeAuthRepository = FakeAuthRepository(),
+      userRepository: FakeUserRepository = FakeUserRepository(),
+  ): SearchScreenViewModel =
       SearchScreenViewModel(
           savedArtworksRepository,
           wikiDataRepository,
           FakeLocationProvider(errorType = AppException.PermissionsError()),
+          authRepository,
+          userRepository,
       )
 
   /** Wiki repository whose artwork search is replaced by [search]. */

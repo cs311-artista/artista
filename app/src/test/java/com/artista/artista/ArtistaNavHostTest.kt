@@ -17,7 +17,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.mockArtworks
+import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.map.FakeAddressRepository
+import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
 import com.artista.artista.ui.artwork.ArtworkTestTags
 import com.artista.artista.ui.navigation.Screen
@@ -135,6 +137,8 @@ class ArtistaNavHostTest {
           savedArtworksRepository = repository,
           walkingRouteRepository = WalkingRouteRepositoryRemote(),
           addressRepository = FakeAddressRepository(),
+          authRepository = FakeAuthRepository(),
+          userRepository = FakeUserRepository(),
       )
     }
   }
