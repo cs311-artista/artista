@@ -27,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -935,6 +936,78 @@ class SearchScreenViewModelTest {
         viewModel.uiState.value.artistSaveErrorMessageResId,
     )
     assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+  }
+
+  @Test
+  fun toggleSavedArtist_whileSavedArtistsLoad_isIgnored() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = uid, preference = UserPreference()))
+          readDelays[uid] = 10_000
+        }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    runCurrent()
+
+    assertTrue(viewModel.uiState.value.isSavedArtistsLoading)
+    viewModel.toggleSavedArtist(artist)
+
+    assertTrue(viewModel.uiState.value.savedArtistIds.isEmpty())
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+    assertEquals(0, userRepository.writeCount)
+  }
+
+  @Test
+  fun toggleSavedArtist_afterSavedArtistsLoadFails_isIgnored() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply { readFailure = AppException.Network("Could not load artists") }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.hasSavedArtistsLoadFailed)
+    viewModel.toggleSavedArtist(artist)
+
+    assertTrue(viewModel.uiState.value.savedArtistIds.isEmpty())
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+    assertEquals(0, userRepository.writeCount)
+  }
+
+  @Test
+  fun toggleSavedArtist_whileSameArtistWriteIsPending_ignoresDuplicateToggle() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = uid, preference = UserPreference()))
+          writeDelays[uid] = 10_000
+        }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    runCurrent()
+    viewModel.toggleSavedArtist(artist)
+
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.savedArtistIds)
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.pendingArtistIds)
+    advanceUntilIdle()
+    assertEquals(1, userRepository.writeCount)
+    assertEquals(listOf(artist.uid), userRepository.storedUser(uid)!!.preference.artists)
   }
 
   @Test
