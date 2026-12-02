@@ -56,16 +56,20 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.artista.artista.BuildConfig
 import com.artista.artista.R
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.mockArtworks
+import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
+import com.artista.artista.model.map.UserLocation
 import com.artista.artista.resources.C
 import com.artista.artista.ui.map.MAP_STYLE_JSON
+import com.artista.artista.ui.map.formatDistance
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.shared.ArtworkMarker
 import com.artista.artista.ui.shared.animateOrMoveTo
@@ -82,6 +86,10 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import java.text.DateFormat
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Provides stable semantics test tags for ArtworkScreen UI tests.
@@ -94,7 +102,6 @@ object ArtworkTestTags {
   const val SAVE_BUTTON = "artwork_save_button"
   const val BACK_BUTTON = "artwork_back_button"
   const val ARTWORK_TITLE = "artwork_title"
-  const val ARTWORK_TOP_BAR_TITLE = "artwork_top_bar_title"
   const val ARTWORK_MAP_ACTIONS_COLUMN = "artwork_map_actions_column"
   const val ARTWORK_MAP_RECENTER_BUTTON = "artwork_map_recenter_button"
   const val ARTWORK_MAP_SHOW_ON_MAPSCREEN_BUTTON = "artwork_map_show_on_mapscreen_button"
@@ -108,6 +115,13 @@ object ArtworkTestTags {
   const val ARTWORK_RETRY_BUTTON = "artwork_retry_button"
 
   const val ARTWORK_ADDRESS = "artwork_address"
+  const val ARTWORK_DISTANCE = "artwork_distance"
+  const val ARTWORK_ARTIST = "artwork_artist"
+  const val ARTWORK_CONCEPTION_DATE = "artwork_conception_date"
+  const val ARTWORK_DIMENSIONS = "artwork_dimensions"
+  const val ARTWORK_MUSEUM = "artwork_museum"
+  const val ARTWORK_DESCRIPTION = "artwork_description"
+  const val ARTWORK_FIELD_CARD = "artwork_field_card"
 }
 
 /**
@@ -152,10 +166,22 @@ fun ArtworkScreen(
       topBar = {
         CenterAlignedTopAppBar(
             title = {
+              // The artwork name replaces the title under the image, so the image is followed
+              // directly by the details. A stale artwork kept during a retry is not named.
+              val title =
+                  if (uiState.isLoading || artwork == null) {
+                    stringResource(R.string.artwork_screen_title)
+                  } else {
+                    artwork.name ?: stringResource(R.string.artwork_unknown_title)
+                  }
               Text(
-                  text = stringResource(R.string.artwork_screen_title),
+                  text = title,
                   style = MaterialTheme.typography.titleMedium,
-                  modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_TOP_BAR_TITLE),
+                  // The name is shown nowhere else on the screen, so one line would hide most of a
+                  // long one; two lines still fit in the top bar height.
+                  maxLines = 2,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_TITLE),
               )
             },
             navigationIcon = {
@@ -264,44 +290,6 @@ fun ArtworkScreen(
                   ),
           verticalArrangement = Arrangement.spacedBy(Dimensions.artworkDetailsSectionSpacing),
       ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier =
-                Modifier.padding(bottom = Dimensions.artworkDetailsHeaderBottomPadding)
-                    .testTag(ArtworkTestTags.ARTWORK_TITLE),
-        )
-
-        ArtworkFieldItem(
-            label = stringResource(R.string.artwork_label_artist),
-            value = artwork.artist?.name ?: stringResource(R.string.artwork_unknown_artist),
-        )
-
-        ArtworkFieldItem(
-            label = stringResource(R.string.artwork_label_conception_date),
-            value =
-                artwork.conceptionDate?.let { date -> dateFormatter.format(date) }
-                    ?: stringResource(R.string.artwork_unknown_date),
-        )
-
-        ArtworkFieldItem(
-            label = stringResource(R.string.artwork_label_dimensions),
-            value = artwork.dimension?.toString() ?: stringResource(R.string.artwork_no_dimensions),
-        )
-
-        ArtworkFieldItem(
-            label = stringResource(R.string.artwork_label_museum),
-            value = artwork.museum ?: stringResource(R.string.artwork_no_museum),
-        )
-
-        ArtworkFieldItem(
-            label = stringResource(R.string.artwork_label_description),
-            value = artwork.description ?: stringResource(R.string.artwork_no_description),
-        )
-
-        ArtworkLocationField(addressState = uiState.addressState)
-
         // Only show the map-tile if the location of the artwork is actually specified
         if (artwork.location != null) {
           // Set the camera position and marker position of the artwork, if the [artwork.location]
@@ -333,15 +321,13 @@ fun ArtworkScreen(
                 MarkerState(position = artwork.location.let { LatLng(it.latitude, it.longitude) })
               }
 
-          // "Map" rather than "Location": the address card just above already carries the
+          // "Map" rather than "Location": the address field just below already carries the
           // "Location" label, and the same word twice in a row read as a duplicate.
           Text(
               text = stringResource(R.string.artwork_map_title),
               style = MaterialTheme.typography.titleMedium,
               color = MaterialTheme.colorScheme.onSurface,
-              modifier =
-                  Modifier.padding(top = Dimensions.artworkDetailsMapHeaderTopPadding)
-                      .testTag(ArtworkTestTags.ARTWORK_MAP_HEADER),
+              modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_MAP_HEADER),
           )
 
           MapTile(
@@ -354,6 +340,45 @@ fun ArtworkScreen(
               mapStyle = mapStyle,
           )
         }
+
+        ArtworkLocationField(addressState = uiState.addressState)
+
+        ArtworkDistanceField(distanceState = uiState.distanceState, locale = locale)
+
+        ArtworkFieldItem(
+            label = stringResource(R.string.artwork_label_artist),
+            value = artwork.artist?.name,
+            unavailableText = stringResource(R.string.artwork_no_artist),
+            modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_ARTIST),
+        )
+
+        ArtworkFieldItem(
+            label = stringResource(R.string.artwork_label_conception_date),
+            value = artwork.conceptionDate?.let { date -> dateFormatter.format(date) },
+            unavailableText = stringResource(R.string.artwork_no_date),
+            modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_CONCEPTION_DATE),
+        )
+
+        ArtworkFieldItem(
+            label = stringResource(R.string.artwork_label_dimensions),
+            value = artwork.dimension?.let { dimension -> formatDimension(dimension, locale) },
+            unavailableText = stringResource(R.string.artwork_no_dimensions),
+            modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_DIMENSIONS),
+        )
+
+        ArtworkFieldItem(
+            label = stringResource(R.string.artwork_label_museum),
+            value = artwork.museum,
+            unavailableText = stringResource(R.string.artwork_no_museum),
+            modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_MUSEUM),
+        )
+
+        ArtworkFieldItem(
+            label = stringResource(R.string.artwork_label_description),
+            value = artwork.description,
+            unavailableText = stringResource(R.string.artwork_no_description),
+            modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_DESCRIPTION),
+        )
       }
     }
   }
@@ -371,39 +396,104 @@ fun ArtworkLocationField(
     addressState: ArtworkAddressState,
     modifier: Modifier = Modifier,
 ) {
+  // Loading keeps the card: the address is expected to appear in it, unlike the two states
+  // where there is none to show.
+  val value =
+      when (addressState) {
+        is ArtworkAddressState.Found -> addressState.address
+        ArtworkAddressState.Loading -> stringResource(R.string.artwork_address_loading)
+        ArtworkAddressState.Unavailable,
+        ArtworkAddressState.NoLocation -> null
+      }
+  val unavailableText =
+      if (addressState == ArtworkAddressState.NoLocation) {
+        stringResource(R.string.artwork_no_location)
+      } else {
+        stringResource(R.string.artwork_address_unavailable)
+      }
   ArtworkFieldItem(
       label = stringResource(R.string.artwork_label_location),
-      value =
-          when (addressState) {
-            is ArtworkAddressState.Found -> addressState.address
-            ArtworkAddressState.Loading -> stringResource(R.string.artwork_address_loading)
-            ArtworkAddressState.Unavailable -> stringResource(R.string.artwork_address_unavailable)
-            ArtworkAddressState.NoLocation -> stringResource(R.string.artwork_no_location)
-          },
+      value = value,
+      unavailableText = unavailableText,
       modifier = modifier.testTag(ArtworkTestTags.ARTWORK_ADDRESS),
   )
 }
 
 /**
- * Displays a single property of an artwork wrapped in a borderless card for readability.
+ * Displays the distance from the user to an artwork, or nothing when the artwork has no
+ * coordinates.
+ *
+ * @param distanceState state of the distance from the user to the artwork
+ * @param locale locale used to format the distance
+ * @param modifier optional layout modifier for the field container
+ * @author Timz3rr
+ */
+@Composable
+fun ArtworkDistanceField(
+    distanceState: ArtworkDistanceState,
+    locale: Locale,
+    modifier: Modifier = Modifier,
+) {
+  // Loading keeps the card: the distance is expected to appear in it, unlike when it is unknown.
+  val value =
+      when (distanceState) {
+        // Without coordinates there cannot be a distance, and "No location available" just above
+        // already says so: a second "unavailable" line would only repeat it.
+        ArtworkDistanceState.NoLocation -> return
+        is ArtworkDistanceState.Found -> formatDistance(distanceState.meters.roundToInt(), locale)
+        ArtworkDistanceState.Loading -> stringResource(R.string.artwork_distance_loading)
+        ArtworkDistanceState.Unavailable -> null
+      }
+  ArtworkFieldItem(
+      label = stringResource(R.string.artwork_label_distance),
+      value = value,
+      unavailableText = stringResource(R.string.artwork_no_distance),
+      modifier = modifier.testTag(ArtworkTestTags.ARTWORK_DISTANCE),
+  )
+}
+
+/**
+ * Displays a single property of an artwork: its label and value in a borderless card when the value
+ * is known, or a single muted line saying it is unavailable otherwise.
  *
  * @param label header label identifying the artwork property
- * @param value value text to display, or fallback placeholder if the field is missing
- * @param modifier optional layout modifier for the card container
- * @author hixeum
+ * @param value value text to display, or null if the artwork has none
+ * @param unavailableText text displayed alone, without card nor label, when [value] is null
+ * @param modifier optional layout modifier for the field container
+ * @author hixeum, Timz3rr
  */
 @Composable
 fun ArtworkFieldItem(
     label: String,
-    value: String,
+    value: String?,
+    unavailableText: String,
     modifier: Modifier = Modifier,
 ) {
+  if (value == null) {
+    // Same horizontal padding as the card content, so the line aligns with the values above it.
+    Text(
+        text = unavailableText,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(horizontal = Dimensions.artworkFieldContentPadding),
+    )
+    return
+  }
+
   Card(
       modifier = modifier.fillMaxWidth(),
       shape = RoundedCornerShape(Dimensions.cornerRadiusSmall),
       colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
   ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(Dimensions.artworkFieldContentPadding)) {
+    // The card tag sits on the content column: a node keeps only one test tag, so tagging the Card
+    // would replace the tag the caller gives to the whole field, and a wrapper would add a layout
+    // node only for tests.
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(Dimensions.artworkFieldContentPadding)
+                .testTag(ArtworkTestTags.ARTWORK_FIELD_CARD)
+    ) {
       Text(
           text = label,
           style = MaterialTheme.typography.labelMedium,
@@ -545,6 +635,13 @@ internal fun ArtworkPreview() {
                   object : AddressRepository {
                     override suspend fun getAddress(coordinate: Coordinate) =
                         "77 Rue de Varenne, 75007 Paris, France"
+                  },
+                  // FakeLocationProvider lives in sharedTest, which main code cannot see.
+                  object : LocationProvider {
+                    override suspend fun getUserLocation() =
+                        UserLocation(C.Constants.DEFAULT_MAP_LAT, C.Constants.DEFAULT_MAP_LONG)
+
+                    override fun locationUpdates(): Flow<UserLocation> = emptyFlow()
                   },
               )
             },
