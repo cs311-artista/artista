@@ -7,7 +7,9 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.notifications.NotifyingArtwork
+import com.artista.artista.model.notifications.NotifyingArtworksCacheDataStore
 import com.artista.artista.model.notifications.NotifyingArtworksSnapshot
+import com.artista.artista.model.notifications.notifyingArtworksDataStore
 import com.google.android.gms.location.GeofencingClient
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.tasks.Tasks
@@ -16,6 +18,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -59,6 +62,34 @@ class BootReceiverTest {
           match { request -> request.geofences.map { it.requestId } == listOf("a") },
           any(),
       )
+    }
+  }
+
+  @Test
+  fun `uses the DataStore cache when no cache is injected`() = runBlocking {
+    val dataStoreCache = NotifyingArtworksCacheDataStore(context.notifyingArtworksDataStore)
+    val snapshot =
+        NotifyingArtworksSnapshot(
+            "user",
+            listOf(NotifyingArtwork("from-datastore", "Cached artwork", 46.52, 6.63)),
+        )
+    dataStoreCache.clear()
+    dataStoreCache.write(snapshot)
+    val fallbackBroadcast = AsyncBroadcast()
+    val fallbackReceiver = BootReceiver().asyncOn(fallbackBroadcast)
+
+    try {
+      fallbackReceiver.onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+      fallbackBroadcast.awaitFinished()
+
+      verify {
+        client.addGeofences(
+            match { request -> request.geofences.map { it.requestId } == listOf("from-datastore") },
+            any(),
+        )
+      }
+    } finally {
+      dataStoreCache.clear()
     }
   }
 
