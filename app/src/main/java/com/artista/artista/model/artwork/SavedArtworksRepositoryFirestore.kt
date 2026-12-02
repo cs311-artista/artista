@@ -108,8 +108,7 @@ class SavedArtworksRepositoryFirestore(
       translateFirestoreErrors {
         if (userId.isBlank()) throw AppException.InvalidInput("User uid is blank")
         // Checking first if the user who wants to see the saved artworks is signed-in gives the
-        // same error as the
-        // other operations but without a round trip to the server !
+        // same error as the other operations but without a round trip to the server !
         currentUserId()
         savedArtworksCollection(userId).get().await().documents.map(::documentToArtwork)
       }
