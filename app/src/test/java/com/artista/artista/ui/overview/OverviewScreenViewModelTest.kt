@@ -21,6 +21,7 @@ import com.artista.artista.model.map.UserLocation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -265,6 +266,70 @@ class OverviewScreenViewModelTest {
     advanceUntilIdle()
     assertFalse(viewModel.uiState.value.isLoading)
     assertEquals(loadedArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that an older load failing after a newer load succeeded does not show an error over the
+   * newer artworks.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whenOlderLoadFailsAfterNewerSucceeds_exposesNoError() = runTest {
+    val newerArtworks = listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val olderLoad = CompletableDeferred<List<Artwork>>()
+    val newerLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel = startOverlappingLoads(olderLoad, newerLoad)
+
+    newerLoad.complete(newerArtworks)
+    advanceUntilIdle()
+    olderLoad.completeExceptionally(AppException.Network())
+    advanceUntilIdle()
+
+    assertEquals(null, viewModel.uiState.value.errorMessageRes)
+    assertEquals(newerArtworks, viewModel.uiState.value.artworks)
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  /**
+   * Checks that an older load succeeding after a newer load does not overwrite the newer artworks.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whenOlderLoadSucceedsAfterNewer_keepsNewerArtworks() = runTest {
+    val olderArtworks =
+        listOf(artwork(name = "Girl with a Pearl Earring", artistName = "Johannes Vermeer"))
+    val newerArtworks = listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val olderLoad = CompletableDeferred<List<Artwork>>()
+    val newerLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel = startOverlappingLoads(olderLoad, newerLoad)
+
+    newerLoad.complete(newerArtworks)
+    advanceUntilIdle()
+    olderLoad.complete(olderArtworks)
+    advanceUntilIdle()
+
+    assertEquals(newerArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that an older load failing while a newer load is still pending neither ends the loading
+   * state nor shows an error.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whenOlderLoadFailsWhileNewerIsPending_staysLoading() = runTest {
+    val olderLoad = CompletableDeferred<List<Artwork>>()
+    val newerLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel = startOverlappingLoads(olderLoad, newerLoad)
+
+    olderLoad.completeExceptionally(AppException.Network())
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isLoading)
+    assertEquals(null, viewModel.uiState.value.errorMessageRes)
   }
 
   /** Verifies toggling an artwork saves and removes it while updating bookmark state. */
@@ -658,6 +723,55 @@ class OverviewScreenViewModelTest {
             limit: Int,
         ): List<Artwork> = pendingLoad.await()
       }
+
+  /**
+   * Returns a repository answering its successive nearby artwork requests with [pendingLoads], in
+   * order: the first request waits on the first one, the second request on the second one, and so
+   * on.
+   *
+   * @param pendingLoads results of the successive requests
+   * @return a repository whose nearby artwork requests wait on [pendingLoads]
+   * @author Timz3rr
+   */
+  private fun sequentialNearbyRepository(
+      vararg pendingLoads: CompletableDeferred<List<Artwork>>
+  ): WikiDataRepository {
+    var requestCount = 0
+    return object : WikiDataRepository by ArtworkRepositoryLocal() {
+      override suspend fun getArtworksNearLocation(
+          searchArea: SearchArea,
+          typeValues: List<ArtworkType>,
+          limit: Int,
+      ): List<Artwork> = pendingLoads[requestCount++].await()
+    }
+  }
+
+  /**
+   * Creates a ViewModel whose first load (from `init`) waits on [olderLoad], then refreshes it so
+   * that a second load waits on [newerLoad] while the first one is still pending.
+   *
+   * @param olderLoad result of the load started by `init`
+   * @param newerLoad result of the load started by the refresh
+   * @return the ViewModel with both loads started
+   * @author Timz3rr
+   */
+  private fun TestScope.startOverlappingLoads(
+      olderLoad: CompletableDeferred<List<Artwork>>,
+      newerLoad: CompletableDeferred<List<Artwork>>,
+  ): OverviewViewModel {
+    val viewModel =
+        OverviewViewModel(
+            sequentialNearbyRepository(olderLoad, newerLoad),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+    // The first load must reach the repository before the refresh: if the refresh cancelled it
+    // before it asked, the refresh would be the first request and wait on olderLoad instead.
+    advanceUntilIdle()
+    viewModel.refreshUiState()
+    advanceUntilIdle()
+    return viewModel
+  }
 
   /** Builds an artwork located north of [USER]; 0.001 degree of latitude is about 111 meters. */
   private fun artworkAt(
