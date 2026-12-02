@@ -1,3 +1,4 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.profile
 
@@ -12,6 +13,7 @@ import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UsernameCache
 import com.artista.artista.model.user.UsernameCacheInMemory
+import com.artista.artista.model.user.UsernameSyncSnapshot
 import com.artista.artista.utils.TEST_PICTURE_URL
 import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.runBlocking
@@ -651,6 +653,50 @@ class UserProfileViewModelTest {
   }
 
   /**
+   * Checks that a refused rename from an earlier process restores the server name and reports it.
+   */
+  @Test
+  fun signIn_afterColdStartAndRenameRefusal_restoresSavedNameAndShowsError() {
+    usernameCache.seedPending(UID, "Alice", "Bob")
+    userRepository.publishUsernameSnapshot(
+        UID,
+        UsernameSyncSnapshot(userName = "Bob", isFromCache = true, hasPendingWrites = true),
+    )
+    userRepository.publishUsernameSnapshot(
+        UID,
+        UsernameSyncSnapshot(userName = "Alice", isFromCache = false, hasPendingWrites = false),
+    )
+
+    signIn()
+
+    assertEquals("Alice", viewModel.uiState.value.username)
+    assertEquals("Alice", usernameCache.stored(UID))
+    assertNull(usernameCache.pending(UID))
+    assertEquals(R.string.error_username_sync_failed, viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that a rename accepted after a cold start is retained without an error. */
+  @Test
+  fun signIn_afterColdStartAndRenameAccepted_keepsSavedNameWithoutError() {
+    usernameCache.seedPending(UID, "Alice", "Bob")
+    userRepository.publishUsernameSnapshot(
+        UID,
+        UsernameSyncSnapshot(userName = "Bob", isFromCache = true, hasPendingWrites = false),
+    )
+    userRepository.publishUsernameSnapshot(
+        UID,
+        UsernameSyncSnapshot(userName = "Bob", isFromCache = false, hasPendingWrites = false),
+    )
+
+    signIn()
+
+    assertEquals("Bob", viewModel.uiState.value.username)
+    assertEquals("Bob", usernameCache.stored(UID))
+    assertNull(usernameCache.pending(UID))
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
    * Checks that the ViewModel replaces a pending offline rename with the newer one: one write
    * reaches the fake repository, and the second name is shown and cached, with no error. Real
    * Firestore would queue both writes and the last one wins, so `writeCount == 1` reflects the
@@ -1141,6 +1187,21 @@ class UserProfileViewModelTest {
      * @return the cached name, or null if there is none
      */
     fun stored(userId: UserId): String? = runBlocking { cache.getUsername(userId) }
+
+    /**
+     * Seeds a pending rename as if the previous app process had queued it offline.
+     *
+     * @param userId identifier of the user
+     * @param previousUsername the last name known to be saved
+     * @param requestedUsername the pending name
+     */
+    fun seedPending(userId: UserId, previousUsername: String?, requestedUsername: String) =
+        runBlocking {
+          cache.savePendingRename(userId, previousUsername, requestedUsername)
+        }
+
+    /** Reads the pending rename for a user. */
+    fun pending(userId: UserId) = runBlocking { cache.getPendingRename(userId) }
 
     override suspend fun getUsername(userId: UserId): String? = cache.getUsername(userId)
 

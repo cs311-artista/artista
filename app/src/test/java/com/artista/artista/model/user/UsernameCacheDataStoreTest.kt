@@ -1,3 +1,4 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
@@ -83,6 +84,22 @@ class UsernameCacheDataStoreTest {
     assertEquals("Alice", cache.getUsername(UID))
   }
 
+  /** Checks that a pending rename and its rollback name survive a cold start. */
+  @Test
+  fun pendingRename_afterStoreIsReopened_canBeResolved() = runBlocking {
+    val firstRunJob = Job()
+    newCache(firstRunJob).savePendingRename(UID, "Alice", "Bob")
+    firstRunJob.cancelAndJoin()
+
+    assertEquals("Bob", cache.getUsername(UID))
+    assertEquals(PendingUsernameRename("Alice", "Bob"), cache.getPendingRename(UID))
+
+    cache.resolvePendingRename(UID, "Alice")
+
+    assertEquals("Alice", cache.getUsername(UID))
+    assertNull(cache.getPendingRename(UID))
+  }
+
   /** Checks that a user with no entry has no cached name. */
   @Test
   fun getUsername_withoutEntry_returnsNull() = runBlocking { assertNull(cache.getUsername(UID)) }
@@ -140,7 +157,10 @@ class UsernameCacheDataStoreTest {
     val failingCache = UsernameCacheDataStore(FailingDataStore(IllegalStateException("broken")))
 
     assertNull(failingCache.getUsername(UID))
+    assertNull(failingCache.getPendingRename(UID))
     failingCache.saveUsername(UID, "Alice")
+    failingCache.savePendingRename(UID, "Alice", "Bob")
+    failingCache.resolvePendingRename(UID, "Alice")
     failingCache.clearUsername(UID)
   }
 
@@ -157,6 +177,15 @@ class UsernameCacheDataStoreTest {
     }
     assertThrows(CancellationException::class.java) {
       runBlocking { cancelledCache.saveUsername(UID, "Alice") }
+    }
+    assertThrows(CancellationException::class.java) {
+      runBlocking { cancelledCache.getPendingRename(UID) }
+    }
+    assertThrows(CancellationException::class.java) {
+      runBlocking { cancelledCache.savePendingRename(UID, "Alice", "Bob") }
+    }
+    assertThrows(CancellationException::class.java) {
+      runBlocking { cancelledCache.resolvePendingRename(UID, "Alice") }
     }
     assertThrows(CancellationException::class.java) {
       runBlocking { cancelledCache.clearUsername(UID) }
