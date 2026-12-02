@@ -955,6 +955,66 @@ class SearchScreenViewModelTest {
   }
 
   @Test
+  fun toggleSavedArtist_whenUnsaveFails_restoresSavedSelection() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = uid, preference = UserPreference(artists = listOf(artist.uid))))
+          writeFailure = AppException.Network("Could not remove artist")
+        }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.savedArtistIds)
+    assertEquals(listOf(artist.uid), userRepository.storedUser(uid)!!.preference.artists)
+    assertEquals(
+        R.string.error_network,
+        viewModel.uiState.value.artistSaveErrorMessageResId,
+    )
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+  }
+
+  @Test
+  fun toggleSavedArtist_whenUserChangesBeforeWriteFails_doesNotShowOldUsersError() = runTest {
+    val firstUid = "first-user"
+    val secondUid = "second-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val otherArtist = artist.copy(uid = "test-artist-2", name = "Other artist")
+    val authRepository = FakeAuthRepository(FakeAuthUser(firstUid))
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = firstUid, preference = UserPreference()))
+          store(
+              User(uid = secondUid, preference = UserPreference(artists = listOf(otherArtist.uid)))
+          )
+          writeDelays[firstUid] = 10_000
+          writesIgnoreCancellation = true
+          writeFailure = AppException.Network("Old user's save failed")
+        }
+    val viewModel =
+        createViewModel(authRepository = authRepository, userRepository = userRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    runCurrent()
+    authRepository.setAuthState(FakeAuthUser(secondUid))
+    runCurrent()
+    advanceUntilIdle()
+
+    assertEquals(setOf(otherArtist.uid), viewModel.uiState.value.savedArtistIds)
+    assertEquals(null, viewModel.uiState.value.artistSaveErrorMessageResId)
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+  }
+
+  @Test
   fun toggleSavedArtist_whileSavedArtistsLoad_isIgnored() = runTest {
     val uid = "artist-search-user"
     val artist = SearchTestData.starryNight.artist!!
