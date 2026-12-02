@@ -920,7 +920,7 @@ class SearchScreenViewModelTest {
     val artist = SearchTestData.starryNight.artist!!
     val userRepository = FakeUserRepository()
     val viewModel =
-      createViewModel(authRepository = FakeAuthRepository(), userRepository = userRepository)
+        createViewModel(authRepository = FakeAuthRepository(), userRepository = userRepository)
     advanceUntilIdle()
 
     viewModel.toggleSavedArtist(artist)
@@ -930,7 +930,6 @@ class SearchScreenViewModelTest {
     assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
     assertEquals(0, userRepository.writeCount)
   }
-
 
   @Test
   fun toggleSavedArtist_whenWriteFails_rollsBackSelection() = runTest {
