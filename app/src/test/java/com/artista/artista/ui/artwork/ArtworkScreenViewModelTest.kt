@@ -754,6 +754,52 @@ class ArtworkScreenViewModelTest {
       }
 
   /**
+   * Checks that a distance that cannot be computed, as for some antipodal points, marks the
+   * distance unavailable instead of exposing a NaN that would crash the screen when rounded.
+   */
+  @Test
+  fun setArtwork_whenDistanceIsNotANumber_exposesUnavailableDistanceAndKeepsArtwork() = runTest {
+    // A near-antipodal pair found by search: rounding pushes the haversine above 1, so asin is NaN.
+    val user = UserLocation(latitude = -58.410889912035366, longitude = -155.93424242684864)
+    val antipodalArtwork =
+        locatedArtwork.copy(
+            location =
+                Location(
+                    latitude = 58.41088991303536,
+                    longitude = 24.06575757315136,
+                    name = null,
+                )
+        )
+    val antipodalLocation = checkNotNull(antipodalArtwork.location)
+    // Guards the test itself: without a NaN here, it would not exercise the fix.
+    assertTrue(
+        distanceMeters(
+                Coordinate(latitude = user.latitude, longitude = user.longitude),
+                Coordinate(
+                    latitude = antipodalLocation.latitude,
+                    longitude = antipodalLocation.longitude,
+                ),
+            )
+            .isNaN()
+    )
+    ArtworkRepositoryProvider.populateAPI(listOf(antipodalArtwork))
+    viewModel =
+        ArtworkScreenViewModel(
+            antipodalArtwork.uid,
+            wikiDataRepository,
+            savedRepository,
+            FakeAddressRepository(),
+            FakeLocationProvider(providedLocation = user),
+        )
+    advanceUntilIdle()
+
+    val state = viewModel.uiState.value
+    assertEquals(ArtworkDistanceState.Unavailable, state.distanceState)
+    assertEquals(antipodalArtwork, state.artwork)
+    assertFalse(state.hasLoadFailed)
+  }
+
+  /**
    * Checks that a slow user location from a replaced load, answering after the retry, cannot
    * overwrite the distance computed by the retry.
    */

@@ -70,12 +70,13 @@ sealed interface ArtworkDistanceState {
   /**
    * The distance from the user to the artwork was computed.
    *
-   * @property meters the straight-line distance in meters
+   * @property meters the straight-line distance in meters, always a finite number
    */
   data class Found(val meters: Double) : ArtworkDistanceState
 
   /**
-   * The user location could not be read (missing permission, error), so the distance is unknown.
+   * The user location could not be read (missing permission, error), or the distance could not be
+   * computed from it, so the distance is unknown.
    */
   data object Unavailable : ArtworkDistanceState
 }
@@ -335,7 +336,12 @@ class ArtworkScreenViewModel(
                   Coordinate(latitude = user.latitude, longitude = user.longitude),
                   Coordinate(latitude = location.latitude, longitude = location.longitude),
               )
-          _uiState.update { it.copy(distanceState = ArtworkDistanceState.Found(distance)) }
+          // Near-antipodal points can make the haversine NaN (rounding pushes asin past 1), and the
+          // screen would crash rounding it, so such a distance is shown as unknown instead.
+          val distanceState =
+              if (distance.isFinite()) ArtworkDistanceState.Found(distance)
+              else ArtworkDistanceState.Unavailable
+          _uiState.update { it.copy(distanceState = distanceState) }
         }
   }
 
