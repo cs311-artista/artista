@@ -397,7 +397,11 @@ fun MapScreen(
               Modifier.align(Alignment.BottomEnd)
                   .padding(
                       end = Dimensions.mapRecenterButtonEndPadding,
-                      bottom = Dimensions.mapRecenterButtonBottomPadding,
+                      bottom =
+                          Dimensions.mapRecenterButtonBottomPadding +
+                              WindowInsets.navigationBars
+                                  .asPaddingValues()
+                                  .calculateBottomPadding(),
                   ),
       )
     }
