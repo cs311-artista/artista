@@ -244,9 +244,9 @@ class UserRepositoryFirestore(
      * Read by hand for the same reason as the URL: a value that is not one of the known constants
      * carries nothing usable, and must not reach the domain model as an exception.
      *
-     * @return the source of the picture; provider-owned when the document names none this build
-     *   knows, which is what a profile written before the source existed means, and also the
-     *   behaviour the app had before it.
+     * @return the source of the picture; provider-owned when the document names none, which is what
+     *   a profile written before the source existed means, and unknown when it names a source this
+     *   build does not recognise, so that the provider refresh leaves it alone
      * @author timo-by
      */
     fun readPhotoSource(): PhotoSource =
@@ -254,10 +254,11 @@ class UserRepositoryFirestore(
           // Absent on every profile written before the source existed, and on Firestore's local
           // copy of a rename queued offline: naming no source means the provider owns the picture.
           null -> PhotoSource.PROVIDER
-          is String -> PhotoSource.entries.firstOrNull { it.name == value } ?: PhotoSource.PROVIDER
-          // Cosmetic, like the URL: an unreadable source is read as provider-owned rather than as
-          // a reason to hide the name and the preferences, which the app could not repair either.
-          else -> PhotoSource.PROVIDER
+          is String -> PhotoSource.entries.firstOrNull { it.name == value } ?: PhotoSource.UNKNOWN
+          // Cosmetic, like the URL: an unreadable source is read as unknown rather than as
+          // provider-owned, so that no later refresh takes a picture it cannot interpret as its
+          // own.
+          else -> PhotoSource.UNKNOWN
         }
 
     return User(

@@ -26,4 +26,14 @@ enum class PhotoSource {
    * The provider never replaces it: the choice was deliberate, and only the user changes it.
    */
   ARTWORK,
+
+  /**
+   * A source this build does not recognise, read from a document that names one it does not know.
+   *
+   * A newer build, or a hand-edited document, may record a choice this one cannot interpret. It is
+   * kept apart from [PROVIDER] so that the provider refresh, which replaces a provider-owned
+   * picture, leaves it alone: overwriting it would destroy the only record of that choice. It
+   * describes what was read and is never written by [UserRepository.updatePhotoUrl].
+   */
+  UNKNOWN,
 }

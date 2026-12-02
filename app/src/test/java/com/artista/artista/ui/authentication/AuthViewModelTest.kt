@@ -611,6 +611,36 @@ class AuthViewModelTest {
     }
   }
 
+  /**
+   * Checks that an unrecognised picture source is left alone instead of being read as the
+   * provider's.
+   *
+   * A source this build does not know, for example one written by a newer build, is the only record
+   * of a choice the app cannot interpret: overwriting it with the provider's picture would destroy
+   * that record for good.
+   */
+  @Test
+  fun signIn_withAnUnknownPictureSource_keepsTheStoredPicture() {
+    runTest {
+      userRepository.store(
+          User(
+              uid = userId,
+              preference = UserPreference(),
+              photoUrl = TEST_PICTURE_URL,
+              photoSource = PhotoSource.UNKNOWN,
+          )
+      )
+      givenProviderPicture(TEST_OTHER_PICTURE_URL)
+
+      viewModel.signIn(token1)
+      advanceUntilIdle()
+
+      assertEquals(TEST_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
+      assertEquals(PhotoSource.UNKNOWN, userRepository.storedUser(userId)?.photoSource)
+      assertEquals(0, userRepository.writeCount)
+    }
+  }
+
   /** Checks that refreshing the picture keeps the username and the preferences of the user. */
   @Test
   fun signIn_refreshingThePicture_keepsUsernameAndPreferences() {

@@ -420,14 +420,15 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
   }
 
   /**
-   * Checks that an owner that is not text is read as provider-owned, and that the rest of the
-   * profile still loads.
+   * Checks that an owner that is not text is read as unknown, and that the rest of the profile
+   * still loads.
    *
    * The owner is cosmetic while the name and the preferences are not, and no later write could
-   * repair an unreadable value: the sync that would overwrite it reads the profile first.
+   * repair an unreadable value: the sync that would overwrite it reads the profile first, so
+   * reading it as unknown keeps that sync from mistaking it for the provider's own.
    */
   @Test
-  fun getUser_withANonStringPictureOwner_readsProviderOwned() = runTest {
+  fun getUser_withANonStringPictureOwner_readsUnknownOwned() = runTest {
     seedRawUserDocument(
         mapOf(
             "uid" to testUserId,
@@ -440,20 +441,20 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
 
     val stored = repository.getUser(testUserId)
 
-    assertEquals(PhotoSource.PROVIDER, stored.photoSource)
+    assertEquals(PhotoSource.UNKNOWN, stored.photoSource)
     assertEquals(TEST_PICTURE_URL, stored.photoUrl)
     assertEquals("Test User", stored.userName)
     assertEquals(listOf("Van Gogh"), stored.preference.artists)
   }
 
   /**
-   * Checks that an owner naming an unknown constant is read as provider-owned.
+   * Checks that an owner naming an unknown constant is read as unknown.
    *
    * A newer build, or a hand-edited document, must not make the profile unreadable for an older
-   * one.
+   * one, nor let a later sync replace a picture this build cannot interpret.
    */
   @Test
-  fun getUser_withAnUnknownPictureOwner_readsProviderOwned() = runTest {
+  fun getUser_withAnUnknownPictureOwner_readsUnknownOwned() = runTest {
     seedRawUserDocument(
         mapOf(
             "uid" to testUserId,
@@ -463,7 +464,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
         )
     )
 
-    assertEquals(PhotoSource.PROVIDER, repository.getUser(testUserId).photoSource)
+    assertEquals(PhotoSource.UNKNOWN, repository.getUser(testUserId).photoSource)
   }
 
   /**

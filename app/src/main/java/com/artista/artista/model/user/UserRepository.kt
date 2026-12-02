@@ -68,6 +68,9 @@ interface UserRepository {
    * [PhotoSource.PROVIDER], which keeps it refreshable; a caller writing a picture the user chose
    * passes [PhotoSource.ARTWORK], which takes it away from the provider for good.
    *
+   * [PhotoSource.UNKNOWN] describes a source that was read and could not be interpreted, so it is
+   * never passed here: writing it would mark a picture as unreadable on purpose.
+   *
    * @param userId The unique identifier of the user to edit.
    * @param photoUrl The URL of the picture to store.
    * @param photoSource What set the picture, recorded with it.
