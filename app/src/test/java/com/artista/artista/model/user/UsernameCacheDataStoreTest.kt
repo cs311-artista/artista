@@ -192,6 +192,19 @@ class UsernameCacheDataStoreTest {
     }
   }
 
+  /** Checks that resolving a pending rename to no name clears the cached name and the marker. */
+  @Test
+  fun resolvePendingRename_withNullUsername_clearsNameAndPending() = runBlocking {
+    cache.savePendingRename(UID, null, "Bob")
+
+    assertEquals(PendingUsernameRename(null, "Bob"), cache.getPendingRename(UID))
+
+    cache.resolvePendingRename(UID, null)
+
+    assertNull(cache.getUsername(UID))
+    assertNull(cache.getPendingRename(UID))
+  }
+
   /**
    * Builds a cache on the preferences file of this test.
    *
