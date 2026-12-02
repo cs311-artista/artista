@@ -82,6 +82,22 @@ sealed interface ArtworkDistanceState {
 }
 
 /**
+ * Turns a computed distance into the state shown to the user.
+ *
+ * Near-antipodal points can make the haversine NaN (rounding pushes asin past 1), and the screen
+ * would crash rounding it, so such a distance is shown as unknown instead. Kept apart from the
+ * computation so it can be tested with NaN directly: which coordinates give NaN depends on the
+ * floating-point results of the machine.
+ *
+ * @param meters the computed distance in meters
+ * @return [ArtworkDistanceState.Found] for a finite distance, [ArtworkDistanceState.Unavailable]
+ *   otherwise
+ * @author Timz3rr
+ */
+internal fun distanceStateOf(meters: Double): ArtworkDistanceState =
+    if (meters.isFinite()) ArtworkDistanceState.Found(meters) else ArtworkDistanceState.Unavailable
+
+/**
  * Immutable UI state model for the artwork details screen[cite: 1].
  *
  * @property artwork the active artwork model currently viewed, or null if uninitialized[cite: 1]
@@ -336,12 +352,7 @@ class ArtworkScreenViewModel(
                   Coordinate(latitude = user.latitude, longitude = user.longitude),
                   Coordinate(latitude = location.latitude, longitude = location.longitude),
               )
-          // Near-antipodal points can make the haversine NaN (rounding pushes asin past 1), and the
-          // screen would crash rounding it, so such a distance is shown as unknown instead.
-          val distanceState =
-              if (distance.isFinite()) ArtworkDistanceState.Found(distance)
-              else ArtworkDistanceState.Unavailable
-          _uiState.update { it.copy(distanceState = distanceState) }
+          _uiState.update { it.copy(distanceState = distanceStateOf(distance)) }
         }
   }
 

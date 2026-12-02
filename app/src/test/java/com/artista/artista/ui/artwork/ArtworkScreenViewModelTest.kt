@@ -753,50 +753,26 @@ class ArtworkScreenViewModelTest {
         assertEquals(null, state.errorMessageResId)
       }
 
+  /** Checks that a finite distance is exposed as found, with its value. */
+  @Test
+  fun distanceStateOf_withFiniteDistance_returnsFound() {
+    assertEquals(ArtworkDistanceState.Found(413_336.0), distanceStateOf(413_336.0))
+  }
+
   /**
-   * Checks that a distance that cannot be computed, as for some antipodal points, marks the
-   * distance unavailable instead of exposing a NaN that would crash the screen when rounded.
+   * Checks that a NaN distance, as some near-antipodal points give, is exposed as unavailable
+   * instead of reaching the screen, which would crash rounding it. NaN is passed directly because
+   * which coordinates give NaN depends on the floating-point results of the machine.
    */
   @Test
-  fun setArtwork_whenDistanceIsNotANumber_exposesUnavailableDistanceAndKeepsArtwork() = runTest {
-    // A near-antipodal pair found by search: rounding pushes the haversine above 1, so asin is NaN.
-    val user = UserLocation(latitude = -58.410889912035366, longitude = -155.93424242684864)
-    val antipodalArtwork =
-        locatedArtwork.copy(
-            location =
-                Location(
-                    latitude = 58.41088991303536,
-                    longitude = 24.06575757315136,
-                    name = null,
-                )
-        )
-    val antipodalLocation = checkNotNull(antipodalArtwork.location)
-    // Guards the test itself: without a NaN here, it would not exercise the fix.
-    assertTrue(
-        distanceMeters(
-                Coordinate(latitude = user.latitude, longitude = user.longitude),
-                Coordinate(
-                    latitude = antipodalLocation.latitude,
-                    longitude = antipodalLocation.longitude,
-                ),
-            )
-            .isNaN()
-    )
-    ArtworkRepositoryProvider.populateAPI(listOf(antipodalArtwork))
-    viewModel =
-        ArtworkScreenViewModel(
-            antipodalArtwork.uid,
-            wikiDataRepository,
-            savedRepository,
-            FakeAddressRepository(),
-            FakeLocationProvider(providedLocation = user),
-        )
-    advanceUntilIdle()
+  fun distanceStateOf_withNaN_returnsUnavailable() {
+    assertEquals(ArtworkDistanceState.Unavailable, distanceStateOf(Double.NaN))
+  }
 
-    val state = viewModel.uiState.value
-    assertEquals(ArtworkDistanceState.Unavailable, state.distanceState)
-    assertEquals(antipodalArtwork, state.artwork)
-    assertFalse(state.hasLoadFailed)
+  /** Checks that an infinite distance is exposed as unavailable, since it cannot be rounded. */
+  @Test
+  fun distanceStateOf_withInfiniteDistance_returnsUnavailable() {
+    assertEquals(ArtworkDistanceState.Unavailable, distanceStateOf(Double.POSITIVE_INFINITY))
   }
 
   /**
