@@ -9,11 +9,17 @@ import com.artista.artista.R
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.notifications.ArtworkNotificationManager
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
+import io.mockk.Runs
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.just
+import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -107,6 +113,51 @@ class AuthViewModelTest {
       // signed out is the recoverable situation, and it is also where the message can be shown.
       assertEquals(AuthSession.SignedOut, viewModel.uiState.value.session)
     }
+  }
+
+  @Test
+  fun restoredSession_reconcilesNotificationsForSignedInUser() = runTest {
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    coEvery { notificationManager.reconcile(userId) } just Runs
+    repository = FakeAuthRepository(FakeAuthUser(userId))
+    viewModel = AuthViewModel(repository, userRepository, notificationManager)
+
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { notificationManager.reconcile(userId) }
+    assertEquals(userId, viewModel.signedInUid())
+  }
+
+  @Test
+  fun restoredSession_notificationReconciliationFailureDoesNotFailProfileInitialization() =
+      runTest {
+        val notificationManager = mockk<ArtworkNotificationManager>()
+        coEvery { notificationManager.reconcile(userId) } throws
+            IllegalStateException("reconcile failed")
+        repository = FakeAuthRepository(FakeAuthUser(userId))
+        viewModel = AuthViewModel(repository, userRepository, notificationManager)
+
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { notificationManager.reconcile(userId) }
+        assertEquals(userId, viewModel.signedInUid())
+        assertFalse(viewModel.uiState.value.profileInitializationFailed)
+        assertNull(viewModel.uiState.value.repositoryErrorMessageRes)
+      }
+
+  @Test
+  fun restoredSession_notificationReconciliationCancellationIsNotReportedAsFailure() = runTest {
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    coEvery { notificationManager.reconcile(userId) } throws CancellationException("cancelled")
+    repository = FakeAuthRepository(FakeAuthUser(userId))
+    viewModel = AuthViewModel(repository, userRepository, notificationManager)
+
+    advanceUntilIdle()
+
+    coVerify(exactly = 1) { notificationManager.reconcile(userId) }
+    assertEquals(userId, viewModel.signedInUid())
+    assertFalse(viewModel.uiState.value.profileInitializationFailed)
+    assertNull(viewModel.uiState.value.repositoryErrorMessageRes)
   }
 
   @Test
