@@ -91,12 +91,76 @@ class NotifyingArtworksCacheDataStoreTest {
     assertTrue(error.message.orEmpty().contains("Malformed"))
   }
 
+  /** Checks that missing or blank snapshot metadata is rejected. */
+  @Test
+  fun read_snapshotWithInvalidMetadataThrowsInvalidData() {
+    listOf(
+            "{\"userId\":\" \",\"artworks\":[]}" to "Invalid notifying-artworks cache",
+            "{\"userId\":\"user-1\"}" to "Invalid notifying-artworks cache",
+        )
+        .forEach { (rawSnapshot, expectedMessage) ->
+          writeRawSnapshot(rawSnapshot)
+
+          val error =
+              assertThrows(AppException.InvalidData::class.java) { runBlocking { cache.read() } }
+
+          assertEquals(expectedMessage, error.message)
+        }
+  }
+
+  /** Checks that an artwork entry that is not a JSON object is rejected. */
+  @Test
+  fun read_snapshotWithNonObjectArtworkThrowsInvalidData() {
+    writeRawSnapshot("{\"userId\":\"user-1\",\"artworks\":[null]}")
+
+    val error = assertThrows(AppException.InvalidData::class.java) { runBlocking { cache.read() } }
+
+    assertEquals("Invalid artwork in notifying-artworks cache", error.message)
+  }
+
+  /** Checks that a non-string artwork name is rejected. */
+  @Test
+  fun read_snapshotWithInvalidArtworkNameThrowsInvalidData() {
+    writeRawSnapshot(
+        """
+        {"userId":"user-1","artworks":[{"id":"art-1","name":42,"latitude":1,"longitude":2}]}
+        """
+            .trimIndent()
+    )
+
+    val error = assertThrows(AppException.InvalidData::class.java) { runBlocking { cache.read() } }
+
+    assertEquals("Invalid artwork name in cache", error.message)
+  }
+
+  /** Checks that blank IDs and missing or non-numeric coordinates are rejected. */
+  @Test
+  fun read_snapshotWithInvalidArtworkFieldsThrowsInvalidData() {
+    listOf(
+            "{\"id\":\" \",\"latitude\":1,\"longitude\":2}",
+            "{\"id\":\"art-1\",\"latitude\":\"north\",\"longitude\":2}",
+            "{\"id\":\"art-1\",\"latitude\":1}",
+        )
+        .forEach { artworkJson ->
+          writeRawSnapshot("{\"userId\":\"user-1\",\"artworks\":[$artworkJson]}")
+
+          val error =
+              assertThrows(AppException.InvalidData::class.java) { runBlocking { cache.read() } }
+
+          assertEquals("Invalid artwork in notifying-artworks cache", error.message)
+        }
+  }
+
   @Test
   fun read_storeFailureIsNotTreatedAsEmptyCache() {
     val failingStore = FailingDataStore(IllegalStateException("store unavailable"))
     val failingCache = NotifyingArtworksCacheDataStore(failingStore)
 
     assertThrows(IllegalStateException::class.java) { runBlocking { failingCache.read() } }
+  }
+
+  private fun writeRawSnapshot(value: String) {
+    runBlocking { store.edit { it[stringPreferencesKey("snapshot")] = value } }
   }
 
   private class FailingDataStore(private val failure: Throwable) : DataStore<Preferences> {
