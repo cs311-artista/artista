@@ -115,6 +115,123 @@ class UserRepositoryLocalTest {
   }
 
   @Test
+  fun addNotifyingArtworkCreatesMissingUserWithArtwork() = runTest {
+    val repository = UserRepositoryLocal()
+
+    repository.addNotifyingArtwork("user-1", "artwork-1")
+
+    assertEquals(
+        User(
+            uid = "user-1",
+            preference = UserPreference(notifyingArtworks = listOf("artwork-1")),
+        ),
+        repository.getUser("user-1"),
+    )
+  }
+
+  @Test
+  fun addNotifyingArtwork_appendsArtworkWhenNotAlreadyPresent() = runTest {
+    val repository = UserRepositoryLocal()
+    val originalUser = userWith("user-1")
+    val user =
+        originalUser.copy(
+            preference = originalUser.preference.copy(notifyingArtworks = listOf("first"))
+        )
+    repository.createUser(user)
+
+    repository.addNotifyingArtwork("user-1", "second")
+
+    val updatedUser = repository.getUser("user-1")
+    assertEquals(
+        listOf("first", "second"),
+        updatedUser.preference.notifyingArtworks,
+    )
+    assertEquals(
+        user.preference.copy(notifyingArtworks = listOf("first", "second")),
+        updatedUser.preference,
+    )
+  }
+
+  @Test
+  fun addNotifyingArtwork_doesNotAddDuplicateArtwork() = runTest {
+    val repository = UserRepositoryLocal()
+    val originalUser = userWith("user-1")
+    val user =
+        originalUser.copy(
+            preference = originalUser.preference.copy(notifyingArtworks = listOf("artwork-1"))
+        )
+    repository.createUser(user)
+
+    repository.addNotifyingArtwork("user-1", "artwork-1")
+
+    assertEquals(listOf("artwork-1"), repository.getUser("user-1").preference.notifyingArtworks)
+  }
+
+  @Test
+  fun addNotifyingArtworkThrowsWhenArtworkIdIsBlank() = runTest {
+    val repository = UserRepositoryLocal()
+
+    assertRepositoryThrows<AppException.InvalidInput> {
+      repository.addNotifyingArtwork("user-1", " ")
+    }
+  }
+
+  @Test
+  fun removeNotifyingArtworkCreatesMissingUserWithEmptyNotifyingArtworks() = runTest {
+    val repository = UserRepositoryLocal()
+
+    repository.removeNotifyingArtwork("user-1", "artwork-1")
+
+    assertEquals(
+        User(uid = "user-1", preference = UserPreference()),
+        repository.getUser("user-1"),
+    )
+  }
+
+  @Test
+  fun removeNotifyingArtwork_removesArtworkAndPreservesOtherPreferences() = runTest {
+    val repository = UserRepositoryLocal()
+    val originalUser = userWith("user-1")
+    val user =
+        originalUser.copy(
+            preference =
+                originalUser.preference.copy(notifyingArtworks = listOf("first", "second", "third"))
+        )
+    repository.createUser(user)
+
+    repository.removeNotifyingArtwork("user-1", "second")
+
+    assertEquals(
+        user.preference.copy(notifyingArtworks = listOf("first", "third")),
+        repository.getUser("user-1").preference,
+    )
+  }
+
+  @Test
+  fun removeNotifyingArtwork_whenArtworkIsNotPresent_leavesListUnchanged() = runTest {
+    val repository = UserRepositoryLocal()
+    val originalUser = userWith("user-1")
+    val user =
+        originalUser.copy(
+            preference = originalUser.preference.copy(notifyingArtworks = listOf("first"))
+        )
+    repository.createUser(user)
+
+    repository.removeNotifyingArtwork("user-1", "unknown")
+
+    assertEquals(user, repository.getUser("user-1"))
+  }
+
+  @Test
+  fun removeNotifyingArtworkThrowsWhenArtworkIdIsBlank() = runTest {
+    val repository = UserRepositoryLocal()
+
+    assertRepositoryThrows<AppException.InvalidInput> {
+      repository.removeNotifyingArtwork("user-1", "")
+    }
+  }
+
+  @Test
   fun deleteUserThenGetUserThrowsForTheDeletedUser() = runTest {
     val repository = UserRepositoryLocal()
     repository.createUser(userWith("user-1"))
