@@ -33,7 +33,6 @@ class GeofenceManager(
 ) {
   companion object {
     private const val MILLIS_PER_MINUTE = 60_000
-    private const val LOITERING_MINUTES = 2
   }
 
   private val pendingIntent: PendingIntent by lazy {
@@ -76,7 +75,7 @@ class GeofenceManager(
           )
           .setExpirationDuration(Geofence.NEVER_EXPIRE)
           .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_DWELL)
-          .setLoiteringDelay(LOITERING_MINUTES * MILLIS_PER_MINUTE)
+          .setLoiteringDelay(C.Geofence.LOITERING_MINUTES * MILLIS_PER_MINUTE)
           .build()
     }
 

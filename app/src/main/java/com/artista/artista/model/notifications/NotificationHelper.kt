@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Icon
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -52,7 +51,8 @@ object NotificationHelper {
         NotificationCompat.Builder(context, C.NotificationChannels.NEARBY_ARTWORKS)
             .setSmallIcon(R.drawable.ic_notification)
             // Rasterised from the adaptive launcher icon; regenerate at 256px if the logo changes.
-            .setLargeIcon(Icon.createWithResource(context, R.drawable.ic_notification_large))
+            // todo investigate old android API notification designs to determine icon necessity
+            // .setLargeIcon(Icon.createWithResource(context, R.drawable.ic_notification_large))
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

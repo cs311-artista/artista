@@ -12,8 +12,10 @@ object C {
   }
 
   object Geofence {
-    const val GEOFENCE_RADIUS = 100f
+    const val GEOFENCE_RADIUS = 500f
     const val MAX_NOTIFIABLE_ARTWORKS = 100
+
+    const val LOITERING_MINUTES = 1
   }
 
   object Tag {

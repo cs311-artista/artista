@@ -158,6 +158,7 @@
     <string name="search_filter_type_oil_painting">Oil painting</string>
     <string name="search_filter_type_watercolor_painting">Watercolor painting</string>
     <string name="search_filter_type_mosaic">Mosaic</string>
+    <string name="artwork_notification_bell">Notify me.</string>
 
     <!-- Search screen -->
     <string name="search_tab_artworks">Artworks</string>
@@ -204,6 +205,5 @@
     <string name="search_icon_description">Search</string>
     <string name="clear_icon_description">Close</string>
     <string name="map_artwork_details">See the artworks details.</string>
-    <string name="artwork_notification_bell">Notify me.</string>
     <string name="artwork_map_show_on_mapscreen">Show artwork on the Map screen.</string>
 </resources>
