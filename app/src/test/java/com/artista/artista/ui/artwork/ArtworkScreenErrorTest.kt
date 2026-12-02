@@ -119,7 +119,9 @@ class ArtworkScreenErrorTest {
             FakeAddressRepository(),
         )
     composeTestRule.setContent {
-      MaterialTheme { ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}) }
+      MaterialTheme {
+        ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}, onShowOnMapClick = {})
+      }
     }
     composeTestRule.waitForIdle()
   }
