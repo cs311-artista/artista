@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -133,7 +134,7 @@ class UserRepositoryFirestore(
         db.collection(collectionPath).document(userId).addSnapshotListener(
             MetadataChanges.INCLUDE
         ) { snapshot, exception ->
-          toUsernameSnapshot(snapshot, exception).onSuccess { trySend(it) }.onFailure { close(it) }
+          toUsernameSnapshot(snapshot, exception).sendTo(this)
         }
 
     awaitClose { registration.remove() }
@@ -297,3 +298,13 @@ internal fun toUsernameSnapshot(
               )
           )
     }
+
+/**
+ * Sends a successful username snapshot to a channel or closes it with the failure.
+ *
+ * @param channel the channel receiving the snapshot or failure
+ * @author patrickmcdan, Copilot
+ */
+internal fun Result<UsernameSyncSnapshot>.sendTo(channel: SendChannel<UsernameSyncSnapshot>) {
+  onSuccess { channel.trySend(it) }.onFailure { channel.close(it) }
+}

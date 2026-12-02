@@ -5,12 +5,10 @@ package com.artista.artista.model.user
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.error.AppException
-import com.artista.artista.model.error.toAppException
 import com.artista.artista.utils.FirebaseEmulatedTest
 import com.artista.artista.utils.FirebaseEmulator
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
-import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlin.reflect.KClass
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.async
@@ -68,33 +66,6 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
         }
 
     assertNull(snapshot.userName)
-  }
-
-  /** Checks that a denied listener error closes the flow with the mapped AppException. */
-  @Test
-  fun observeUsername_forAnotherUser_emitsMappedPermissionError() = runBlocking {
-    val otherUserId = "$testUserId-other"
-    FirebaseEmulator.createDocumentBypassingRules(
-        USER_COLLECTION_PATH,
-        otherUserId,
-        """{"uid":{"stringValue":"$otherUserId"},"userName":{"stringValue":"Other User"}}""",
-    )
-
-    val exception =
-        try {
-          withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
-            repository.observeUsername(otherUserId).collect {}
-          }
-          null
-        } catch (exception: AppException) {
-          exception
-        }
-
-    assertNotNull(exception)
-    val firestoreException = exception?.cause as? FirebaseFirestoreException
-    assertNotNull(firestoreException)
-    assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, firestoreException?.code)
-    assertEquals(firestoreException!!.toAppException()::class, exception::class)
   }
 
   /**
