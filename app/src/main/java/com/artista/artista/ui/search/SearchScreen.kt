@@ -140,7 +140,7 @@ object SearchScreenTestTags {
    *
    * @param artistId identifier of the artist shown by the card
    * @return test tag of the card
-   * @author Copilot
+   * @author IJJA3141
    */
   fun artistCard(artistId: ArtistId): String = "search_artist_card_$artistId"
 
@@ -149,7 +149,7 @@ object SearchScreenTestTags {
    *
    * @param artistId identifier of the artist shown by the image
    * @return test tag of the image
-   * @author Copilot
+   * @author IJJA3141
    */
   fun artistImage(artistId: ArtistId): String = "search_artist_image_$artistId"
 
@@ -158,7 +158,7 @@ object SearchScreenTestTags {
    *
    * @param artistId identifier of the artist shown by the fallback
    * @return test tag of the fallback
-   * @author Copilot
+   * @author IJJA3141
    */
   fun artistImageFallback(artistId: ArtistId): String = "search_artist_image_fallback_$artistId"
 
