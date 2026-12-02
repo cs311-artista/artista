@@ -23,9 +23,8 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.NearMe
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -70,8 +69,8 @@ import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.resources.C
-import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.location.NearbyAlertsPermission
+import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.shared.ArtworkMarker
 import com.artista.artista.ui.shared.animateOrMoveTo
