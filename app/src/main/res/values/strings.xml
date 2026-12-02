@@ -141,7 +141,8 @@
     <string name="overview_show_as_grid">Show artworks as a grid</string>
     <string name="overview_empty_filter_results">No artwork was found.\nTry to lessen the filters.</string>
     <string name="overview_clear_filters">Clear filters</string>
-    <string name="search_placeholder">Search artworks</string>
+    <string name="search_artwork_placeholder">Search artworks</string>
+    <string name="search_artist_placeholder">Search artists</string>
     <string name="search_loading">Loading artworks</string>
     <string name="search_empty_artwork_results_title">No artworks found.</string>
     <string name="search_empty_artwork_results_message">Try another search or change the artwork type filters.</string>
@@ -158,6 +159,9 @@
     <string name="search_filter_type_oil_painting">Oil painting</string>
     <string name="search_filter_type_watercolor_painting">Watercolor painting</string>
     <string name="search_filter_type_mosaic">Mosaic</string>
+    <string name="search_empty_query_title">Your query is empty.</string>
+    <string name="search_empty_query_message">Try to look for something more specific.</string>
+    <string name="search_query_loading">Reading your mind</string>
 
     <!-- Search screen -->
     <string name="search_tab_artworks">Artworks</string>
