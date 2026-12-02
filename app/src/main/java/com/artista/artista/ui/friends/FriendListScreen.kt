@@ -10,9 +10,11 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.input.TextFieldState
@@ -40,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -47,6 +50,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -63,7 +67,9 @@ import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import com.artista.artista.ui.theme.SearchBarPalette
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Delay before the landing hint starts, so the user first sees the screen at rest. */
 internal const val SEARCH_HINT_START_DELAY_MS = 600L
@@ -73,6 +79,12 @@ internal const val SEARCH_HINT_HOLD_MS = 500L
 
 /** Duration of every reveal animation: the hint, and settling after a drag. */
 internal const val SEARCH_REVEAL_ANIMATION_MS = 300
+
+/**
+ * Longest wait for the keyboard to close before the back arrow leaves anyway, so that the arrow
+ * never feels stuck, e.g. with a floating keyboard that reports no height.
+ */
+internal const val KEYBOARD_HIDE_TIMEOUT_MS = 500L
 
 /**
  * Displays the friend list of the user. For now it only shows a message inviting the user to
@@ -92,6 +104,29 @@ fun FriendListScreen(
     modifier: Modifier = Modifier,
     onTabSelected: (Tab) -> Unit = {},
 ) {
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val density = LocalDensity.current
+  val imeInsets = WindowInsets.ime
+  val scope = rememberCoroutineScope()
+  var isLeaving by remember { mutableStateOf(false) }
+
+  // Leaving right away with the search focused would close the keyboard only once the profile
+  // screen is shown, so the keyboard is hidden first and the screen left once it is down.
+  fun leave() {
+    // A second tap while waiting must not go back twice.
+    if (isLeaving) return
+    isLeaving = true
+    focusManager.clearFocus()
+    keyboardController?.hide()
+    scope.launch {
+      withTimeoutOrNull(KEYBOARD_HIDE_TIMEOUT_MS) {
+        snapshotFlow { imeInsets.getBottom(density) }.first { it == 0 }
+      }
+      onBackClick()
+    }
+  }
+
   Scaffold(
       modifier = modifier.fillMaxSize().testTag(FriendListTestTags.SCREEN),
       containerColor = MaterialTheme.colorScheme.background,
@@ -107,7 +142,7 @@ fun FriendListScreen(
             },
             navigationIcon = {
               BackButton(
-                  onClick = onBackClick,
+                  onClick = ::leave,
                   modifier = Modifier.testTag(FriendListTestTags.BACK_BUTTON),
               )
             },

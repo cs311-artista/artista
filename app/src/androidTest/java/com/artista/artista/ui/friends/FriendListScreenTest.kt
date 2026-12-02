@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
@@ -201,6 +202,25 @@ class FriendListScreenTest {
 
     composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertDoesNotExist()
     composeTestRule.runOnIdle { assertEquals(false, backClicked) }
+  }
+
+  /**
+   * Verifies that the back arrow leaves in one tap while the search is open, after dropping the
+   * focus so that the keyboard closes on this screen.
+   */
+  @Test
+  fun backButton_withSearchOpen_dropsFocusAndLeavesOnce() {
+    var backClicks = 0
+    setContent(onBackClick = { backClicks++ })
+    pullDown()
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsFocused()
+
+    // Tapped twice, as an impatient user would while the keyboard closes.
+    composeTestRule.onNodeWithTag(FriendListTestTags.BACK_BUTTON).performClick().performClick()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsNotFocused()
+    composeTestRule.waitUntil(timeoutMillis = 2_000) { backClicks > 0 }
+    composeTestRule.runOnIdle { assertEquals(1, backClicks) }
   }
 
   /** Verifies that screen reader users can open and close the search without dragging. */
