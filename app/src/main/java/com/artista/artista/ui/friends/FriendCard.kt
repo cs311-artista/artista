@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.RemoveCircle
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,9 +39,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import com.artista.artista.R
 import com.artista.artista.ui.components.RemoteImage
+import com.artista.artista.ui.theme.ArtistaColors
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import kotlin.math.sqrt
+
+/** Content of the corner slot of a [FriendCard], usually one of [FriendCardActions]. */
+typealias FriendCardAction = @Composable () -> Unit
 
 /**
  * Outlined card showing a user's profile picture and name, used wherever the app lists other users,
@@ -56,8 +63,7 @@ import kotlin.math.sqrt
  * @param photoUrl link of the user's profile picture, or null to show the placeholder.
  * @param modifier modifier applied to the card, e.g. to give each card of a list its own test tag.
  * @param action content of the corner slot, sized [Dimensions.friendCardActionSize], or null for no
- *   action. Its icon should fill the slot, e.g. with `Modifier.fillMaxSize()`, since an icon keeps
- *   its default 24dp otherwise.
+ *   action. Use one of [FriendCardActions], so that the same action looks the same everywhere.
  * @author hixeum
  */
 @Composable
@@ -65,11 +71,9 @@ fun FriendCard(
     name: String?,
     photoUrl: String?,
     modifier: Modifier = Modifier,
-    action: (@Composable () -> Unit)? = null,
+    action: FriendCardAction? = null,
 ) {
-  // A blank name carries no information, as on the profile screen.
-  val displayedName =
-      name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.friend_card_unnamed)
+  val displayedName = displayedName(name)
   val actionOverhang = actionSlotOverhang()
 
   Box(modifier = modifier.fillMaxWidth()) {
@@ -143,6 +147,88 @@ fun FriendCard(
 }
 
 /**
+ * Actions offered in the corner slot of a [FriendCard], kept in one place so that every screen
+ * shows the same icon, color and description for the same action.
+ *
+ * @author hixeum
+ */
+object FriendCardActions {
+
+  /**
+   * Green plus, to add the user of the card to the friends, as in the adding mocks.
+   *
+   * @param name the user's name, as given to the card, to describe the button to screen readers
+   * @param onClick callback invoked when the button is tapped
+   * @return the action to pass to the card
+   */
+  fun add(name: String?, onClick: () -> Unit): FriendCardAction = {
+    val color =
+        if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+            ArtistaColors.FriendAddActionDark
+        else ArtistaColors.FriendAddAction
+    ActionButton(
+        icon = Icons.Filled.AddCircle,
+        description = stringResource(R.string.friend_card_add, displayedName(name)),
+        color = color,
+        onClick = onClick,
+    )
+  }
+
+  /**
+   * Red cross, to remove the user of the card from the friends, as in the removal mocks.
+   *
+   * @param name the user's name, as given to the card, to describe the button to screen readers
+   * @param onClick callback invoked when the button is tapped
+   * @return the action to pass to the card
+   */
+  fun remove(name: String?, onClick: () -> Unit): FriendCardAction = {
+    ActionButton(
+        icon = Icons.Filled.Cancel,
+        description = stringResource(R.string.friend_card_remove, displayedName(name)),
+        color = MaterialTheme.colorScheme.error,
+        onClick = onClick,
+    )
+  }
+
+  /**
+   * Icon button filling the corner slot.
+   *
+   * @param icon icon of the button
+   * @param description description read by screen readers
+   * @param color tint of the icon
+   * @param onClick callback invoked when the button is tapped
+   */
+  @Composable
+  private fun ActionButton(
+      icon: ImageVector,
+      description: String,
+      color: Color,
+      onClick: () -> Unit,
+  ) {
+    IconButton(onClick = onClick) {
+      // Fills the slot: an icon keeps its default 24dp otherwise.
+      Icon(
+          imageVector = icon,
+          contentDescription = description,
+          modifier = Modifier.fillMaxSize(),
+          tint = color,
+      )
+    }
+  }
+}
+
+/**
+ * Name shown for a user, shared by the card and its actions so that both name the user the same
+ * way. A blank name carries no information, as on the profile screen.
+ *
+ * @param name the user's name, or null when they have not chosen one
+ * @return the name, or a generic label when it is missing or blank
+ */
+@Composable
+private fun displayedName(name: String?): String =
+    name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.friend_card_unnamed)
+
+/**
  * How far the action slot sticks out above and beyond the card, so that its center lies on the
  * card's border, halfway along the rounded top-end corner.
  *
@@ -185,30 +271,12 @@ internal fun FriendCardPreview() {
       FriendCard(
           name = "Ivan Shishkin",
           photoUrl = null,
-          action = {
-            IconButton(onClick = {}) {
-              Icon(
-                  imageVector = Icons.Filled.AddCircle,
-                  contentDescription = null,
-                  modifier = Modifier.fillMaxSize(),
-                  tint = MaterialTheme.colorScheme.primary,
-              )
-            }
-          },
+          action = FriendCardActions.add(name = "Ivan Shishkin", onClick = {}),
       )
       FriendCard(
           name = "Claude Monet",
           photoUrl = null,
-          action = {
-            IconButton(onClick = {}) {
-              Icon(
-                  imageVector = Icons.Filled.RemoveCircle,
-                  contentDescription = null,
-                  modifier = Modifier.fillMaxSize(),
-                  tint = MaterialTheme.colorScheme.primary,
-              )
-            }
-          },
+          action = FriendCardActions.remove(name = "Claude Monet", onClick = {}),
       )
       FriendCard(name = "Berthe Morisot", photoUrl = null)
     }

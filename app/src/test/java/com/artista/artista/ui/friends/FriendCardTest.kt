@@ -4,12 +4,12 @@ package com.artista.artista.ui.friends
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -155,6 +155,45 @@ class FriendCardTest {
     assertEquals(withAction.height, withoutAction.height)
   }
 
+  /** Checks that the add action is described with the user's name and receives clicks. */
+  @Test
+  fun addAction_isDescribedAndClickable() {
+    var clicks = 0
+    setCard(name = "Claude Monet", action = FriendCardActions.add("Claude Monet") { clicks++ })
+
+    composeTestRule
+        .onNodeWithContentDescription(string(R.string.friend_card_add, "Claude Monet"))
+        .assertIsDisplayed()
+        .performClick()
+
+    composeTestRule.runOnIdle { assertEquals(1, clicks) }
+  }
+
+  /** Checks that the remove action is described with the user's name and receives clicks. */
+  @Test
+  fun removeAction_isDescribedAndClickable() {
+    var clicks = 0
+    setCard(name = "Claude Monet", action = FriendCardActions.remove("Claude Monet") { clicks++ })
+
+    composeTestRule
+        .onNodeWithContentDescription(string(R.string.friend_card_remove, "Claude Monet"))
+        .assertIsDisplayed()
+        .performClick()
+
+    composeTestRule.runOnIdle { assertEquals(1, clicks) }
+  }
+
+  /** Checks that an action for a user without a name uses the same label as the card. */
+  @Test
+  fun action_withoutName_usesUnnamedLabel() {
+    setCard(name = null, action = FriendCardActions.add(null) {})
+
+    val unnamed = string(R.string.friend_card_unnamed)
+    composeTestRule
+        .onNodeWithContentDescription(string(R.string.friend_card_add, unnamed))
+        .assertIsDisplayed()
+  }
+
   /**
    * Displays a single card inside the app theme.
    *
@@ -165,15 +204,15 @@ class FriendCardTest {
   private fun setCard(
       name: String? = "Claude Monet",
       photoUrl: String? = null,
-      action: (@Composable () -> Unit)? = null,
+      action: FriendCardAction? = null,
   ) {
     composeTestRule.setContent {
       ArtistaTheme { FriendCard(name = name, photoUrl = photoUrl, action = action) }
     }
   }
 
-  private fun string(resId: Int): String =
-      ApplicationProvider.getApplicationContext<android.content.Context>().getString(resId)
+  private fun string(resId: Int, vararg args: Any): String =
+      ApplicationProvider.getApplicationContext<android.content.Context>().getString(resId, *args)
 
   private companion object {
     const val ACTION_BUTTON_TAG = "test_action_button"

@@ -105,6 +105,8 @@
     <!-- Friend card -->
     <string name="friend_card_unnamed">Unnamed user</string>
     <string name="friend_card_picture_description">Profile picture of %1$s</string>
+    <string name="friend_card_add">Add %1$s to friends</string>
+    <string name="friend_card_remove">Remove %1$s from friends</string>
     <!-- Saved artworks screen -->
     <string name="saved_artworks_title">Saved Artworks</string>
     <string name="saved_artworks_empty">You have no saved artworks yet.</string>
