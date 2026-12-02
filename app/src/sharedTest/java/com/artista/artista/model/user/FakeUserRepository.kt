@@ -1,9 +1,13 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
 import com.artista.artista.model.error.AppException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -14,11 +18,12 @@ import kotlinx.coroutines.withContext
  * preferences tests need to check what the user sees when reading or saving a profile fails. It
  * lives in the shared test sources so that both suites use this single copy.
  *
- * @author Timz3rr
+ * @author Timz3rr, patrickmcdan
  */
 class FakeUserRepository : UserRepository {
 
   private val users = mutableMapOf<UserId, User>()
+  private val usernameSnapshots = mutableMapOf<UserId, MutableSharedFlow<UsernameSyncSnapshot>>()
 
   /** When set, [getUser] throws it instead of reading. */
   var readFailure: Throwable? = null
@@ -122,6 +127,20 @@ class FakeUserRepository : UserRepository {
         users[userId]?.copy(userName = userName)
             ?: User(uid = userId, userName = userName, preference = UserPreference())
   }
+
+  /**
+   * Publishes a username snapshot to any test observing a pending rename.
+   *
+   * @param userId identifier of the user
+   * @param snapshot snapshot to publish
+   * @author patrickmcdan
+   */
+  fun publishUsernameSnapshot(userId: UserId, snapshot: UsernameSyncSnapshot) {
+    usernameSnapshots.getOrPut(userId) { MutableSharedFlow(replay = 2) }.tryEmit(snapshot)
+  }
+
+  override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> =
+      usernameSnapshots.getOrPut(userId) { MutableSharedFlow(replay = 2) }.asSharedFlow()
 
   /**
    * Replaces the picture of a stored user, counting the write like the other writes of the fake.

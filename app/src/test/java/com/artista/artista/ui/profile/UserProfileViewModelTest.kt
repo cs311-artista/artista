@@ -1153,5 +1153,21 @@ class UserProfileViewModelTest {
       modificationCount++
       cache.clearUsername(userId)
     }
+
+    override suspend fun getPendingRename(userId: UserId) = cache.getPendingRename(userId)
+
+    override suspend fun savePendingRename(
+        userId: UserId,
+        previousUsername: String?,
+        requestedUsername: String,
+    ) {
+      modificationCount++
+      cache.savePendingRename(userId, previousUsername, requestedUsername)
+    }
+
+    override suspend fun resolvePendingRename(userId: UserId, username: String?) {
+      modificationCount++
+      cache.resolvePendingRename(userId, username)
+    }
   }
 }

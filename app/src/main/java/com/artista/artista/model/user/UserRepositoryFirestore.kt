@@ -1,12 +1,18 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.model.user
 
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.error.toAppException
 import com.artista.artista.model.error.translateFirestoreErrors
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 /** The Firestore collection containing application user profiles. */
@@ -111,6 +117,38 @@ class UserRepositoryFirestore(
             .set(mapOf("uid" to userId, "userName" to userName), SetOptions.merge())
             .await()
       }
+
+  /**
+   * Observes Firestore snapshots so a pending rename can be reconciled after process recreation.
+   *
+   * Metadata changes are included because a write can be accepted without changing the displayed
+   * document fields; the pending-write flag is what distinguishes that acknowledgement.
+   *
+   * @param userId the unique identifier of the user
+   * @return snapshots with their local-cache and pending-write status
+   */
+  override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> = callbackFlow {
+    val registration =
+        db.collection(collectionPath).document(userId).addSnapshotListener(
+            MetadataChanges.INCLUDE
+        ) { snapshot, exception ->
+          when {
+            exception != null -> close(exception.toAppException())
+            snapshot == null ->
+                close(AppException.Unknown("Firestore returned an empty username snapshot"))
+            else ->
+                trySend(
+                    UsernameSyncSnapshot(
+                        userName = snapshot.getString("userName"),
+                        isFromCache = snapshot.metadata.isFromCache,
+                        hasPendingWrites = snapshot.metadata.hasPendingWrites(),
+                    )
+                )
+          }
+        }
+
+    awaitClose { registration.remove() }
+  }
 
   /**
    * Updates only the picture URL of an existing user profile.
