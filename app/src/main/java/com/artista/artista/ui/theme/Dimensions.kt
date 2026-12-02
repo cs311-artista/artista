@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.sp
  * @author hixeum
  */
 internal object Dimensions {
+
   // Shared shapes and control dimensions.
   val cornerRadiusSmall = 12.dp
   val cornerRadiusMedium = 20.dp
@@ -52,8 +53,6 @@ internal object Dimensions {
   val artworkDetailsContentHorizontalPadding = 20.dp
   val artworkDetailsContentVerticalPadding = 20.dp
   val artworkDetailsSectionSpacing = 12.dp
-  val artworkDetailsHeaderBottomPadding = 8.dp
-  val artworkDetailsMapHeaderTopPadding = 8.dp
   val artworkFieldContentPadding = 14.dp
   val artworkFieldLabelValueSpacing = 8.dp
   val artworkMapTileHeight = 284.dp
@@ -132,6 +131,7 @@ internal object Dimensions {
   val artworkListCardFooterHorizontalPadding = 16.dp
   val artworkListCardFooterVerticalPadding = 12.dp
   val artworkListCardFooterTextSpacing = 4.dp
+  val artworkMapTileActionsPadding = 4.dp
 
   /** Width over height of the image in an artwork list card, close to the V2 mockup. */
   const val ARTWORK_LIST_CARD_IMAGE_ASPECT_RATIO = 1f
@@ -216,14 +216,12 @@ internal object Dimensions {
   val mapArtworkCardImageSpacing = 6.dp
   val mapArtworkCardCompactVerticalPadding = 4.dp
 
-  /** Height of Google's zoom-control strip, which is not a Compose element. */
-  val mapZoomControlsHeight = 96.dp
+  /** Padding for the recenter button on the right side of the map. */
   val mapRecenterButtonEndPadding = 16.dp
   val mapRecenterButtonSpacing = 12.dp
 
-  /** Keeps the recenter button above the map's bottom content padding and the zoom controls. */
-  val mapRecenterButtonBottomPadding =
-      bottomMapToolBarPadding + mapZoomControlsHeight + mapRecenterButtonSpacing
+  /** Keeps the recenter button above the map's bottom content padding. */
+  val mapRecenterButtonBottomPadding = bottomMapToolBarPadding + mapRecenterButtonSpacing
 
   // Map route overlays.
   val mapRouteOverlayHorizontalPadding = 16.dp
