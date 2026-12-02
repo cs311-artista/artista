@@ -1,6 +1,7 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
+import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.error.AppException
 
 /**
@@ -35,6 +36,10 @@ interface UserRepository {
   /**
    * Updates an existing User in the repository.
    *
+   * The whole profile is replaced, including [UserPreference.notifyingArtworks]: write back a
+   * profile that was read, and use [addNotifyingArtwork] and [removeNotifyingArtwork] to change
+   * that list.
+   *
    * @param userId The unique identifier of the user to edit.
    * @param newValue The new value for the User object.
    * @throws AppException.NotFound if the user is not found.
@@ -68,6 +73,36 @@ interface UserRepository {
    * @author timo-by
    */
   suspend fun updatePhotoUrl(userId: UserId, photoUrl: String)
+
+  /**
+   * Adds an artwork to the artworks the user is notified about, leaving every other field of the
+   * profile untouched.
+   *
+   * Like [updateUsername], it needs no read first, so it can be queued offline, and it creates the
+   * profile when the user has none yet. Adding an artwork that is already there changes nothing, so
+   * the stored list never holds duplicates. The limit on the number of notifying artworks is not
+   * checked here: the caller enforces it.
+   *
+   * @param userId The unique identifier of the user to edit.
+   * @param artworkId The identifier of the artwork to be notified about.
+   * @throws AppException.InvalidInput if [artworkId] is blank.
+   * @throws AppException if the backend refuses or cannot complete the write.
+   */
+  suspend fun addNotifyingArtwork(userId: UserId, artworkId: ArtworkId)
+
+  /**
+   * Removes an artwork from the artworks the user is notified about, leaving every other field of
+   * the profile untouched.
+   *
+   * Like [addNotifyingArtwork], it needs no read first, so it can be queued offline. Removing an
+   * artwork that is not there changes nothing.
+   *
+   * @param userId The unique identifier of the user to edit.
+   * @param artworkId The identifier of the artwork to stop being notified about.
+   * @throws AppException.InvalidInput if [artworkId] is blank.
+   * @throws AppException if the backend refuses or cannot complete the write.
+   */
+  suspend fun removeNotifyingArtwork(userId: UserId, artworkId: ArtworkId)
 
   /**
    * Deletes a User object from the repository.

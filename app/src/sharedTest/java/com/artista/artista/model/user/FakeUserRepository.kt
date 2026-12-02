@@ -1,6 +1,7 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
+import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.error.AppException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -139,8 +140,65 @@ class FakeUserRepository : UserRepository {
     users[userId] = stored.copy(photoUrl = photoUrl)
   }
 
+  /**
+   * Adds an artwork to the notifying artworks of a user, never twice, counting the write like the
+   * other writes of the fake. Creates the user with empty preferences when there is none yet, as
+   * the backend does.
+   *
+   * @param userId the identifier of the user to edit
+   * @param artworkId the identifier of the artwork to add
+   * @throws AppException.InvalidInput if [artworkId] is blank
+   */
+  override suspend fun addNotifyingArtwork(userId: UserId, artworkId: ArtworkId) {
+    requireArtworkId(artworkId)
+    changeNotifyingArtworks(userId) { (it + artworkId).distinct() }
+  }
+
+  /**
+   * Removes an artwork from the notifying artworks of a user, counting the write like the other
+   * writes of the fake. Removing an artwork that is not there changes nothing.
+   *
+   * @param userId the identifier of the user to edit
+   * @param artworkId the identifier of the artwork to remove
+   * @throws AppException.InvalidInput if [artworkId] is blank
+   */
+  override suspend fun removeNotifyingArtwork(userId: UserId, artworkId: ArtworkId) {
+    requireArtworkId(artworkId)
+    changeNotifyingArtworks(userId) { current -> current.filterNot { it == artworkId } }
+  }
+
   override suspend fun deleteUser(userId: UserId) {
     users.remove(userId) ?: throw AppException.NotFound("No user with uid $userId")
+  }
+
+  /**
+   * Rewrites the notifying artworks of a user, in the order of the other writes of the fake: a
+   * write cancelled during its delay is not counted, while a failed one is.
+   *
+   * @param userId the identifier of the user to edit
+   * @param change computes the new list from the stored one
+   */
+  private suspend fun changeNotifyingArtworks(
+      userId: UserId,
+      change: (List<ArtworkId>) -> List<ArtworkId>,
+  ) {
+    waitForWrite(userId)
+    writeCount++
+    writeFailure?.let { throw it }
+    val stored = users[userId] ?: User(uid = userId, preference = UserPreference())
+    val preference = stored.preference
+    val updated = preference.copy(notifyingArtworks = change(preference.notifyingArtworks))
+    users[userId] = stored.copy(preference = updated)
+  }
+
+  /**
+   * Rejects a blank artwork identifier before the write reaches the backend, like the real one.
+   *
+   * @param artworkId the identifier to check
+   * @throws AppException.InvalidInput if [artworkId] is blank
+   */
+  private fun requireArtworkId(artworkId: ArtworkId) {
+    if (artworkId.isBlank()) throw AppException.InvalidInput("Artwork uid is blank")
   }
 
   /**

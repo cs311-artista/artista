@@ -2,9 +2,11 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.model.user
 
+import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.error.translateFirestoreErrors
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
@@ -143,6 +145,73 @@ class UserRepositoryFirestore(
       }
 
   /**
+   * Adds an artwork to the artworks a user is notified about, creating the profile when it does not
+   * exist yet.
+   *
+   * The backend applies the array union to what it stores, so two devices adding different artworks
+   * at the same time both land, and adding the same artwork twice leaves a single entry.
+   *
+   * @param userId the unique identifier of the user to edit
+   * @param artworkId the identifier of the artwork to be notified about
+   * @throws AppException.InvalidInput if [artworkId] is blank
+   * @throws AppException if Firestore refuses or cannot complete the write
+   */
+  override suspend fun addNotifyingArtwork(userId: UserId, artworkId: ArtworkId): Unit =
+      translateFirestoreErrors {
+        requireArtworkId(artworkId)
+        writeNotifyingArtworks(userId, FieldValue.arrayUnion(artworkId))
+      }
+
+  /**
+   * Removes an artwork from the artworks a user is notified about.
+   *
+   * Removing an artwork that is not in the list is not an error: the backend simply finds nothing
+   * to remove.
+   *
+   * @param userId the unique identifier of the user to edit
+   * @param artworkId the identifier of the artwork to stop being notified about
+   * @throws AppException.InvalidInput if [artworkId] is blank
+   * @throws AppException if Firestore refuses or cannot complete the write
+   */
+  override suspend fun removeNotifyingArtwork(userId: UserId, artworkId: ArtworkId): Unit =
+      translateFirestoreErrors {
+        requireArtworkId(artworkId)
+        writeNotifyingArtworks(userId, FieldValue.arrayRemove(artworkId))
+      }
+
+  /**
+   * Applies an array change to the notifying artworks of a user, and nothing else.
+   *
+   * No read comes first, like in [updateUsername]: offline, a write alone is queued, while the read
+   * of a profile missing from the local cache fails. The merge reaches only the nested field
+   * `preference.notifyingArtworks`, so the name, the picture and the other preferences are kept.
+   * The UID is written for the same reasons as in [updateUsername]: the security rules require it
+   * if this write creates the profile, and [getUser] needs it to read what the cache holds.
+   *
+   * @param userId the unique identifier of the user to edit
+   * @param change the array union or array removal to apply
+   */
+  private suspend fun writeNotifyingArtworks(userId: UserId, change: FieldValue) {
+    db.collection(collectionPath)
+        .document(userId)
+        .set(
+            mapOf("uid" to userId, "preference" to mapOf("notifyingArtworks" to change)),
+            SetOptions.merge(),
+        )
+        .await()
+  }
+
+  /**
+   * Rejects an artwork identifier that cannot be stored.
+   *
+   * @param artworkId the identifier to check
+   * @throws AppException.InvalidInput if [artworkId] is blank
+   */
+  private fun requireArtworkId(artworkId: ArtworkId) {
+    if (artworkId.isBlank()) throw AppException.InvalidInput("Artwork uid is blank")
+  }
+
+  /**
    * Deletes a user profile.
    *
    * @param userId the unique identifier of the user to delete
@@ -236,6 +305,9 @@ class UserRepositoryFirestore(
                 artists = readStringList("artists"),
                 type = readStringList("type"),
                 timePeriod = readStringList("timePeriod"),
+                // De-duplicated because a document edited by hand could hold an artwork twice, and
+                // the limit on notifying artworks must count it once.
+                notifyingArtworks = readStringList("notifyingArtworks").distinct(),
             ),
         photoUrl = readPhotoUrl(),
     )
