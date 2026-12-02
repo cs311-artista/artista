@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -346,6 +347,280 @@ class ArtworkScreenViewModelTest {
     assertFalse(viewModel.uiState.value.isSaved)
     assertFalse(viewModel.uiState.value.isNotificationActive)
     coVerify(exactly = 0) { notificationManager.enable(any()) }
+  }
+
+  @Test
+  fun toggleNotification_whenArtworkIsNotLoaded_returnsWithoutStartingRegistration() {
+    viewModel.toggleNotification()
+
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    assertEquals(null, viewModel.uiState.value.errorMessageResId)
+  }
+
+  @Test
+  fun toggleNotification_whileRegistrationIsInProgress_ignoresFurtherToggles() = runTest {
+    val artwork = locatedArtwork
+    val ensureResult = CompletableDeferred<Unit>()
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.ensureCanEnable(artwork.uid) } coAnswers { ensureResult.await() }
+    viewModel =
+        ArtworkScreenViewModel(
+            artwork.uid,
+            object : WikiDataRepository by wikiDataRepository {
+              override suspend fun getArtwork(uid: ArtworkId) = artwork
+            },
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleNotification()
+    runCurrent()
+    viewModel.toggleNotification()
+    runCurrent()
+
+    assertTrue(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    coVerify(exactly = 1) { notificationManager.ensureCanEnable(artwork.uid) }
+
+    ensureResult.complete(Unit)
+    advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+  }
+
+  @Test
+  fun toggleNotification_whileSavingArtwork_ignoresToggle() = runTest {
+    val artwork = locatedArtwork
+    val saveResult = CompletableDeferred<Unit>()
+    val baseRepository = ArtworkRepositoryLocal()
+    val delayedSavedRepository =
+        object : SavedArtworksRepository by baseRepository {
+          override suspend fun saveArtwork(artwork: Artwork) {
+            saveResult.await()
+            baseRepository.saveArtwork(artwork)
+          }
+        }
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    viewModel =
+        ArtworkScreenViewModel(
+            artwork.uid,
+            object : WikiDataRepository by wikiDataRepository {
+              override suspend fun getArtwork(uid: ArtworkId) = artwork
+            },
+            delayedSavedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleSaveArtwork()
+    runCurrent()
+    assertTrue(viewModel.uiState.value.isSaveInProgress)
+
+    viewModel.toggleNotification()
+    runCurrent()
+
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    coVerify(exactly = 0) { notificationManager.ensureCanEnable(any()) }
+    coVerify(exactly = 0) { notificationManager.enable(any()) }
+
+    saveResult.complete(Unit)
+    advanceUntilIdle()
+  }
+
+  @Test
+  fun toggleNotification_withoutManager_showsUnknownErrorAndResetsProgress() = runTest {
+    advanceUntilIdle()
+
+    viewModel.toggleNotification()
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    assertEquals(R.string.error_unknown, viewModel.uiState.value.errorMessageResId)
+  }
+
+  @Test
+  fun toggleNotification_withoutArtworkLocation_showsLocationErrorWithoutEnabling() = runTest {
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    viewModel =
+        ArtworkScreenViewModel(
+            sampleArtwork.uid,
+            wikiDataRepository,
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleNotification()
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    assertEquals(
+        R.string.error_notification_location_unavailable,
+        viewModel.uiState.value.errorMessageResId,
+    )
+    coVerify(exactly = 0) { notificationManager.ensureCanEnable(any()) }
+    coVerify(exactly = 0) { notificationManager.enable(any()) }
+  }
+
+  @Test
+  fun toggleNotification_whenInactive_savesArtworkThenEnablesNotifications() = runTest {
+    val artwork = locatedArtwork
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.ensureCanEnable(artwork.uid) } just Runs
+    coEvery { notificationManager.enable(artwork) } just Runs
+    viewModel =
+        ArtworkScreenViewModel(
+            artwork.uid,
+            object : WikiDataRepository by wikiDataRepository {
+              override suspend fun getArtwork(uid: ArtworkId) = artwork
+            },
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleNotification()
+    advanceUntilIdle()
+
+    assertTrue(savedRepository.isArtworkSaved(artwork.uid))
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    assertEquals(null, viewModel.uiState.value.errorMessageResId)
+    coVerify(exactly = 1) { notificationManager.ensureCanEnable(artwork.uid) }
+    coVerify(exactly = 1) { notificationManager.enable(artwork) }
+  }
+
+  @Test
+  fun toggleNotification_whenArtworkIsAlreadySaved_doesNotSaveItAgain() = runTest {
+    val artwork = locatedArtwork
+    val baseRepository = ArtworkRepositoryLocal()
+    baseRepository.saveArtwork(artwork)
+    var saveCalls = 0
+    val countingSavedRepository =
+        object : SavedArtworksRepository by baseRepository {
+          override suspend fun saveArtwork(artwork: Artwork) {
+            saveCalls++
+            baseRepository.saveArtwork(artwork)
+          }
+        }
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.ensureCanEnable(artwork.uid) } just Runs
+    coEvery { notificationManager.enable(artwork) } just Runs
+    viewModel =
+        ArtworkScreenViewModel(
+            artwork.uid,
+            object : WikiDataRepository by wikiDataRepository {
+              override suspend fun getArtwork(uid: ArtworkId) = artwork
+            },
+            countingSavedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleNotification()
+    advanceUntilIdle()
+
+    assertEquals(0, saveCalls)
+    assertTrue(viewModel.uiState.value.isSaved)
+    coVerify(exactly = 1) { notificationManager.enable(artwork) }
+  }
+
+  @Test
+  fun toggleNotification_whenActive_disablesNotifications() = runTest {
+    val artwork = locatedArtwork
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns flowOf(setOf(artwork.uid))
+    coEvery { notificationManager.disable(artwork.uid) } just Runs
+    viewModel =
+        ArtworkScreenViewModel(
+            artwork.uid,
+            object : WikiDataRepository by wikiDataRepository {
+              override suspend fun getArtwork(uid: ArtworkId) = artwork
+            },
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.isNotificationActive)
+
+    viewModel.toggleNotification()
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    assertEquals(null, viewModel.uiState.value.errorMessageResId)
+    coVerify(exactly = 1) { notificationManager.disable(artwork.uid) }
+    coVerify(exactly = 0) { notificationManager.ensureCanEnable(any()) }
+  }
+
+  @Test
+  fun toggleNotification_whenEnableFails_showsErrorAndKeepsArtworkSaved() = runTest {
+    val artwork = locatedArtwork
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.ensureCanEnable(artwork.uid) } just Runs
+    coEvery { notificationManager.enable(artwork) } throws AppException.Network()
+    viewModel =
+        ArtworkScreenViewModel(
+            artwork.uid,
+            object : WikiDataRepository by wikiDataRepository {
+              override suspend fun getArtwork(uid: ArtworkId) = artwork
+            },
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleNotification()
+    advanceUntilIdle()
+
+    assertTrue(savedRepository.isArtworkSaved(artwork.uid))
+    assertTrue(viewModel.uiState.value.isSaved)
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+  }
+
+  @Test
+  fun toggleNotification_whenDisableFails_showsErrorAndResetsProgress() = runTest {
+    val artwork = locatedArtwork
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns flowOf(setOf(artwork.uid))
+    coEvery { notificationManager.disable(artwork.uid) } throws AppException.Network()
+    viewModel =
+        ArtworkScreenViewModel(
+            artwork.uid,
+            object : WikiDataRepository by wikiDataRepository {
+              override suspend fun getArtwork(uid: ArtworkId) = artwork
+            },
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleNotification()
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isNotificationActive)
+    assertFalse(viewModel.uiState.value.isNotificationRegistrationInProgress)
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
   }
 
   @Test
