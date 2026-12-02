@@ -160,9 +160,14 @@ class ProfilePicturePickerViewModel(
   /**
    * Gathers the pictures of the user who just signed in, or forgets the one who left.
    *
+   * A repeated notification of the same user is ignored: it would cancel an in-flight save and
+   * reload the picture the pick was about to replace. Production drops unchanged users, but the
+   * ViewModel holds that invariant on its own, as the authentication ViewModel does.
+   *
    * @param authUser the signed-in user, or null when nobody is signed in
    */
   private fun onAuthStateChanged(authUser: AuthUser?) {
+    if (authUser != null && authUser.uid == signedInUid) return
     loadJob?.cancel()
     saveJob?.cancel()
     if (authUser == null) {

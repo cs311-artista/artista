@@ -384,6 +384,42 @@ class ProfilePicturePickerViewModelTest {
   }
 
   /**
+   * Checks that the backend notifying the same user again does not reload the picker.
+   *
+   * A repeat would cancel an in-flight save and reload the old picture, dropping a pick the user
+   * just made. The read is the cost the reload pays, so counting reads proves the reload is gone.
+   */
+  @Test
+  fun start_withRepeatedAuthEmissionsOfSameUser_loadsOnce() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(pictureOwnedByAnArtwork())
+    startPicker()
+
+    repeat(3) { authRepository.reemitAuthState() }
+    advanceUntilIdle()
+
+    assertEquals(1, userRepository.readCount)
+    assertEquals(TEST_OTHER_PICTURE_URL, viewModel.uiState.value.currentPhotoUrl)
+  }
+
+  /**
+   * Checks that a signed-out cold start finishes instead of spinning.
+   *
+   * The guard that ignores a repeated user must not swallow the first signed-out notification: both
+   * the missing user and the missing identifier are null.
+   */
+  @Test
+  fun start_whenSignedOut_doesNotLoad() = runTest {
+    authRepository.setAuthState(null)
+
+    startPicker()
+
+    assertFalse(viewModel.uiState.value.isLoading)
+    assertEquals(0, userRepository.readCount)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+  }
+
+  /**
    * Checks that signing out empties the picker.
    *
    * On a shared phone the grid would otherwise offer one person's artworks to whoever signs in
