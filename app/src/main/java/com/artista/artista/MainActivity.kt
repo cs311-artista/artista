@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
@@ -129,9 +130,6 @@ class MainActivity : ComponentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-    if (intent.data?.scheme != "artista") return
-    val handler = deepLinkHandler
-    if (handler == null) pendingDeepLinkIntent = intent else handler(intent)
   }
 
   internal fun setDeepLinkHandler(handler: ((Intent) -> Unit)?) {
@@ -337,9 +335,12 @@ fun ArtistaNavHost(
   val navigationActions = remember { NavigationActions(navController) }
   val activity = LocalActivity.current as? MainActivity
   DisposableEffect(activity, navController) {
-    val handler: (Intent) -> Unit = { intent -> navController.handleDeepLink(intent) }
-    activity?.setDeepLinkHandler(handler)
-    onDispose { activity?.setDeepLinkHandler(null) }
+    val listener =
+        Consumer<Intent> { intent ->
+          if (intent.data?.scheme == "artista") navController.handleDeepLink(intent)
+        }
+    activity?.addOnNewIntentListener(listener)
+    onDispose { activity?.removeOnNewIntentListener(listener) }
   }
   // Read here, outside the NavHost, where the owner is the store [ArtistaApp] scopes to the graph:
   // inside a destination it is the navigation entry, which the bottom bar discards on every tab
