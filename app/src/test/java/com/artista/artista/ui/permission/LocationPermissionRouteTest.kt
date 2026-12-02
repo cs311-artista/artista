@@ -1,5 +1,4 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
-
 package com.artista.artista.ui.permission
 
 import android.Manifest
@@ -15,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
+import com.artista.artista.ui.location.hasUserLocationPermissions
 import com.artista.artista.utils.FakeActivityResultRegistryOwner
 import com.artista.artista.utils.ManualLifecycleOwner
 import com.artista.artista.utils.RecordingActivityResultRegistry
@@ -23,6 +23,7 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 
 /**
  * Local (Robolectric) tests for [LocationPermissionRoute].
@@ -115,7 +116,7 @@ class LocationPermissionRouteTest {
 
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.ALLOW_BUTTON).performClick()
     permissionGranted = true
-    deliverPermissions(granted = true)
+    deliverPermissions(fine = true, coarse = true)
     composeTestRule.waitForIdle()
 
     assertEquals(1, handedOver)
@@ -128,12 +129,33 @@ class LocationPermissionRouteTest {
     setRoute(hasPermissions = { false }, onPermissionGranted = { handedOver++ })
 
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.ALLOW_BUTTON).performClick()
-    deliverPermissions(granted = false)
+    deliverPermissions(fine = false, coarse = false)
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.DENIED_MESSAGE).assertIsDisplayed()
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.CONTINUE_BUTTON).assertIsDisplayed()
     assertEquals(0, handedOver)
+  }
+
+  /** Verifies that a coarse-only grant hands over instead of showing the refused state. */
+  @Test
+  fun route_whenOnlyApproximateGranted_handsOverInsteadOfShowingRefusedState() {
+    var handedOver = 0
+    shadowOf(composeTestRule.activity.application)
+        .denyPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+    setRoute(hasPermissions = ::hasUserLocationPermissions, onPermissionGranted = { handedOver++ })
+
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.ALLOW_BUTTON).performClick()
+    shadowOf(composeTestRule.activity.application)
+        .grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+    deliverPermissions(fine = false, coarse = true)
+    composeTestRule.waitForIdle()
+
+    assertEquals(1, handedOver)
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.DENIED_MESSAGE).assertDoesNotExist()
   }
 
   /** Verifies that the refused state's back action returns to the explanation without a request. */
@@ -148,7 +170,7 @@ class LocationPermissionRouteTest {
     )
 
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.ALLOW_BUTTON).performClick()
-    deliverPermissions(granted = false)
+    deliverPermissions(fine = false, coarse = false)
     composeTestRule.waitForIdle()
     val requestCodeAfterDenial = registry.launchedRequestCode
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.BACK_BUTTON).performClick()
@@ -193,7 +215,7 @@ class LocationPermissionRouteTest {
 
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.ALLOW_BUTTON).performClick()
     permissionGranted = true
-    deliverPermissions(granted = true)
+    deliverPermissions(fine = true, coarse = true)
     lifecycleOwner.moveTo(Lifecycle.State.RESUMED)
     composeTestRule.waitForIdle()
 
@@ -221,7 +243,7 @@ class LocationPermissionRouteTest {
     setRoute(hasPermissions = { false }, onContinueWithoutLocation = { continued++ })
 
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.ALLOW_BUTTON).performClick()
-    deliverPermissions(granted = false)
+    deliverPermissions(fine = false, coarse = false)
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(LocationPermissionTestTags.DENIED_MESSAGE).assertIsDisplayed()
 
@@ -233,12 +255,12 @@ class LocationPermissionRouteTest {
     assertEquals(1, continued)
   }
 
-  private fun deliverPermissions(granted: Boolean) {
+  private fun deliverPermissions(fine: Boolean, coarse: Boolean) {
     composeTestRule.runOnUiThread {
       registry.deliver(
           mapOf(
-              Manifest.permission.ACCESS_FINE_LOCATION to granted,
-              Manifest.permission.ACCESS_COARSE_LOCATION to granted,
+              Manifest.permission.ACCESS_FINE_LOCATION to fine,
+              Manifest.permission.ACCESS_COARSE_LOCATION to coarse,
           )
       )
     }

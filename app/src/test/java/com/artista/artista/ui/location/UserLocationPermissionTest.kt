@@ -1,22 +1,27 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
-
 package com.artista.artista.ui.location
 
+import android.Manifest
+import android.app.Application
 import android.content.Context
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.utils.FakeActivityResultRegistryOwner
 import com.artista.artista.utils.ManualLifecycleOwner
 import com.artista.artista.utils.RecordingActivityResultRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 
 /**
  * Local (Robolectric) tests for [UserLocationPermission].
@@ -31,6 +36,7 @@ class UserLocationPermissionTest {
 
   private val registry = RecordingActivityResultRegistry()
   private val lifecycleOwner = ManualLifecycleOwner()
+  private val app: Application = ApplicationProvider.getApplicationContext()
 
   /** Verifies that an existing grant is reported without launching a request. */
   @Test
@@ -83,6 +89,39 @@ class UserLocationPermissionTest {
     composeTestRule.waitForIdle()
 
     assertEquals(true, result)
+  }
+
+  /** Verifies that a coarse-only grant, the Android 12+ approximate choice, counts as access. */
+  @Test
+  fun hasUserLocationPermissions_whenOnlyCoarseGranted_thenReturnsTrue() {
+    setGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    assertTrue(hasUserLocationPermissions(app))
+  }
+
+  /** Verifies that a fine-only grant counts as access. */
+  @Test
+  fun hasUserLocationPermissions_whenOnlyFineGranted_thenReturnsTrue() {
+    setGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    assertTrue(hasUserLocationPermissions(app))
+  }
+
+  /** Verifies that the check still refuses when no location permission was granted. */
+  @Test
+  fun hasUserLocationPermissions_whenNoLocationGranted_thenReturnsFalse() {
+    setGranted()
+
+    assertFalse(hasUserLocationPermissions(app))
+  }
+
+  private fun setGranted(vararg permissions: String) {
+    shadowOf(app)
+        .denyPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+    shadowOf(app).grantPermissions(*permissions)
   }
 
   private fun setContent(

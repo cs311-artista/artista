@@ -69,11 +69,17 @@ fun UserLocationPermission(
 }
 
 /**
- * Verifies whether all required permissions location are provided by the user.
+ * Checks whether the user granted location access.
  *
- * @param context the current activities [Context]
+ * Either permission is enough: on Android 12+ the user can grant approximate location only, which
+ * grants `ACCESS_COARSE_LOCATION` without `ACCESS_FINE_LOCATION`. Requiring both would send a user
+ * who tapped Allow back to the refused screen and would also lock Map and the nearby alerts out of
+ * approximate location.
+ *
+ * @param context the current [Context]
+ * @return true when either location permission is granted
  * @author 5kyPhy
  */
-internal fun hasUserLocationPermissions(context: Context): Boolean = USER_LOCATION_PERMISSIONS.all {
+internal fun hasUserLocationPermissions(context: Context): Boolean = USER_LOCATION_PERMISSIONS.any {
   ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
 }
