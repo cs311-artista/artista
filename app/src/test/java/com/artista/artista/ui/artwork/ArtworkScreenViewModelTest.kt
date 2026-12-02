@@ -18,15 +18,15 @@ import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.notifications.ArtworkNotificationManager
+import com.artista.artista.model.walking.distanceMeters
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
-import com.artista.artista.model.map.UserLocation
-import com.artista.artista.model.walking.distanceMeters
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -256,6 +256,7 @@ class ArtworkScreenViewModelTest {
             },
             failingSavedRepository,
             addressRepository,
+            FakeLocationProvider(),
             notificationManager,
         )
     advanceUntilIdle()
@@ -293,6 +294,7 @@ class ArtworkScreenViewModelTest {
             },
             countingSavedRepository,
             addressRepository,
+            FakeLocationProvider(),
             notificationManager,
         )
     advanceUntilIdle()

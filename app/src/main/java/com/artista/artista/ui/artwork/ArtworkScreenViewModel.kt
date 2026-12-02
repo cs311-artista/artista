@@ -17,8 +17,8 @@ import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.Location
-import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.model.notifications.ArtworkNotificationManager
+import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlin.coroutines.cancellation.CancellationException
@@ -146,8 +146,8 @@ class ArtworkScreenViewModel(
     private val wikiDataRepository: WikiDataRepository,
     private val savedArtworksRepository: SavedArtworksRepository,
     private val addressRepository: AddressRepository,
-    private val notificationManager: ArtworkNotificationManager? = null,
     private val locationProvider: LocationProvider,
+    private val notificationManager: ArtworkNotificationManager? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtworkScreenUIState())
@@ -512,8 +512,8 @@ class ArtworkScreenViewModel(
      * @param wikiDataRepository the repository for fetching wiki data
      * @param savedArtworksRepository the repository for managing saved artworks
      * @param addressRepository the repository turning coordinates into addresses
-     * @param notificationManager the manager for nearby-artwork notifications
      * @param locationProvider the provider of the user location
+     * @param notificationManager the manager for nearby-artwork notifications
      * @return factory capable of producing instances of [ArtworkScreenViewModel][cite: 1]
      */
     fun provideFactory(
@@ -521,8 +521,8 @@ class ArtworkScreenViewModel(
         wikiDataRepository: WikiDataRepository,
         savedArtworksRepository: SavedArtworksRepository,
         addressRepository: AddressRepository,
-        notificationManager: ArtworkNotificationManager? = null,
         locationProvider: LocationProvider,
+        notificationManager: ArtworkNotificationManager? = null,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -533,8 +533,8 @@ class ArtworkScreenViewModel(
                   wikiDataRepository,
                   savedArtworksRepository,
                   addressRepository,
-                  notificationManager,
                   locationProvider,
+                  notificationManager,
               )
                   as T
             }
