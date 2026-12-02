@@ -8,6 +8,7 @@ import com.artista.artista.model.error.toAppException
 import com.artista.artista.model.error.translateFirestoreErrors
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.channels.awaitClose
@@ -132,19 +133,7 @@ class UserRepositoryFirestore(
         db.collection(collectionPath).document(userId).addSnapshotListener(
             MetadataChanges.INCLUDE
         ) { snapshot, exception ->
-          when {
-            exception != null -> close(exception.toAppException())
-            snapshot == null ->
-                close(AppException.Unknown("Firestore returned an empty username snapshot"))
-            else ->
-                trySend(
-                    UsernameSyncSnapshot(
-                        userName = snapshot.getString("userName"),
-                        isFromCache = snapshot.metadata.isFromCache,
-                        hasPendingWrites = snapshot.metadata.hasPendingWrites(),
-                    )
-                )
-          }
+          toUsernameSnapshot(snapshot, exception).onSuccess { trySend(it) }.onFailure { close(it) }
         }
 
     awaitClose { registration.remove() }
@@ -279,3 +268,32 @@ class UserRepositoryFirestore(
     )
   }
 }
+
+/**
+ * Converts one Firestore listener callback into the snapshot to emit or the error to close with.
+ *
+ * Firestore documents that exactly one of the two arguments is non-null. The case where both are
+ * null is handled anyway, so a broken contract ends the flow instead of waiting forever.
+ *
+ * @param snapshot the document snapshot delivered by the listener, if any
+ * @param exception the error delivered by the listener, if any
+ * @return the username snapshot, or a failure holding the [AppException] to close the flow with
+ * @author patrickmcdan
+ */
+internal fun toUsernameSnapshot(
+    snapshot: DocumentSnapshot?,
+    exception: FirebaseFirestoreException?,
+): Result<UsernameSyncSnapshot> =
+    when {
+      exception != null -> Result.failure(exception.toAppException())
+      snapshot == null ->
+          Result.failure(AppException.Unknown("Firestore returned an empty username snapshot"))
+      else ->
+          Result.success(
+              UsernameSyncSnapshot(
+                  userName = snapshot.getString("userName"),
+                  isFromCache = snapshot.metadata.isFromCache,
+                  hasPendingWrites = snapshot.metadata.hasPendingWrites(),
+              )
+          )
+    }
