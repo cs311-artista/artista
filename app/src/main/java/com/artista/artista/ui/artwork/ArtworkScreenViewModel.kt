@@ -13,9 +13,11 @@ import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.model.notifications.ArtworkNotificationManager
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
@@ -52,6 +54,51 @@ sealed interface ArtworkAddressState {
 }
 
 /**
+ * State of the distance from the user to the artwork.
+ *
+ * Sealed rather than a nullable distance, so a distance still being computed is not mistaken for
+ * one that cannot be computed.
+ *
+ * @author Timz3rr
+ */
+sealed interface ArtworkDistanceState {
+  /** The artwork has no coordinates, so there is no distance to compute. */
+  data object NoLocation : ArtworkDistanceState
+
+  /** The user location is being read to compute the distance. */
+  data object Loading : ArtworkDistanceState
+
+  /**
+   * The distance from the user to the artwork was computed.
+   *
+   * @property meters the straight-line distance in meters, always a finite number
+   */
+  data class Found(val meters: Double) : ArtworkDistanceState
+
+  /**
+   * The user location could not be read (missing permission, error), or the distance could not be
+   * computed from it, so the distance is unknown.
+   */
+  data object Unavailable : ArtworkDistanceState
+}
+
+/**
+ * Turns a computed distance into the state shown to the user.
+ *
+ * Near-antipodal points can make the haversine NaN (rounding pushes asin past 1), and the screen
+ * would crash rounding it, so such a distance is shown as unknown instead. Kept apart from the
+ * computation so it can be tested with NaN directly: which coordinates give NaN depends on the
+ * floating-point results of the machine.
+ *
+ * @param meters the computed distance in meters
+ * @return [ArtworkDistanceState.Found] for a finite distance, [ArtworkDistanceState.Unavailable]
+ *   otherwise
+ * @author Timz3rr
+ */
+internal fun distanceStateOf(meters: Double): ArtworkDistanceState =
+    if (meters.isFinite()) ArtworkDistanceState.Found(meters) else ArtworkDistanceState.Unavailable
+
+/**
  * Immutable UI state model for the artwork details screen[cite: 1].
  *
  * @property artwork the active artwork model currently viewed, or null if uninitialized[cite: 1]
@@ -62,6 +109,7 @@ sealed interface ArtworkAddressState {
  * @property loadErrorMessageResId localized message for the latest artwork fetch failure
  * @property errorMessageResId localized message for the most recent repository failure
  * @property addressState state of the address looked up from the artwork coordinates
+ * @property distanceState state of the distance from the user to the artwork
  * @author hixeum, Timz3rr
  */
 data class ArtworkScreenUIState(
@@ -75,6 +123,7 @@ data class ArtworkScreenUIState(
     @param:StringRes val loadErrorMessageResId: Int? = null,
     @param:StringRes val errorMessageResId: Int? = null,
     val addressState: ArtworkAddressState = ArtworkAddressState.NoLocation,
+    val distanceState: ArtworkDistanceState = ArtworkDistanceState.NoLocation,
 )
 
 /**
@@ -88,6 +137,8 @@ data class ArtworkScreenUIState(
  * @param savedArtworksRepository repository responsible for checking, saving, and deleting
  *   artworks[cite: 1]
  * @param addressRepository repository turning the artwork coordinates into a readable address
+ * @param locationProvider provider of the user location, used to compute the distance to the
+ *   artwork
  * @author hixeum, Timz3rr
  */
 class ArtworkScreenViewModel(
@@ -96,6 +147,7 @@ class ArtworkScreenViewModel(
     private val savedArtworksRepository: SavedArtworksRepository,
     private val addressRepository: AddressRepository,
     private val notificationManager: ArtworkNotificationManager? = null,
+    private val locationProvider: LocationProvider,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtworkScreenUIState())
@@ -106,6 +158,8 @@ class ArtworkScreenViewModel(
   // Declared before init: init starts the first load, which can assign this field right away on
   // the main dispatcher, and a later initializer would then reset it to null.
   private var addressJob: Job? = null
+  // Declared before init for the same reason as addressJob.
+  private var distanceJob: Job? = null
 
   init {
     setArtwork(artworkId)
@@ -238,11 +292,14 @@ class ArtworkScreenViewModel(
     }
     if (fresh == cached) return
     _uiState.update { it.copy(artwork = fresh) }
-    if (fresh.location != cached.location) loadAddress(fresh.location)
+    if (fresh.location != cached.location) {
+      loadAddress(fresh.location)
+      loadDistance(fresh.location)
+    }
   }
 
   /**
-   * Displays a loaded artwork and starts looking up its address.
+   * Displays a loaded artwork and starts looking up its address and its distance from the user.
    *
    * @param artwork the artwork to display
    * @param isSaved whether the current user has saved it
@@ -259,6 +316,7 @@ class ArtworkScreenViewModel(
       )
     }
     loadAddress(artwork.location)
+    loadDistance(artwork.location)
   }
 
   /**
@@ -289,6 +347,41 @@ class ArtworkScreenViewModel(
                   Coordinate(latitude = location.latitude, longitude = location.longitude)
               )
           _uiState.update { it.copy(addressState = ArtworkAddressState.Found(address)) }
+        }
+  }
+
+  /**
+   * Computes the straight-line distance from the user to the artwork, replacing any computation
+   * still in flight.
+   *
+   * It runs apart from the artwork load, so a missing permission or an unknown user location only
+   * marks the distance unavailable instead of failing the whole screen.
+   *
+   * @param location the coordinates of the displayed artwork, or null if it has none
+   */
+  private fun loadDistance(location: Location?) {
+    // A computation started for a previous load would otherwise answer late and overwrite this one.
+    distanceJob?.cancel()
+    if (location == null) {
+      _uiState.update { it.copy(distanceState = ArtworkDistanceState.NoLocation) }
+      return
+    }
+    // Set right away so a distance to the previous coordinates is never shown for new ones.
+    _uiState.update { it.copy(distanceState = ArtworkDistanceState.Loading) }
+    distanceJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = {
+              _uiState.update { it.copy(distanceState = ArtworkDistanceState.Unavailable) }
+            },
+        ) {
+          val user = locationProvider.getUserLocation()
+          val distance =
+              distanceMeters(
+                  Coordinate(latitude = user.latitude, longitude = user.longitude),
+                  Coordinate(latitude = location.latitude, longitude = location.longitude),
+              )
+          _uiState.update { it.copy(distanceState = distanceStateOf(distance)) }
         }
   }
 
@@ -420,6 +513,7 @@ class ArtworkScreenViewModel(
      * @param savedArtworksRepository the repository for managing saved artworks
      * @param addressRepository the repository turning coordinates into addresses
      * @param notificationManager the manager for nearby-artwork notifications
+     * @param locationProvider the provider of the user location
      * @return factory capable of producing instances of [ArtworkScreenViewModel][cite: 1]
      */
     fun provideFactory(
@@ -428,6 +522,7 @@ class ArtworkScreenViewModel(
         savedArtworksRepository: SavedArtworksRepository,
         addressRepository: AddressRepository,
         notificationManager: ArtworkNotificationManager? = null,
+        locationProvider: LocationProvider,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -439,6 +534,7 @@ class ArtworkScreenViewModel(
                   savedArtworksRepository,
                   addressRepository,
                   notificationManager,
+                  locationProvider,
               )
                   as T
             }

@@ -12,6 +12,8 @@ import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.location.FakeLocationProvider
+import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.FakeAddressRepository
@@ -23,6 +25,8 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.walking.distanceMeters
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -71,6 +75,9 @@ class ArtworkScreenViewModelTest {
           location = Location(longitude = 2.3158, latitude = 48.8553, name = "Musée Rodin"),
       )
 
+  // Lausanne, a few hundred kilometers from the located artwork in Paris.
+  private val userLocation = UserLocation(latitude = 46.5197, longitude = 6.6323)
+
   @Before
   fun setUp() {
     Dispatchers.setMain(testDispatcher)
@@ -83,6 +90,7 @@ class ArtworkScreenViewModelTest {
             wikiDataRepository,
             savedRepository,
             addressRepository,
+            FakeLocationProvider(),
         )
   }
 
@@ -116,6 +124,7 @@ class ArtworkScreenViewModelTest {
             delayedRepository,
             savedRepository,
             addressRepository,
+            FakeLocationProvider(),
         )
 
     assertTrue(viewModel.uiState.value.isLoading)
@@ -142,6 +151,7 @@ class ArtworkScreenViewModelTest {
             delayedRepository,
             savedRepository,
             addressRepository,
+            FakeLocationProvider(),
         )
 
     assertTrue(viewModel.uiState.value.isLoading)
@@ -172,6 +182,7 @@ class ArtworkScreenViewModelTest {
             delayedRepository,
             savedRepository,
             addressRepository,
+            FakeLocationProvider(),
         )
     firstResult.completeExceptionally(AppException.Network())
     advanceUntilIdle()
@@ -378,6 +389,7 @@ class ArtworkScreenViewModelTest {
                 wikiDataRepository,
                 failingSavedRepository,
                 addressRepository,
+                FakeLocationProvider(),
             )
 
         advanceUntilIdle()
@@ -663,6 +675,7 @@ class ArtworkScreenViewModelTest {
                 fresh = CompletableDeferred<Artwork?>().apply { complete(null) },
             ),
             addressRepository,
+            FakeLocationProvider(),
         )
     advanceUntilIdle()
 
@@ -687,6 +700,7 @@ class ArtworkScreenViewModelTest {
                 fresh = CompletableDeferred<Artwork?>().apply { complete(null) },
             ),
             addressRepository,
+            FakeLocationProvider(),
         )
     advanceUntilIdle()
 
@@ -697,16 +711,273 @@ class ArtworkScreenViewModelTest {
     assertEquals(R.string.error_not_found, state.loadErrorMessageResId)
   }
 
+  /**
+   * Checks that the distance from the user to a located artwork is computed from both positions.
+   */
+  @Test
+  fun setArtwork_withLocation_exposesDistanceFromUser() = runTest {
+    viewModel = located(locationProvider = FakeLocationProvider(providedLocation = userLocation))
+    advanceUntilIdle()
+
+    assertDistanceFound(expectedDistanceTo(locatedArtwork), viewModel.uiState.value.distanceState)
+  }
+
+  /**
+   * Checks that the distance is exposed as loading, not as unavailable, while the user location is
+   * still being read, and becomes found once it answers.
+   */
+  @Test
+  fun setArtwork_withLocation_exposesLoadingDistanceUntilUserLocationAnswers() = runTest {
+    val userResult = CompletableDeferred<UserLocation>()
+    viewModel = located(locationProvider = DeferredLocationProvider(listOf(userResult)))
+    advanceUntilIdle()
+
+    assertEquals(locatedArtwork, viewModel.uiState.value.artwork)
+    assertEquals(ArtworkDistanceState.Loading, viewModel.uiState.value.distanceState)
+
+    userResult.complete(userLocation)
+    advanceUntilIdle()
+
+    assertDistanceFound(expectedDistanceTo(locatedArtwork), viewModel.uiState.value.distanceState)
+  }
+
+  /** Checks that the user location is read once when a located artwork is displayed. */
+  @Test
+  fun setArtwork_withLocation_readsUserLocationOnce() = runTest {
+    val countingProvider = CountingLocationProvider(userLocation)
+    viewModel = located(locationProvider = countingProvider)
+    advanceUntilIdle()
+
+    assertEquals(1, countingProvider.requests)
+  }
+
+  /**
+   * Checks that an artwork without coordinates exposes no location for the distance and does not
+   * ask for the user location.
+   */
+  @Test
+  fun setArtwork_withoutLocation_exposesNoLocationDistance() = runTest {
+    val countingProvider = CountingLocationProvider(userLocation)
+    viewModel =
+        ArtworkScreenViewModel(
+            sampleArtwork.uid,
+            wikiDataRepository,
+            savedRepository,
+            addressRepository,
+            countingProvider,
+        )
+    advanceUntilIdle()
+
+    assertEquals(sampleArtwork, viewModel.uiState.value.artwork)
+    assertEquals(ArtworkDistanceState.NoLocation, viewModel.uiState.value.distanceState)
+    assertEquals(0, countingProvider.requests)
+  }
+
+  /**
+   * Checks that a missing location permission marks the distance unavailable without failing the
+   * screen, which still shows the artwork.
+   */
+  @Test
+  fun setArtwork_whenLocationPermissionIsMissing_exposesUnavailableDistanceAndKeepsArtwork() =
+      runTest {
+        viewModel =
+            located(
+                locationProvider = FakeLocationProvider(errorType = AppException.PermissionsError())
+            )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(ArtworkDistanceState.Unavailable, state.distanceState)
+        assertEquals(locatedArtwork, state.artwork)
+        assertFalse(state.isLoading)
+        assertFalse(state.hasLoadFailed)
+        assertEquals(null, state.errorMessageResId)
+      }
+
+  /** Checks that an unavailable user location marks the distance unavailable without failing. */
+  @Test
+  fun setArtwork_whenUserLocationIsUnavailable_exposesUnavailableDistanceAndKeepsArtwork() =
+      runTest {
+        viewModel =
+            located(
+                locationProvider =
+                    FakeLocationProvider(errorType = AppException.UserLocationError())
+            )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(ArtworkDistanceState.Unavailable, state.distanceState)
+        assertEquals(locatedArtwork, state.artwork)
+        assertFalse(state.hasLoadFailed)
+        assertEquals(null, state.errorMessageResId)
+      }
+
+  /**
+   * Checks that an unexpected failure reading the user location marks the distance unavailable
+   * without failing the screen.
+   */
+  @Test
+  fun setArtwork_whenUserLocationFailsUnexpectedly_exposesUnavailableDistanceAndKeepsArtwork() =
+      runTest {
+        viewModel =
+            located(
+                locationProvider =
+                    FakeLocationProvider(errorType = IllegalStateException("Simulated failure"))
+            )
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(ArtworkDistanceState.Unavailable, state.distanceState)
+        assertEquals(locatedArtwork, state.artwork)
+        assertFalse(state.hasLoadFailed)
+        assertEquals(null, state.errorMessageResId)
+      }
+
+  /** Checks that a finite distance is exposed as found, with its value. */
+  @Test
+  fun distanceStateOf_withFiniteDistance_returnsFound() {
+    assertEquals(ArtworkDistanceState.Found(413_336.0), distanceStateOf(413_336.0))
+  }
+
+  /**
+   * Checks that a NaN distance, as some near-antipodal points give, is exposed as unavailable
+   * instead of reaching the screen, which would crash rounding it. NaN is passed directly because
+   * which coordinates give NaN depends on the floating-point results of the machine.
+   */
+  @Test
+  fun distanceStateOf_withNaN_returnsUnavailable() {
+    assertEquals(ArtworkDistanceState.Unavailable, distanceStateOf(Double.NaN))
+  }
+
+  /** Checks that an infinite distance is exposed as unavailable, since it cannot be rounded. */
+  @Test
+  fun distanceStateOf_withInfiniteDistance_returnsUnavailable() {
+    assertEquals(ArtworkDistanceState.Unavailable, distanceStateOf(Double.POSITIVE_INFINITY))
+  }
+
+  /**
+   * Checks that a slow user location from a replaced load, answering after the retry, cannot
+   * overwrite the distance computed by the retry.
+   */
+  @Test
+  fun retryArtwork_ignoresDistanceOfReplacedComputation() = runTest {
+    val firstUser = CompletableDeferred<UserLocation>()
+    val secondUser = CompletableDeferred(userLocation)
+    // About 50 km from Lausanne, so its distance cannot be mistaken for the expected one.
+    val staleUser = UserLocation(latitude = 46.2044, longitude = 6.1432)
+    val provider = DeferredLocationProvider(listOf(firstUser, secondUser))
+    viewModel = located(locationProvider = provider)
+    advanceUntilIdle()
+
+    viewModel.retryArtwork()
+    advanceUntilIdle()
+    assertDistanceFound(expectedDistanceTo(locatedArtwork), viewModel.uiState.value.distanceState)
+
+    firstUser.complete(staleUser)
+    advanceUntilIdle()
+
+    assertEquals(2, provider.requests)
+    assertDistanceFound(expectedDistanceTo(locatedArtwork), viewModel.uiState.value.distanceState)
+  }
+
+  /** Checks that a refresh moving the cached artwork recomputes its distance from the user. */
+  @Test
+  fun setArtwork_whenRefreshChangesLocation_recomputesDistance() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    val provider = FakeLocationProvider(providedLocation = userLocation)
+    viewModel = cacheFirst(cached = locatedArtwork, fresh = fresh, locationProvider = provider)
+    advanceUntilIdle()
+    assertDistanceFound(expectedDistanceTo(locatedArtwork), viewModel.uiState.value.distanceState)
+
+    val movedArtwork =
+        locatedArtwork.copy(
+            location = Location(longitude = 6.6323, latitude = 46.5300, name = null)
+        )
+    fresh.complete(movedArtwork)
+    advanceUntilIdle()
+
+    assertDistanceFound(expectedDistanceTo(movedArtwork), viewModel.uiState.value.distanceState)
+  }
+
+  /**
+   * Checks that a refresh removing the location of the cached artwork exposes no location for the
+   * distance.
+   */
+  @Test
+  fun setArtwork_whenRefreshRemovesLocation_exposesNoLocationDistance() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    val provider = FakeLocationProvider(providedLocation = userLocation)
+    viewModel = cacheFirst(cached = locatedArtwork, fresh = fresh, locationProvider = provider)
+    advanceUntilIdle()
+    assertDistanceFound(expectedDistanceTo(locatedArtwork), viewModel.uiState.value.distanceState)
+
+    fresh.complete(locatedArtwork.copy(location = null))
+    advanceUntilIdle()
+
+    assertEquals(ArtworkDistanceState.NoLocation, viewModel.uiState.value.distanceState)
+  }
+
+  /**
+   * Asserts that [state] is a found distance of [expectedMeters], up to floating-point noise.
+   *
+   * @param expectedMeters the expected distance in meters
+   * @param state the distance state exposed by the ViewModel
+   */
+  private fun assertDistanceFound(expectedMeters: Double, state: ArtworkDistanceState) {
+    assertTrue("Expected a found distance but was $state", state is ArtworkDistanceState.Found)
+    assertEquals(
+        expectedMeters,
+        (state as ArtworkDistanceState.Found).meters,
+        DISTANCE_DELTA_METERS,
+    )
+  }
+
+  private fun expectedDistanceTo(artwork: Artwork): Double {
+    val location = checkNotNull(artwork.location)
+    return distanceMeters(
+        Coordinate(latitude = userLocation.latitude, longitude = userLocation.longitude),
+        Coordinate(latitude = location.latitude, longitude = location.longitude),
+    )
+  }
+
+  /** Location provider answering [location] and counting how many times it was asked. */
+  private class CountingLocationProvider(private val location: UserLocation) :
+      LocationProvider by FakeLocationProvider() {
+    var requests = 0
+      private set
+
+    override suspend fun getUserLocation(): UserLocation {
+      requests++
+      return location
+    }
+  }
+
+  /**
+   * Location provider whose n-th read of the user location answers only when the test completes the
+   * n-th element of [answers], to simulate a slow GPS fix. Location updates come from
+   * [FakeLocationProvider].
+   */
+  private class DeferredLocationProvider(
+      private val answers: List<CompletableDeferred<UserLocation>>
+  ) : LocationProvider by FakeLocationProvider() {
+    var requests = 0
+      private set
+
+    override suspend fun getUserLocation(): UserLocation = answers[requests++].await()
+  }
+
   private fun cacheFirst(
       cached: Artwork?,
       fresh: CompletableDeferred<Artwork?>,
       pendingSave: CompletableDeferred<Unit>? = null,
+      locationProvider: LocationProvider = FakeLocationProvider(),
   ): ArtworkScreenViewModel =
       ArtworkScreenViewModel(
           sampleArtwork.uid,
           wikiDataRepository,
           CacheFirstSavedRepository(cached, fresh, pendingSave),
           addressRepository,
+          locationProvider,
       )
 
   /**
@@ -730,13 +1001,22 @@ class ArtworkScreenViewModelTest {
     override suspend fun removeArtworkFromSaved(uid: ArtworkId) = Unit
   }
 
-  private fun located(addressRepository: AddressRepository): ArtworkScreenViewModel {
+  private fun located(
+      addressRepository: AddressRepository = FakeAddressRepository(),
+      locationProvider: LocationProvider = FakeLocationProvider(),
+  ): ArtworkScreenViewModel {
     ArtworkRepositoryProvider.populateAPI(listOf(locatedArtwork))
     return ArtworkScreenViewModel(
         locatedArtwork.uid,
         wikiDataRepository,
         savedRepository,
         addressRepository,
+        locationProvider,
     )
+  }
+
+  private companion object {
+    // The haversine result is deterministic; the delta only absorbs floating-point noise.
+    const val DISTANCE_DELTA_METERS = 0.01
   }
 }

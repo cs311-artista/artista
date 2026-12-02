@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.notifications
 
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -48,9 +50,9 @@ object NotificationHelper {
 
     val notification =
         NotificationCompat.Builder(context, C.NotificationChannels.NEARBY_ARTWORKS)
-            .setSmallIcon(
-                R.drawable.ic_google_logo
-            ) // todo create notification logo ic_notification and link here
+            .setSmallIcon(R.drawable.ic_notification)
+            // Rasterised from the adaptive launcher icon; regenerate at 256px if the logo changes.
+            .setLargeIcon(Icon.createWithResource(context, R.drawable.ic_notification_large))
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
