@@ -6,13 +6,12 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.R
-import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.notifications.NotificationHelper
+import com.artista.artista.model.notifications.NotifyingArtwork
+import com.artista.artista.model.notifications.NotifyingArtworksSnapshot
 import com.google.android.gms.location.Geofence
-import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingEvent
 import io.mockk.Runs
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -30,9 +29,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class GeofenceBroadcastReceiverTest {
   private val context: Context = ApplicationProvider.getApplicationContext()
-  private val repository = mockk<SavedArtworksRepository>()
+  private val cache =
+      FakeNotifyingArtworksCache(
+          NotifyingArtworksSnapshot(
+              "user",
+              listOf(
+                  NotifyingArtwork("a", "Mona Lisa", latitude = 46.52, longitude = 6.63),
+                  NotifyingArtwork("b", "Artwork b", latitude = 46.53, longitude = 6.63),
+              ),
+          )
+      )
   private val broadcast = AsyncBroadcast()
-  private val receiver = GeofenceBroadcastReceiver(repository).asyncOn(broadcast)
+  private val receiver = GeofenceBroadcastReceiver(cache).asyncOn(broadcast)
 
   @Before
   fun setUp() {
@@ -49,7 +57,7 @@ class GeofenceBroadcastReceiverTest {
       ids: List<String>? = listOf("a"),
   ): GeofencingEvent = mockk {
     every { hasError() } returns failed
-    every { errorCode } returns GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE
+    every { errorCode } returns 1
     every { geofenceTransition } returns transition
     every { triggeringGeofences } returns
         ids?.map { id -> mockk<Geofence> { every { requestId } returns id } }
@@ -96,9 +104,6 @@ class GeofenceBroadcastReceiverTest {
 
   @Test
   fun `posts a proximity notification for a saved artwork`() {
-    coEvery { repository.getSavedArtworks() } returns
-        listOf(testArtwork("a", name = "Mona Lisa"), testArtwork("b"))
-
     deliver(event(ids = listOf("a")))
     broadcast.awaitFinished()
 
@@ -114,8 +119,6 @@ class GeofenceBroadcastReceiverTest {
 
   @Test
   fun `posts one notification per triggering geofence`() {
-    coEvery { repository.getSavedArtworks() } returns listOf(testArtwork("a"), testArtwork("b"))
-
     deliver(event(ids = listOf("a", "b")))
     broadcast.awaitFinished()
 
@@ -123,9 +126,7 @@ class GeofenceBroadcastReceiverTest {
   }
 
   @Test
-  fun `skips geofences that are no longer saved`() {
-    coEvery { repository.getSavedArtworks() } returns listOf(testArtwork("a"))
-
+  fun `skips geofences that are no longer notifying`() {
     deliver(event(ids = listOf("gone")))
     broadcast.awaitFinished()
 
@@ -133,8 +134,8 @@ class GeofenceBroadcastReceiverTest {
   }
 
   @Test
-  fun `a repository failure posts nothing but still finishes the broadcast`() {
-    coEvery { repository.getSavedArtworks() } throws IllegalStateException("boom")
+  fun `a cache failure posts nothing but still finishes the broadcast`() {
+    cache.readFailure = IllegalStateException("boom")
 
     deliver(event())
     broadcast.awaitFinished()
