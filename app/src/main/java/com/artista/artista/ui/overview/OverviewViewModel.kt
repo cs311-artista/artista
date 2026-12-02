@@ -60,7 +60,8 @@ enum class OverviewDisplayMode {
  * @property errorMessageRes localized error resource, or null when there is no error
  * @property saveErrorMessageRes localized save-operation error resource, or null when there is no
  *   error
- * @author patrickmcdan, hixeum
+ * @property isLoading whether the nearby artworks are being loaded while none is loaded yet
+ * @author patrickmcdan, hixeum, Timz3rr
  */
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
@@ -75,6 +76,7 @@ data class OverviewUiState(
     val userLocation: UserLocation? = null,
     @param:StringRes val errorMessageRes: Int? = null,
     @param:StringRes val saveErrorMessageRes: Int? = null,
+    val isLoading: Boolean = false,
 )
 
 /**
@@ -108,12 +110,20 @@ class OverviewViewModel(
   /**
    * Refreshes the Overview state by loading artworks from the repository.
    *
-   * @author patrickmcdan
+   * The state is loading until the load succeeds or fails, but only when no artworks are loaded
+   * yet.
+   *
+   * @author patrickmcdan, Timz3rr
    */
   fun refreshUiState() {
+    // Overview refreshes twice at startup (init and the permission callback): a refresh must not
+    // replace artworks already on screen with a spinner.
+    _uiState.update { it.copy(isLoading = allArtworks.isEmpty()) }
     viewModelScope.launchCatching(
         tag = TAG,
-        onError = { error -> _uiState.update { it.copy(errorMessageRes = error.toMessageRes()) } },
+        onError = { error ->
+          _uiState.update { it.copy(errorMessageRes = error.toMessageRes(), isLoading = false) }
+        },
     ) {
       val userLocation = locationProvider.getUserLocation()
       val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, 50.0)
@@ -129,6 +139,7 @@ class OverviewViewModel(
             museumOptions = museumOptions(allArtworks),
             locationOptions = locationOptions(allArtworks),
             errorMessageRes = null,
+            isLoading = false,
         )
       }
     }
