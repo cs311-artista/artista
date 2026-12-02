@@ -306,6 +306,32 @@ class ArtworkNotificationManagerTest {
     coVerify(exactly = 1) { geofenceManager.register(expected.artworks) }
   }
 
+  @Test
+  fun reconcile_whenCacheIsMalformed_rebuildsCacheAndRegistersGeofences() = runTest {
+    grantNearbyAlertPermissions()
+    val artwork = artwork("art-1")
+    savedArtworksRepository.saveArtwork(artwork)
+    userRepository.store(
+        User(
+            uid = userId,
+            preference = UserPreference(notifyingArtworks = listOf(artwork.uid)),
+        )
+    )
+    cache.readFailure = AppException.InvalidData("Malformed cache")
+
+    manager.reconcile(userId)
+    cache.readFailure = null
+
+    val expected =
+        NotifyingArtworksSnapshot(
+            userId,
+            listOf(NotifyingArtwork(artwork.uid, artwork.name, 46.5, 6.6)),
+        )
+    assertEquals(expected, cache.read())
+    coVerify(exactly = 1) { geofenceManager.register(expected.artworks) }
+    coVerify(exactly = 0) { geofenceManager.unregisterAll() }
+  }
+
   private fun denyNearbyAlertPermissions() {
     shadowOf(context.applicationContext as Application)
         .denyPermissions(
