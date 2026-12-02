@@ -6,7 +6,6 @@ package com.artista.artista.ui.artwork
 
 import android.util.Log
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,13 +16,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -58,19 +59,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import com.artista.artista.BuildConfig
 import com.artista.artista.R
+import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.resources.C
+import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.shared.ArtworkMarker
+import com.artista.artista.ui.shared.animateOrMoveTo
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
@@ -89,7 +95,9 @@ object ArtworkTestTags {
   const val BACK_BUTTON = "artwork_back_button"
   const val ARTWORK_TITLE = "artwork_title"
   const val ARTWORK_TOP_BAR_TITLE = "artwork_top_bar_title"
+  const val ARTWORK_MAP_ACTIONS_COLUMN = "artwork_map_actions_column"
   const val ARTWORK_MAP_RECENTER_BUTTON = "artwork_map_recenter_button"
+  const val ARTWORK_MAP_SHOW_ON_MAPSCREEN_BUTTON = "artwork_map_show_on_mapscreen_button"
   const val ARTWORK_MAP_HEADER = "artwork_map_header"
   const val ARTWORK_MAP_TILE = "artwork_map_tile"
   const val ARTWORK_MAP_MARKER = "artwork_map_marker"
@@ -117,6 +125,7 @@ fun ArtworkScreen(
     modifier: Modifier = Modifier,
     artworkScreenViewModel: ArtworkScreenViewModel,
     onBackClick: () -> Unit,
+    onShowOnMapClick: (Artwork) -> Unit,
 ) {
   val uiState by artworkScreenViewModel.uiState.collectAsState()
   val isSaved = uiState.isSaved
@@ -124,6 +133,7 @@ fun ArtworkScreen(
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
   val loadErrorMessage = uiState.loadErrorMessageResId?.let { stringResource(it) }
+  var mapTileRecenterClicked by remember { mutableStateOf(false) }
 
   LaunchedEffect(errorMessage) {
     errorMessage?.let { message ->
@@ -305,6 +315,19 @@ fun ArtworkScreen(
                   )
                 }
           }
+          val mapStyle = remember { MapStyleOptions(MAP_STYLE_JSON) }
+          LaunchedEffect(mapTileRecenterClicked) {
+            if (!mapTileRecenterClicked) return@LaunchedEffect
+
+            mapTileCameraPositionState.animateOrMoveTo(
+                CameraPosition.fromLatLngZoom(
+                    LatLng(artwork.location.latitude, artwork.location.longitude),
+                    C.Constants.DEFAULT_MAP_ZOOM,
+                )
+            ) {
+              mapTileRecenterClicked = false
+            }
+          }
           val mapTileMarkerState =
               remember(key1 = artwork.uid) {
                 MarkerState(position = artwork.location.let { LatLng(it.latitude, it.longitude) })
@@ -326,6 +349,9 @@ fun ArtworkScreen(
               mapTileMarkerState,
               artwork.name,
               onMapPressChanged = { isMapPressed = it },
+              onShowOnMapClick = { onShowOnMapClick(artwork) },
+              onRecenterMapClick = { mapTileRecenterClicked = true },
+              mapStyle = mapStyle,
           )
         }
       }
@@ -395,12 +421,16 @@ fun ArtworkFieldItem(
 }
 
 /**
- * Displays the Map Tile on the screen, with a recenter button over its top end corner.
+ * Displays the Map Tile on the screen, with a recenter and show on map button over its bottom end
+ * corner.
  *
  * @param cameraPositionState the state of the camera position on the map
  * @param markerState the state of the marker position on the map
  * @param artworkName the name of the artwork which is displayed on the map
  * @param onMapPressChanged callback invoked when a pointer starts or stops pressing the map
+ * @param onShowOnMapClick callback invoked when the "Show on Map" button is clicked
+ * @param onRecenterMapClick callback invoked when the recenter button is clicked
+ * @param mapStyle the style of the map to be displayed
  * @author 5kyPhy
  * @author Timz3rr
  */
@@ -410,6 +440,9 @@ fun MapTile(
     markerState: MarkerState,
     artworkName: String?,
     onMapPressChanged: (Boolean) -> Unit = {},
+    onShowOnMapClick: () -> Unit,
+    onRecenterMapClick: () -> Unit,
+    mapStyle: MapStyleOptions,
 ) {
   Box(
       modifier =
@@ -430,6 +463,7 @@ fun MapTile(
             },
         // No zoom buttons: they sat where the V2 mockup puts the recenter button, and pinch and
         // double-tap zoom still work on such a small map.
+        properties = MapProperties(mapStyleOptions = mapStyle),
         uiSettings = MapUiSettings(mapToolbarEnabled = false, zoomControlsEnabled = false),
         cameraPositionState = cameraPositionState,
     ) {
@@ -441,26 +475,50 @@ fun MapTile(
       )
     }
 
-    // TODO(#351): make this button recenter the map on the artwork.
-    // Only drawn for now: recentering is a follow-up, so the button is not clickable yet rather
-    // than doing nothing on tap. Unlike the top bar buttons, it keeps a circle behind it so the
-    // icon stays readable over the map.
-    Box(
+    Column(
         modifier =
             Modifier.align(Alignment.BottomEnd)
                 .padding(Dimensions.artworkMapRecenterButtonPadding)
-                .size(Dimensions.artworkMapRecenterButtonSize)
-                .background(MaterialTheme.colorScheme.surface, CircleShape)
-                .testTag(ArtworkTestTags.ARTWORK_MAP_RECENTER_BUTTON),
-        contentAlignment = Alignment.Center,
+                .testTag(ArtworkTestTags.ARTWORK_MAP_ACTIONS_COLUMN),
     ) {
-      Icon(
-          imageVector = Icons.Outlined.NearMe,
+      MapTileActionButton(
+          testTag = ArtworkTestTags.ARTWORK_MAP_SHOW_ON_MAPSCREEN_BUTTON,
+          onClick = onShowOnMapClick,
+          imageVector = Icons.Outlined.Map,
+          contentDescription = stringResource(R.string.artwork_map_show_on_mapscreen),
+      )
+      MapTileActionButton(
+          testTag = ArtworkTestTags.ARTWORK_MAP_RECENTER_BUTTON,
+          onClick = onRecenterMapClick,
+          imageVector = Icons.Outlined.Adjust,
           contentDescription = stringResource(R.string.artwork_map_recenter),
-          tint = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.size(Dimensions.iconSizeMedium),
       )
     }
+  }
+}
+
+@Composable
+private fun MapTileActionButton(
+    modifier: Modifier = Modifier,
+    testTag: String,
+    onClick: () -> Unit,
+    imageVector: ImageVector,
+    contentDescription: String? = null,
+) {
+  SmallFloatingActionButton(
+      modifier =
+          modifier
+              .testTag(testTag)
+              .padding(Dimensions.artworkMapTileActionsPadding)
+              .size(Dimensions.artworkMapRecenterButtonSize),
+      onClick = onClick,
+  ) {
+    Icon(
+        imageVector = imageVector,
+        contentDescription = contentDescription,
+        tint = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.size(Dimensions.iconSizeMedium),
+    )
   }
 }
 
@@ -492,6 +550,7 @@ internal fun ArtworkPreview() {
             },
         modifier = Modifier,
         onBackClick = {},
+        onShowOnMapClick = {},
     )
   }
 }
