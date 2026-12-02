@@ -16,13 +16,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
@@ -294,10 +297,11 @@ private fun FriendListContent(modifier: Modifier = Modifier) {
 }
 
 /**
- * Search field for friends, styled like the search bars of the Overview and Search screens. The
- * query is not used yet: searching comes with the ViewModel.
+ * Field in which the user pastes the code a friend shared with them, styled like the search bars of
+ * the Overview and Search screens. The code is not used yet: looking up the friend comes with the
+ * ViewModel.
  *
- * @param state Text typed in the field.
+ * @param state Text typed or pasted in the field.
  * @param modifier Modifier applied to the field.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -311,7 +315,23 @@ private fun FriendSearchField(state: TextFieldState, modifier: Modifier = Modifi
       onExpandedChange = {},
       modifier = modifier.fillMaxWidth().testTag(FriendListTestTags.SEARCH_FIELD),
       placeholder = { Text(stringResource(R.string.friends_search_placeholder)) },
-      leadingIcon = { Icon(imageVector = Icons.Outlined.Search, contentDescription = null) },
+      // Not announced: the placeholder already says what the field is for.
+      leadingIcon = { Icon(imageVector = Icons.Outlined.PersonAdd, contentDescription = null) },
+      trailingIcon = {
+        // Only offered when there is something to clear, e.g. a wrong code to replace. It leaves
+        // the bar open: closing stays the job of the pull up and the back press.
+        if (state.text.isNotEmpty()) {
+          IconButton(
+              onClick = { state.clearText() },
+              modifier = Modifier.testTag(FriendListTestTags.SEARCH_CLEAR_BUTTON),
+          ) {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.friends_search_clear),
+            )
+          }
+        }
+      },
       shape = MaterialTheme.shapes.extraLarge,
       colors =
           SearchBarDefaults.inputFieldColors(
@@ -320,6 +340,8 @@ private fun FriendSearchField(state: TextFieldState, modifier: Modifier = Modifi
               cursorColor = SearchBarPalette.cursor,
               focusedLeadingIconColor = SearchBarPalette.content,
               unfocusedLeadingIconColor = SearchBarPalette.content,
+              focusedTrailingIconColor = SearchBarPalette.content,
+              unfocusedTrailingIconColor = SearchBarPalette.content,
           ),
   )
 }
@@ -335,6 +357,7 @@ object FriendListTestTags {
   const val BACK_BUTTON = "friend_list_back_button"
   const val CONTENT = "friend_list_content"
   const val SEARCH_FIELD = "friend_list_search_field"
+  const val SEARCH_CLEAR_BUTTON = "friend_list_search_clear_button"
   const val EMPTY_MESSAGE = "friend_list_empty_message"
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -212,6 +213,34 @@ class FriendListScreenTest {
 
     performCustomAction(string(R.string.friends_search_close))
     composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertDoesNotExist()
+  }
+
+  /** Verifies that the cross is hidden while there is no code to clear. */
+  @Test
+  fun clearButton_withoutCode_isHidden() {
+    setContent()
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_CLEAR_BUTTON).assertDoesNotExist()
+  }
+
+  /**
+   * Verifies that the cross clears the code, brings the placeholder back and keeps the bar open.
+   */
+  @Test
+  fun clearButton_withCode_clearsCodeAndKeepsSearchOpen() {
+    setContent()
+    pullDown()
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performTextInput("abc123")
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_CLEAR_BUTTON).performClick()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsDisplayed()
+    composeTestRule.onNodeWithText("abc123").assertDoesNotExist()
+    composeTestRule
+        .onNodeWithText(string(R.string.friends_search_placeholder), useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_CLEAR_BUTTON).assertDoesNotExist()
   }
 
   /**

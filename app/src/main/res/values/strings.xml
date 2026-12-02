@@ -89,8 +89,9 @@
     <!-- Friend list screen -->
     <string name="friends_title">Friends</string>
     <string name="friends_empty_message">Connect with your friends</string>
-    <string name="friends_search_placeholder">Search for friends</string>
+    <string name="friends_search_placeholder">Add friend by code</string>
     <string name="friends_search_close">Close friend search</string>
+    <string name="friends_search_clear">Clear code</string>
     <!-- Friend card -->
     <string name="friend_card_unnamed">Unnamed user</string>
     <string name="friend_card_picture_description">Profile picture of %1$s</string>
