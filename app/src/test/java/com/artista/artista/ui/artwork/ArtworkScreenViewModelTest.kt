@@ -937,6 +937,121 @@ class ArtworkScreenViewModelTest {
     assertFalse(state.hasLoadFailed)
   }
 
+  @Test
+  fun setArtwork_whenRefreshFindsArtworkUnsavedAndNotifying_disablesNotifications() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.isNotifying(sampleArtwork.uid) } returns true
+    coEvery { notificationManager.disable(sampleArtwork.uid) } just Runs
+    viewModel =
+        cacheFirst(
+            cached = sampleArtwork,
+            fresh = fresh,
+            notificationManager = notificationManager,
+        )
+    advanceUntilIdle()
+
+    fresh.complete(null)
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isSaved)
+    assertEquals(null, viewModel.uiState.value.errorMessageResId)
+    coVerify(exactly = 1) { notificationManager.isNotifying(sampleArtwork.uid) }
+    coVerify(exactly = 1) { notificationManager.disable(sampleArtwork.uid) }
+  }
+
+  @Test
+  fun setArtwork_whenDisablingNotificationsFailsWithAppException_reportsItsMessage() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.isNotifying(sampleArtwork.uid) } returns true
+    coEvery { notificationManager.disable(sampleArtwork.uid) } throws AppException.Network()
+    viewModel =
+        cacheFirst(
+            cached = sampleArtwork,
+            fresh = fresh,
+            notificationManager = notificationManager,
+        )
+    advanceUntilIdle()
+
+    fresh.complete(null)
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isSaved)
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+  }
+
+  @Test
+  fun setArtwork_whenDisablingNotificationsFailsUnexpectedly_reportsUnknownMessage() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.isNotifying(sampleArtwork.uid) } returns true
+    coEvery { notificationManager.disable(sampleArtwork.uid) } throws
+        IllegalStateException("Disable failed")
+    viewModel =
+        cacheFirst(
+            cached = sampleArtwork,
+            fresh = fresh,
+            notificationManager = notificationManager,
+        )
+    advanceUntilIdle()
+
+    fresh.complete(null)
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isSaved)
+    assertEquals(R.string.error_unknown, viewModel.uiState.value.errorMessageResId)
+  }
+
+  @Test
+  fun setArtwork_whenNotificationStatusIsFalse_doesNotDisableNotifications() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.isNotifying(sampleArtwork.uid) } returns false
+    viewModel =
+        cacheFirst(
+            cached = sampleArtwork,
+            fresh = fresh,
+            notificationManager = notificationManager,
+        )
+    advanceUntilIdle()
+
+    fresh.complete(null)
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isSaved)
+    coVerify(exactly = 1) { notificationManager.isNotifying(sampleArtwork.uid) }
+    coVerify(exactly = 0) { notificationManager.disable(any()) }
+  }
+
+  @Test
+  fun setArtwork_whenDisablingNotificationsIsCancelled_doesNotReportFailure() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns emptyFlow()
+    coEvery { notificationManager.isNotifying(sampleArtwork.uid) } returns true
+    coEvery { notificationManager.disable(sampleArtwork.uid) } throws
+        CancellationException("Disable cancelled")
+    viewModel =
+        cacheFirst(
+            cached = sampleArtwork,
+            fresh = fresh,
+            notificationManager = notificationManager,
+        )
+    advanceUntilIdle()
+
+    fresh.complete(null)
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isSaved)
+    assertEquals(null, viewModel.uiState.value.errorMessageResId)
+    coVerify(exactly = 1) { notificationManager.disable(sampleArtwork.uid) }
+  }
+
   /**
    * Checks that a refresh finding the artwork unsaved leaves the bookmark alone while the user is
    * saving it again, since the user's own change wins.
@@ -1307,6 +1422,7 @@ class ArtworkScreenViewModelTest {
       fresh: CompletableDeferred<Artwork?>,
       pendingSave: CompletableDeferred<Unit>? = null,
       locationProvider: LocationProvider = FakeLocationProvider(),
+      notificationManager: ArtworkNotificationManager? = null,
   ): ArtworkScreenViewModel =
       ArtworkScreenViewModel(
           sampleArtwork.uid,
@@ -1314,6 +1430,7 @@ class ArtworkScreenViewModelTest {
           CacheFirstSavedRepository(cached, fresh, pendingSave),
           addressRepository,
           locationProvider,
+          notificationManager,
       )
 
   /**
