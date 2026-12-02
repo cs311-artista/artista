@@ -132,6 +132,7 @@ class FakeUserRepository : UserRepository {
    * @param photoUrl the URL of the picture to store
    * @param photoSource what set the picture, stored with it as Firestore stores it
    * @throws AppException.NotFound if the user does not exist
+   * @author timo-by
    */
   override suspend fun updatePhotoUrl(
       userId: UserId,

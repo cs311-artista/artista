@@ -10,6 +10,8 @@ import kotlinx.coroutines.CompletableDeferred
  * It lives in the shared test sources so that every test needing saved artworks uses this single
  * copy instead of growing its own, as [com.artista.artista.model.user.FakeUserRepository] does for
  * the profiles.
+ *
+ * @author timo-by
  */
 class FakeSavedArtworksRepository : SavedArtworksRepository {
 

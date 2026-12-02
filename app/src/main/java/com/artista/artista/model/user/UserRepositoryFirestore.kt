@@ -247,6 +247,7 @@ class UserRepositoryFirestore(
      * @return the source of the picture; provider-owned when the document names none this build
      *   knows, which is what a profile written before the source existed means, and also the
      *   behaviour the app had before it.
+     * @author timo-by
      */
     fun readPhotoSource(): PhotoSource =
         when (val value = document.get("photoSource")) {
