@@ -155,6 +155,8 @@ class ArtworkScreenViewModel(
   /** Exposes read-only state for UI observation to ensure unidirectional data flow[cite: 1]. */
   val uiState: StateFlow<ArtworkScreenUIState> = _uiState.asStateFlow()
 
+  private var activeNotificationIds: Set<ArtworkId> = emptySet()
+
   // Declared before init: init starts the first load, which can assign this field right away on
   // the main dispatcher, and a later initializer would then reset it to null.
   private var addressJob: Job? = null
@@ -171,6 +173,7 @@ class ArtworkScreenViewModel(
           },
       ) {
         manager.notifyingArtworkIds.collect { ids ->
+          activeNotificationIds = ids
           _uiState.update { it.copy(isNotificationActive = it.artwork?.uid in ids) }
         }
       }
@@ -310,6 +313,7 @@ class ArtworkScreenViewModel(
           artwork = artwork,
           isLoading = false,
           isSaved = isSaved,
+          isNotificationActive = artwork.uid in activeNotificationIds,
           hasLoadFailed = false,
           loadErrorMessageResId = null,
           errorMessageResId = null,

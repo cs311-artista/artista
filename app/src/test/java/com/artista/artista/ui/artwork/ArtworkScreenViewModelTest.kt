@@ -30,10 +30,12 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -136,6 +138,43 @@ class ArtworkScreenViewModelTest {
     assertFalse(viewModel.uiState.value.isLoading)
     assertEquals(sampleArtwork, viewModel.uiState.value.artwork)
     assertFalse(viewModel.uiState.value.hasLoadFailed)
+  }
+
+  @Test
+  fun init_loadsArtworkAndTracksNotificationIdsEmittedBeforeArtworkIsLoaded() = runTest {
+    val artworkResult = CompletableDeferred<Artwork>()
+    val delayedRepository =
+        object : WikiDataRepository by wikiDataRepository {
+          override suspend fun getArtwork(uid: ArtworkId): Artwork = artworkResult.await()
+        }
+    val notifyingArtworkIds = MutableStateFlow(setOf(sampleArtwork.uid))
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns notifyingArtworkIds
+    viewModel =
+        ArtworkScreenViewModel(
+            sampleArtwork.uid,
+            delayedRepository,
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            notificationManager,
+        )
+
+    runCurrent()
+
+    assertTrue(viewModel.uiState.value.isLoading)
+    assertFalse(viewModel.uiState.value.isNotificationActive)
+
+    artworkResult.complete(sampleArtwork)
+    advanceUntilIdle()
+
+    assertEquals(sampleArtwork, viewModel.uiState.value.artwork)
+    assertTrue(viewModel.uiState.value.isNotificationActive)
+
+    notifyingArtworkIds.value = emptySet()
+    runCurrent()
+
+    assertFalse(viewModel.uiState.value.isNotificationActive)
   }
 
   @Test
