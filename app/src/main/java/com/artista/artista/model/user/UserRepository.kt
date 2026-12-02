@@ -1,5 +1,4 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
-
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
