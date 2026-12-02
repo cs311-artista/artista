@@ -21,6 +21,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -92,5 +93,53 @@ class ArtworkScreenNotificationPermissionTest {
 
     coVerify(exactly = 1) { notificationManager.ensureCanEnable(artwork.uid) }
     coVerify(exactly = 1) { notificationManager.enable(artwork) }
+  }
+
+  @Test
+  fun activeNotification_bellClickDisablesNotificationDirectly() {
+    val artwork =
+        Artwork(
+            uid = "artwork-1",
+            name = "Test Artwork",
+            artist = null,
+            description = null,
+            conceptionDate = null,
+            museum = null,
+            location = Location(latitude = 46.5, longitude = 6.6, name = "Museum"),
+            dimension = null,
+        )
+    val artworkRepository =
+        ArtworkRepositoryLocal().apply { putArtworkInRepositoryUnsavedSection(artwork) }
+    val notificationManager = mockk<ArtworkNotificationManager>()
+    every { notificationManager.notifyingArtworkIds } returns flowOf(setOf(artwork.uid))
+    coEvery { notificationManager.disable(artwork.uid) } just Runs
+    val viewModel =
+        ArtworkScreenViewModel(
+            artwork.uid,
+            artworkRepository,
+            artworkRepository,
+            FakeAddressRepository(),
+            FakeLocationProvider(),
+            notificationManager,
+        )
+    composeRule.setContent {
+      MaterialTheme {
+        ArtworkScreen(
+            artworkScreenViewModel = viewModel,
+            onBackClick = {},
+            onShowOnMapClick = {},
+        )
+      }
+    }
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      viewModel.uiState.value.artwork != null && viewModel.uiState.value.isNotificationActive
+    }
+
+    composeRule.onNodeWithTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL).performClick()
+    composeRule.waitForIdle()
+
+    coVerify(exactly = 1) { notificationManager.disable(artwork.uid) }
+    coVerify(exactly = 0) { notificationManager.ensureCanEnable(artwork.uid) }
+    coVerify(exactly = 0) { notificationManager.enable(artwork) }
   }
 }
