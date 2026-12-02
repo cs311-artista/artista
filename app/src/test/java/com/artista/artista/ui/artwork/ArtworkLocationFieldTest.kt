@@ -104,7 +104,11 @@ class ArtworkLocationFieldTest {
         ArtworkScreenViewModel(artwork.uid, repository, repository, FakeAddressRepository())
 
     composeTestRule.setContent {
-      ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {})
+      ArtworkScreen(
+          artworkScreenViewModel = viewModel,
+          onBackClick = {},
+          onShowOnMapClick = {},
+      )
     }
     // Waits for the address itself: the field already exists while it shows the loading message.
     composeTestRule.waitUntil(SCREEN_TIMEOUT_MS) {

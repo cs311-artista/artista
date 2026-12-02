@@ -229,6 +229,7 @@ class ArtworkScreenTest {
         ArtworkScreen(
             artworkScreenViewModel = viewModel,
             onBackClick = onBackClick,
+            onShowOnMapClick = {},
         )
       }
     }
