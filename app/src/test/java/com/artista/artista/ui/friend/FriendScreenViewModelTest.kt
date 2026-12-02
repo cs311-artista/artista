@@ -43,9 +43,11 @@ class FriendScreenViewModelTest {
   private val savedArtworksRepository =
       object : SavedArtworksRepository by catalog {
         override suspend fun getSavedArtworksOf(userId: String): List<Artwork> {
+          // Read before waiting, like a request answering with the data of the moment it was sent.
+          val artworks = catalog.getSavedArtworksOf(userId)
           savedArtworksGate?.await()
           savedArtworksFailure?.let { throw it }
-          return catalog.getSavedArtworksOf(userId)
+          return artworks
         }
       }
 
@@ -146,6 +148,29 @@ class FriendScreenViewModelTest {
   }
 
   /**
+   * Verifies that a retry stops the running load, so its late answer cannot replace the newer one.
+   */
+  @Test
+  fun retry_whileLoading_keepsOnlyTheNewestResult() = runTest {
+    storeFriend(emptyList())
+    catalog.putSavedArtworksOfUser(FRIEND_UID, listOf(OLD_ARTWORK))
+    val firstLoadGate = CompletableDeferred<Unit>()
+    savedArtworksGate = firstLoadGate
+    val viewModel = createViewModel()
+    advanceUntilIdle()
+
+    catalog.putSavedArtworksOfUser(FRIEND_UID, listOf(ARTWORK))
+    savedArtworksGate = null
+    viewModel.retry()
+    advanceUntilIdle()
+    firstLoadGate.complete(Unit)
+    advanceUntilIdle()
+
+    assertEquals(listOf(ARTWORK), viewModel.uiState.value.savedArtworks)
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  /**
    * Stores the friend's profile.
    *
    * @param artistIds identifiers of the friend's favourite artists
@@ -183,5 +208,6 @@ class FriendScreenViewModelTest {
             location = null,
             dimension = null,
         )
+    val OLD_ARTWORK = ARTWORK.copy(uid = "artwork-old", name = "Expo 2000")
   }
 }
