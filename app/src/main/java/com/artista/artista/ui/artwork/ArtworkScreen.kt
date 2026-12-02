@@ -22,8 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -86,6 +88,7 @@ object ArtworkTestTags {
   const val ARTWORK_SCREEN = "artwork_screen"
   const val ARTWORK_DETAILS_COLUMN = "artwork_details_column"
   const val SAVE_BUTTON = "artwork_save_button"
+  const val ARTWORK_NOTIFICATION_BELL = "artwork_notification_bell"
   const val BACK_BUTTON = "artwork_back_button"
   const val ARTWORK_TITLE = "artwork_title"
   const val ARTWORK_TOP_BAR_TITLE = "artwork_top_bar_title"
@@ -121,6 +124,7 @@ fun ArtworkScreen(
   val uiState by artworkScreenViewModel.uiState.collectAsState()
   val isSaved = uiState.isSaved
   val artwork = uiState.artwork
+  val isNotificationActive = uiState.isNotificationActive
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
   val loadErrorMessage = uiState.loadErrorMessageResId?.let { stringResource(it) }
@@ -155,6 +159,21 @@ fun ArtworkScreen(
               )
             },
             actions = {
+              IconButton(
+                  onClick = { artworkScreenViewModel.toggleNotification() },
+                  enabled = !uiState.isNotificationRegistrationInProgress,
+                  modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL),
+              ) {
+                Icon(
+                    imageVector =
+                        if (isNotificationActive) Icons.Filled.NotificationsActive
+                        else Icons.Outlined.Notifications,
+                    contentDescription = stringResource(R.string.artwork_notification_bell),
+                    tint =
+                        if (isNotificationActive) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                )
+              }
               IconButton(
                   onClick = { artworkScreenViewModel.toggleSaveArtwork() },
                   enabled = !uiState.isSaveInProgress && (artwork != null),

@@ -68,6 +68,8 @@ data class ArtworkScreenUIState(
     val isLoading: Boolean = true,
     val isSaved: Boolean = false,
     val isSaveInProgress: Boolean = false,
+    val isNotificationActive: Boolean = false,
+    val isNotificationRegistrationInProgress: Boolean = false,
     val hasLoadFailed: Boolean = false,
     @param:StringRes val loadErrorMessageResId: Int? = null,
     @param:StringRes val errorMessageResId: Int? = null,
@@ -310,6 +312,45 @@ class ArtworkScreenViewModel(
         }
       } finally {
         _uiState.update { it.copy(isSaveInProgress = false) }
+      }
+    }
+  }
+
+  fun toggleNotification() {
+    val currentState = _uiState.value
+    if (currentState.isNotificationRegistrationInProgress) return
+    val wasNotificationActive = currentState.isNotificationActive
+
+    // 1. Optimistic UI update
+    _uiState.update {
+      it.copy(
+          isNotificationActive = !wasNotificationActive,
+          isNotificationRegistrationInProgress = true,
+          errorMessageResId = null,
+      )
+    }
+
+    // 2. Perform background write to repository
+    viewModelScope.launchCatching(
+        tag = TAG,
+        onError = { error ->
+          _uiState.update {
+            it.copy(
+                isNotificationActive = wasNotificationActive,
+                isNotificationRegistrationInProgress = false,
+                errorMessageResId = error.toMessageRes(),
+            )
+          }
+        },
+    ) {
+      try {
+        if (wasNotificationActive) {
+          TODO("unregister notification")
+        } else {
+          TODO("register notification")
+        }
+      } finally {
+        _uiState.update { it.copy(isNotificationRegistrationInProgress = false) }
       }
     }
   }
