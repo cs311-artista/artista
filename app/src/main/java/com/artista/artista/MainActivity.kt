@@ -358,8 +358,8 @@ fun ArtistaNavHost(
                   locationProvider,
               ),
       )
-  val showRouteOnMap: (Artwork) -> Unit = { artwork ->
-    mapViewModel.loadRouteTo(artwork)
+  val showArtworkOnMap: (Artwork) -> Unit = { artwork ->
+    mapViewModel.focusArtwork(artwork)
     navigationActions.navigateTo(Tab.Map.destination)
   }
 
@@ -387,7 +387,7 @@ fun ArtistaNavHost(
             },
             onSavedArtworksClick = { navController.navigate(Screen.SavedArtworks.route) },
             onSearchClick = { navController.navigate(Screen.Search.route) },
-            onMapClick = showRouteOnMap,
+            onMapClick = showArtworkOnMap,
         )
       }
       composable(Screen.Search.route) {
@@ -405,7 +405,7 @@ fun ArtistaNavHost(
             onArtworkClick = { artwork ->
               navController.navigate(Screen.ArtworkDetails.createRoute(artwork.uid))
             },
-            onMapClick = showRouteOnMap,
+            onMapClick = showArtworkOnMap,
             onArtworkRecommendationSelected = { recommendation ->
               navController.navigate(Screen.ArtworkDetails.createRoute(recommendation.qid))
             },
@@ -487,7 +487,7 @@ fun ArtistaNavHost(
             navController.navigate(Screen.ArtworkDetails.createRoute(artwork.uid))
           },
           onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
-          onMapClick = showRouteOnMap,
+          onMapClick = showArtworkOnMap,
       )
     }
 
@@ -513,6 +513,7 @@ fun ArtistaNavHost(
                         )
                 ),
             onBackClick = { navController.popBackStack() },
+            onShowOnMapClick = showArtworkOnMap,
         )
       }
     }

@@ -201,4 +201,5 @@
     <string name="clear_icon_description">Close</string>
     <string name="map_artwork_details">See the artworks details.</string>
     <string name="artwork_notification_bell">Notify me.</string>
+    <string name="artwork_map_show_on_mapscreen">Show artwork on the Map screen.</string>
 </resources>

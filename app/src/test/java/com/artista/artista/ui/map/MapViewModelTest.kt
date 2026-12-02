@@ -1329,6 +1329,365 @@ class MapViewModelTest {
     assertEquals(RouteUiState.Idle, viewModel.routeUiState)
   }
 
+  // -------------------------------------------------------------------------------------------
+  // Camera requests, following mode and artwork focus
+  // -------------------------------------------------------------------------------------------
+
+  @Test
+  fun initialState_followsTheUserWithoutAnyCameraRequest() {
+    val viewModel = createViewModel(FakeLocationProvider())
+
+    assertTrue(viewModel.uiState.isFollowingUser)
+    assertNull(viewModel.uiState.lastCamera)
+    assertNull(viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun selectArtwork_whenNoArtworkSelected_thenStopsFollowingAndRequestsCamera() {
+    val artwork = artworkWithLocation("selected")
+    val viewModel = createViewModel(FakeLocationProvider())
+
+    viewModel.selectArtwork(artwork)
+
+    assertFalse(viewModel.uiState.isFollowingUser)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun selectArtwork_whenArtworkHasNoLocation_thenSelectsWithoutCameraRequest() {
+    val artwork = sampleArtwork("nowhere")
+    val viewModel = createViewModel(FakeLocationProvider())
+
+    viewModel.selectArtwork(artwork)
+
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertNull(viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun selectArtwork_whenRoutingToSameArtwork_thenDoesNotMoveCamera() = runTest {
+    val artwork = artworkWithLocation("destination")
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    viewModel.loadRouteTo(artwork)
+    advanceUntilIdle()
+    viewModel.consumePendingCamera()
+
+    viewModel.selectArtwork(artwork)
+
+    assertNull(viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun focusArtwork_whenIdle_thenSelectsStopsFollowingAndRequestsCamera() {
+    val artwork = artworkWithLocation("focused")
+    val viewModel = createViewModel(FakeLocationProvider())
+
+    viewModel.focusArtwork(artwork)
+
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertFalse(viewModel.uiState.isFollowingUser)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+    assertEquals(RouteUiState.Idle, viewModel.routeUiState)
+  }
+
+  @Test
+  fun focusArtwork_whenArtworkAlreadySelected_thenKeepsItSelectedAndMovesCameraAgain() {
+    val artwork = artworkWithLocation("focused")
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.selectArtwork(artwork)
+    viewModel.consumePendingCamera()
+
+    // selectArtwork would toggle the selection off here; focusArtwork must not.
+    viewModel.focusArtwork(artwork)
+
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun focusArtwork_whenArtworkHasNoLocation_thenSelectsWithoutCameraRequest() {
+    val artwork = sampleArtwork("nowhere")
+    val viewModel = createViewModel(FakeLocationProvider())
+
+    viewModel.focusArtwork(artwork)
+
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertNull(viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun focusArtwork_whenRoutingToSameArtwork_thenKeepsRouteAndMovesCamera() = runTest {
+    val artwork = artworkWithLocation("destination")
+    val viewModel = createRouteViewModel()
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    viewModel.loadRouteTo(artwork)
+    advanceUntilIdle()
+    viewModel.consumePendingCamera()
+
+    viewModel.focusArtwork(artwork)
+
+    assertTrue(viewModel.routeUiState is RouteUiState.Success)
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun focusArtwork_whenRouteLoadingForSameArtwork_thenKeepsTheRequest() = runTest {
+    val artwork = artworkWithLocation("destination")
+    val repository = FakeWalkingRouteRepository(blockCalls = true)
+    val viewModel = createRouteViewModel(walkingRouteRepository = repository)
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    viewModel.loadRouteTo(artwork)
+    runCurrent()
+
+    viewModel.focusArtwork(artwork)
+    runCurrent()
+
+    assertEquals(RouteUiState.Loading, viewModel.routeUiState)
+    assertEquals(1, repository.callCount)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun focusArtwork_whenRoutingToAnotherArtwork_thenClearsRouteAndFocusesTheNewOne() = runTest {
+    val first = artworkWithLocation("first")
+    val second = artworkWithLocation("second", longitude = 6.70, latitude = 46.60)
+    val viewModel = createRouteViewModel()
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    viewModel.loadRouteTo(first)
+    advanceUntilIdle()
+
+    viewModel.focusArtwork(second)
+
+    assertEquals(RouteUiState.Idle, viewModel.routeUiState)
+    assertEquals(second, viewModel.uiState.selectedArtwork)
+    assertEquals(cameraOn(second), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun focusArtwork_whenRouteErrorShown_thenClearsErrorAndFocuses() = runTest {
+    val first = artworkWithLocation("first")
+    val second = artworkWithLocation("second", longitude = 6.70, latitude = 46.60)
+    val repository = FakeWalkingRouteRepository(exception = AppException.Network())
+    val viewModel = createRouteViewModel(walkingRouteRepository = repository)
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    viewModel.loadRouteTo(first)
+    advanceUntilIdle()
+    assertTrue(viewModel.routeUiState is RouteUiState.Error)
+
+    viewModel.focusArtwork(second)
+
+    assertEquals(RouteUiState.Idle, viewModel.routeUiState)
+    assertEquals(second, viewModel.uiState.selectedArtwork)
+  }
+
+  @Test
+  fun focusArtwork_thenLocationUpdate_thenStaysDetachedFromTheUser() = runTest {
+    val artwork = artworkWithLocation("focused")
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.focusArtwork(artwork)
+
+    viewModel.updateUserLocation(UserLocation(46.0, 6.0))
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.isFollowingUser)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun loadRouteTo_thenStopsFollowingAndRequestsCameraOnTheArtwork() {
+    val artwork = artworkWithLocation("destination")
+    val viewModel = createViewModel(FakeLocationProvider())
+
+    // No location yet: the route waits for a fix, but the camera must already move.
+    viewModel.loadRouteTo(artwork)
+
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertFalse(viewModel.uiState.isFollowingUser)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun loadRouteTo_whenAlreadyRoutingToArtwork_thenStillRefocusesCamera() = runTest {
+    val artwork = artworkWithLocation("destination")
+    val repository = FakeWalkingRouteRepository()
+    val viewModel = createRouteViewModel(walkingRouteRepository = repository)
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    viewModel.loadRouteTo(artwork)
+    advanceUntilIdle()
+    viewModel.consumePendingCamera()
+
+    viewModel.loadRouteTo(artwork)
+    advanceUntilIdle()
+
+    assertEquals(1, repository.callCount)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun unselectArtwork_whenSelected_thenClearsSelection() {
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.selectArtwork(artworkWithLocation("selected"))
+
+    viewModel.unselectArtwork()
+
+    assertNull(viewModel.uiState.selectedArtwork)
+  }
+
+  @Test
+  fun unselectArtwork_whenRouteActive_thenKeepsSelectionAndRoute() = runTest {
+    val artwork = artworkWithLocation("destination")
+    val viewModel = createRouteViewModel()
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    viewModel.loadRouteTo(artwork)
+    advanceUntilIdle()
+
+    // Leaving for the details screen must not end the navigation.
+    viewModel.unselectArtwork()
+
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertEquals(
+        RouteUiState.Success(WalkingRoute(emptyList(), 1.minutes, 1), artwork),
+        viewModel.routeUiState,
+    )
+  }
+
+  @Test
+  fun unselectArtwork_whenNothingSelected_thenStateIsUnchanged() = runTest {
+    val viewModel = createViewModel(FakeLocationProvider())
+    advanceUntilIdle()
+    val before = viewModel.uiState
+
+    viewModel.unselectArtwork()
+
+    assertEquals(before, viewModel.uiState)
+  }
+
+  @Test
+  fun onCameraSettled_storesTheLatestCameraOnly() {
+    val viewModel = createViewModel(FakeLocationProvider())
+    val latest = MapCamera(46.6, 6.7, 12f)
+
+    viewModel.onCameraSettled(MapCamera(46.5, 6.6, 15f))
+    viewModel.onCameraSettled(latest)
+
+    assertEquals(latest, viewModel.uiState.lastCamera)
+  }
+
+  @Test
+  fun onCameraSettled_doesNotTouchFollowingOrPendingCamera() {
+    val artwork = artworkWithLocation("focused")
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.focusArtwork(artwork)
+
+    viewModel.onCameraSettled(MapCamera(46.6, 6.7, 12f))
+
+    assertFalse(viewModel.uiState.isFollowingUser)
+    assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun stopFollowingUser_whenFollowing_thenTurnsFollowingOff() {
+    val viewModel = createViewModel(FakeLocationProvider())
+
+    viewModel.stopFollowingUser()
+
+    assertFalse(viewModel.uiState.isFollowingUser)
+  }
+
+  @Test
+  fun stopFollowingUser_whenAlreadyStopped_thenStaysOff() {
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.stopFollowingUser()
+
+    viewModel.stopFollowingUser()
+
+    assertFalse(viewModel.uiState.isFollowingUser)
+  }
+
+  @Test
+  fun stopFollowingUser_doesNotTouchTheRestOfTheState() {
+    val artwork = artworkWithLocation("selected")
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.selectArtwork(artwork)
+    viewModel.onCameraSettled(MapCamera(46.6, 6.7, 12f))
+    val before = viewModel.uiState
+
+    viewModel.stopFollowingUser()
+
+    assertEquals(before, viewModel.uiState)
+  }
+
+  @Test
+  fun followUser_afterStopping_thenFollowsAgain() {
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.stopFollowingUser()
+
+    viewModel.followUser()
+
+    assertTrue(viewModel.uiState.isFollowingUser)
+  }
+
+  @Test
+  fun followUser_afterFocusingAnArtwork_thenFollowsAgain() {
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.focusArtwork(artworkWithLocation("focused"))
+
+    viewModel.followUser()
+
+    assertTrue(viewModel.uiState.isFollowingUser)
+  }
+
+  @Test
+  fun followUser_whenAlreadyFollowing_thenStateIsUnchanged() {
+    val viewModel = createViewModel(FakeLocationProvider())
+    val before = viewModel.uiState
+
+    // The screen relies on the flag flipping to recenter, so this call is a no-op by design.
+    viewModel.followUser()
+
+    assertEquals(before, viewModel.uiState)
+  }
+
+  @Test
+  fun consumePendingCamera_whenRequestPending_thenClearsIt() {
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.focusArtwork(artworkWithLocation("focused"))
+    assertNotNull(viewModel.uiState.pendingCamera)
+
+    viewModel.consumePendingCamera()
+
+    assertNull(viewModel.uiState.pendingCamera)
+  }
+
+  @Test
+  fun consumePendingCamera_keepsSelectionAndFollowingMode() {
+    val artwork = artworkWithLocation("focused")
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.focusArtwork(artwork)
+
+    viewModel.consumePendingCamera()
+
+    assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertFalse(viewModel.uiState.isFollowingUser)
+  }
+
+  @Test
+  fun consumePendingCamera_whenNothingPending_thenStaysNull() {
+    val viewModel = createViewModel(FakeLocationProvider())
+
+    viewModel.consumePendingCamera()
+
+    assertNull(viewModel.uiState.pendingCamera)
+  }
+
+  /** The camera [MapViewModel] is expected to request when it focuses [artwork]. */
+  private fun cameraOn(artwork: Artwork): MapCamera {
+    val location = requireNotNull(artwork.location)
+    return MapCamera(location.latitude, location.longitude, C.Constants.USER_LOCATION_ZOOM)
+  }
+
   // Primary route fixture: a northbound route ending at the primary destination.
   private val primaryRoutePath =
       listOf(
@@ -1426,6 +1785,8 @@ class MapViewModelTest {
     override suspend fun getCachedSavedArtwork(uid: ArtworkId): Artwork? = null
 
     override suspend fun getCachedSavedArtworks(): List<Artwork> = emptyList()
+
+    override suspend fun getSavedArtworksOf(userId: String): List<Artwork> = emptyList()
   }
 
   private class FailingSavedArtworksRepository : EmptySavedArtworksRepository() {

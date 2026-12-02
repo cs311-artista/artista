@@ -152,7 +152,9 @@ class ArtworkScreenImageTest {
             FakeAddressRepository(),
         )
     composeTestRule.setContent {
-      MaterialTheme { ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}) }
+      MaterialTheme {
+        ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}, onShowOnMapClick = {})
+      }
     }
     // The screen now fetches its artwork, and assertions on an image would be meaningless while
     // the loading indicator is still replacing it.
