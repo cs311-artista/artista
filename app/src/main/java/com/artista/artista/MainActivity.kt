@@ -99,9 +99,6 @@ import com.google.android.gms.location.LocationServices
  * @author hixeum, patrickmcdan
  */
 class MainActivity : ComponentActivity() {
-  private var deepLinkHandler: ((Intent) -> Unit)? = null
-  private var pendingDeepLinkIntent: Intent? = null
-
   /**
    * Creates the activity and displays the root navigation host.
    *
@@ -130,14 +127,6 @@ class MainActivity : ComponentActivity() {
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
-  }
-
-  internal fun setDeepLinkHandler(handler: ((Intent) -> Unit)?) {
-    deepLinkHandler = handler
-    if (handler != null) {
-      pendingDeepLinkIntent?.let(handler)
-      pendingDeepLinkIntent = null
-    }
   }
 }
 
@@ -175,7 +164,8 @@ class MainActivity : ComponentActivity() {
  * @param savedArtworksRepository storage of the saved artworks
  * @param walkingRouteRepository source of the walking routes between artworks
  * @param addressRepository source of the readable addresses of the artwork coordinates
- * @param notificationManager coordinates notification preferences and geofences
+ * @param locationProvider source of the user's current location; injectable so a test never reaches
+ *   the real location
  * @param notificationManager coordinates notification preferences and geofences
  * @author hixeum, Timz3rr
  */
