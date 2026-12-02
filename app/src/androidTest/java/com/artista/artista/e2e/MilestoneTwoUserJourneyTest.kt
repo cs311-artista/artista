@@ -210,10 +210,7 @@ class MilestoneTwoUserJourneyTest {
    */
   private fun openArtworkAndVerifyDetails(title: String) {
     goToOverview()
-    val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(title, ignoreCase = true)
-    onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
-    composeTestRule.onNode(card).performClick()
-    waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+    openArtworkFromOverview(title)
     composeTestRule.waitForIdle()
     waitForDisplayed(ArtworkTestTags.ARTWORK_MAP_TILE, scrollTo = true)
     composeTestRule.waitForIdle()
@@ -333,7 +330,6 @@ class MilestoneTwoUserJourneyTest {
   /** Saves the artwork titled [title] from the Overview and remembers it for later checks. */
   private fun saveArtwork(title: String) {
     goToOverview()
-    // val artwork = mockArtworks.first { it.name == title }
     val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(title, ignoreCase = true)
     onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
     composeTestRule
@@ -342,27 +338,6 @@ class MilestoneTwoUserJourneyTest {
         )
         .performScrollTo()
         .performClick()
-
-    //   val isAlreadySaved = runCatching {
-    //       runBlocking { ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
-    //   }
-    //       .getOrDefault(false)
-    //   if (!isAlreadySaved) {
-    //       composeTestRule
-    //           .onNode(
-    //               hasTestTagStartingWith(ArtworkTileTestTags.SAVE_BUTTON_PREFIX) and
-    //                       hasAnyAncestor(card)
-    //           )
-    //           .performScrollTo()
-    //           .performClick()
-    //       waitUntil("'$title' to be saved") {
-    //           runCatching {
-    //               runBlocking {
-    // ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
-    //           }
-    //               .getOrDefault(false)
-    //       }
-    //   }
 
     savedArtworkTitles += title
   }
@@ -385,13 +360,21 @@ class MilestoneTwoUserJourneyTest {
   /** Starts a route from the filtered artwork card and verifies the started route state. */
   private fun startWalkingRoute() {
     scrollOverviewToArtwork()
+    openArtworkFromOverview(firstArtworkTitle)
     composeTestRule
-        .onAllNodes(hasTestTagStartingWith(ArtworkTileTestTags.MAP_BUTTON_PREFIX))[0]
+        .onAllNodes(hasTestTagStartingWith(ArtworkTestTags.ARTWORK_MAP_SHOW_ON_MAPSCREEN_BUTTON))[0]
         .performScrollTo()
         .performClick()
     waitUntil("Map to be displayed") {
       composeTestRule.onAllNodesWithTag(MapScreenTestTags.MAP).fetchSemanticsNodes().isNotEmpty()
     }
+    waitUntil("Map Artwork Card to be displayed") {
+      composeTestRule
+          .onAllNodesWithTag(MapScreenTestTags.ARTWORK_CARD)
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_SEND).performClick()
     waitUntil("Route to be displayed") {
       composeTestRule
           .onAllNodesWithTag(MapScreenTestTags.ROUTE_SUMMARY_CARD)
@@ -401,6 +384,14 @@ class MilestoneTwoUserJourneyTest {
     onDisplayed(MapScreenTestTags.MAP)
     onDisplayed(MapScreenTestTags.ROUTE_SUMMARY_CARD)
     onDisplayed(MapScreenTestTags.ROUTE_SUMMARY)
+  }
+
+  private fun openArtworkFromOverview(title: String) {
+    goToOverview()
+    val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(title, ignoreCase = true)
+    onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
+    composeTestRule.onNode(card).performClick()
+    waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
   }
 
   /** Edits the username in Profile and verifies the saved value reaches the backend. */
