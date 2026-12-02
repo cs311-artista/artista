@@ -53,7 +53,7 @@ import com.artista.artista.model.user.UserRepositoryProvider
 import com.artista.artista.model.user.UsernameCacheDataStore
 import com.artista.artista.model.user.usernameDataStore
 import com.artista.artista.model.walking.WalkingRouteRepository
-import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
+import com.artista.artista.model.walking.WalkingRouteRepositoryProvider
 import com.artista.artista.resources.C
 import com.artista.artista.ui.artwork.ArtworkScreen
 import com.artista.artista.ui.artwork.ArtworkScreenViewModel
@@ -163,7 +163,8 @@ fun ArtistaApp(
     wikiDataRepository: WikiDataRepository = ArtworkRepositoryProvider.wikiDataRepository,
     savedArtworksRepository: SavedArtworksRepository =
         ArtworkRepositoryProvider.savedArtworksRepository,
-    walkingRouteRepository: WalkingRouteRepository = WalkingRouteRepositoryRemote(),
+    walkingRouteRepository: WalkingRouteRepository =
+        WalkingRouteRepositoryProvider.walkingRouteRepository,
     addressRepository: AddressRepository =
         AddressRepositoryGeocoder(Geocoder(LocalContext.current)),
     locationProvider: LocationProvider =
@@ -286,8 +287,8 @@ fun ArtistaNavHost(
                   locationProvider,
               ),
       )
-  val showRouteOnMap: (Artwork) -> Unit = { artwork ->
-    mapViewModel.loadRouteTo(artwork)
+  val showArtworkOnMap: (Artwork) -> Unit = { artwork ->
+    mapViewModel.focusArtwork(artwork)
     navigationActions.navigateTo(Tab.Map.destination)
   }
 
@@ -315,7 +316,7 @@ fun ArtistaNavHost(
             },
             onSavedArtworksClick = { navController.navigate(Screen.SavedArtworks.route) },
             onSearchClick = { navController.navigate(Screen.Search.route) },
-            onMapClick = showRouteOnMap,
+            onMapClick = showArtworkOnMap,
         )
       }
       composable(Screen.Search.route) {
@@ -333,7 +334,7 @@ fun ArtistaNavHost(
             onArtworkClick = { artwork ->
               navController.navigate(Screen.ArtworkDetails.createRoute(artwork.uid))
             },
-            onMapClick = showRouteOnMap,
+            onMapClick = showArtworkOnMap,
             onArtworkRecommendationSelected = { recommendation ->
               navController.navigate(Screen.ArtworkDetails.createRoute(recommendation.qid))
             },
@@ -422,7 +423,7 @@ fun ArtistaNavHost(
             navController.navigate(Screen.ArtworkDetails.createRoute(artwork.uid))
           },
           onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
-          onMapClick = showRouteOnMap,
+          onMapClick = showArtworkOnMap,
       )
     }
 
@@ -442,9 +443,11 @@ fun ArtistaNavHost(
                             wikiDataRepository,
                             savedArtworksRepository,
                             addressRepository,
+                            locationProvider,
                         )
                 ),
             onBackClick = { navController.popBackStack() },
+            onShowOnMapClick = showArtworkOnMap,
         )
       }
     }
