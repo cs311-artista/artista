@@ -123,6 +123,7 @@ fun ArtworkScreen(
   val uiState by artworkScreenViewModel.uiState.collectAsState()
   val isSaved = uiState.isSaved
   val artwork = uiState.artwork
+  val hasLoadFailed = !uiState.isLoading && artwork == null
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
 
@@ -156,19 +157,21 @@ fun ArtworkScreen(
               )
             },
             actions = {
-              IconButton(
-                  onClick = { artworkScreenViewModel.toggleSaveArtwork() },
-                  enabled = !uiState.isSaveInProgress && (artwork != null),
-                  modifier = Modifier.testTag(ArtworkTestTags.SAVE_BUTTON),
-              ) {
-                Icon(
-                    imageVector =
-                        if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = null,
-                    tint =
-                        if (isSaved) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface,
-                )
+              if (!hasLoadFailed) {
+                IconButton(
+                    onClick = { artworkScreenViewModel.toggleSaveArtwork() },
+                    enabled = !uiState.isSaveInProgress && (artwork != null),
+                    modifier = Modifier.testTag(ArtworkTestTags.SAVE_BUTTON),
+                ) {
+                  Icon(
+                      imageVector =
+                          if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                      contentDescription = null,
+                      tint =
+                          if (isSaved) MaterialTheme.colorScheme.primary
+                          else MaterialTheme.colorScheme.onSurface,
+                  )
+                }
               }
             },
             colors =
@@ -178,9 +181,7 @@ fun ArtworkScreen(
         )
       },
   ) { innerPadding ->
-    // A null artwork after loading means the repository request failed.
-    if (!uiState.isLoading && artwork == null) {
-      // Outside the scrolling column: its unbounded height would keep the state at the top.
+    if (hasLoadFailed) {
       ArtworkLoadErrorState(
           onRetry = artworkScreenViewModel::retryArtwork,
           modifier = Modifier.fillMaxSize().padding(innerPadding),

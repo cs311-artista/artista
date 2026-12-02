@@ -60,7 +60,7 @@ class ArtworkScreenErrorTest {
   }
 
   @Test
-  fun artworkScreen_whenLoadFails_displaysErrorMessageAndRetryButton() {
+  fun artworkScreen_whenLoadFails_displaysErrorStateWithoutSaveButton() {
     setScreenContent(FailingWikiDataRepository(sampleArtwork, failures = 1))
 
     composeTestRule
@@ -71,6 +71,7 @@ class ArtworkScreenErrorTest {
                 .getString(R.string.artwork_load_error)
         )
     composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_RETRY_BUTTON).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON).assertDoesNotExist()
   }
 
   @Test
@@ -99,13 +100,14 @@ class ArtworkScreenErrorTest {
   }
 
   @Test
-  fun artworkScreen_whenRetryClickedAfterFailure_displaysArtwork() {
+  fun artworkScreen_whenRetryClickedAfterFailure_displaysArtworkAndSaveButton() {
     setScreenContent(FailingWikiDataRepository(sampleArtwork, failures = 1))
 
     composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_RETRY_BUTTON).performClick()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_TITLE).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON).assertIsDisplayed()
   }
 
   private fun setScreenContent(repository: WikiDataRepository) {
