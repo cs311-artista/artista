@@ -230,6 +230,22 @@ class UserProfileViewModelTest {
     assertEquals("Bob", userRepository.storedUser(UID)?.userName)
   }
 
+  /** Checks that saving the already stored name does not queue another write or cache update. */
+  @Test
+  fun updateUsername_whenNameMatchesSavedUsername_doesNotSaveAgain() {
+    userRepository.store(userNamed("Alice"))
+    signIn()
+    val writeCount = userRepository.writeCount
+    val cacheModificationCount = usernameCache.modificationCount
+
+    viewModel.updateUsername(" Alice ")
+    runPendingCoroutines()
+
+    assertEquals("Alice", viewModel.uiState.value.username)
+    assertEquals(writeCount, userRepository.writeCount)
+    assertEquals(cacheModificationCount, usernameCache.modificationCount)
+  }
+
   /** Checks that saving the username keeps the other stored fields, such as the preferences. */
   @Test
   fun updateUsername_keepsStoredPreferences() {
