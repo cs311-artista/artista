@@ -1,15 +1,23 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.authentication
 
+import android.content.Context
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.artista.artista.MainDispatcherRule
 import com.artista.artista.R
+import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.geofence.FakeNotifyingArtworksCache
+import com.artista.artista.model.geofence.GeofenceManager
 import com.artista.artista.model.notifications.ArtworkNotificationManager
+import com.artista.artista.model.notifications.ArtworkNotificationManagerImpl
+import com.artista.artista.model.notifications.NotifyingArtwork
+import com.artista.artista.model.notifications.NotifyingArtworksSnapshot
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
@@ -18,6 +26,7 @@ import com.artista.artista.utils.TEST_PICTURE_URL
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
@@ -113,6 +122,42 @@ class AuthViewModelTest {
       // signed out is the recoverable situation, and it is also where the message can be shown.
       assertEquals(AuthSession.SignedOut, viewModel.uiState.value.session)
     }
+  }
+
+  /**
+   * Checks that an auth stream failure clears locally cached artworks and unregisters geofences.
+   *
+   * @author 5kyPhy
+   */
+  @Test
+  fun authStateFailureClearsArtworkCacheAndUnregistersGeofences() = runTest {
+    val cache =
+        FakeNotifyingArtworksCache(
+            NotifyingArtworksSnapshot(
+                userId,
+                listOf(NotifyingArtwork("art-1", "Artwork", 46.5, 6.6)),
+            )
+        )
+    val context = mockk<Context>()
+    every { context.applicationContext } returns context
+    val geofenceManager = mockk<GeofenceManager>()
+    coEvery { geofenceManager.unregisterAll() } just Runs
+    repository = FakeAuthRepository().apply { authStateError = IllegalStateException("stream") }
+    val notificationManager =
+        ArtworkNotificationManagerImpl(
+            context,
+            repository,
+            userRepository,
+            mockk<SavedArtworksRepository>(),
+            cache,
+            geofenceManager,
+        )
+    viewModel = AuthViewModel(repository, userRepository, notificationManager)
+
+    advanceUntilIdle()
+
+    assertNull(cache.read())
+    coVerify(exactly = 1) { geofenceManager.unregisterAll() }
   }
 
   @Test
