@@ -40,7 +40,7 @@ fun formatWalkingRouteSummary(
  * @param distanceMeters the distance in meters
  * @param locale locale used for the decimal separator
  * @return the formatted distance, as "850 m" or "1.3 km"
- * @author Timz3rr
+ * @author patrickmcdan
  */
 fun formatDistance(distanceMeters: Int, locale: Locale): String =
     if (distanceMeters < 1000) {
