@@ -101,7 +101,7 @@ class GeofenceManager(
     geofencingOperation { client.removeGeofences(pendingIntent).await() }
   }
 
-  private suspend fun geofencingOperation(block: suspend () -> Unit) {
+  internal suspend fun geofencingOperation(block: suspend () -> Unit) {
     try {
       block()
     } catch (exception: SecurityException) {

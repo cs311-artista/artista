@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.notifications.NotifyingArtwork
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingClient
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.tasks.Tasks
@@ -126,6 +128,27 @@ class GeofenceManagerTest {
     val error = runCatching { manager.unregisterAll() }.exceptionOrNull()
     assertTrue(error is IllegalStateException)
   }
+
+  @Test
+  fun geofencingOperation_propagatesSecurityException_asPermissionsError() = runTest {
+    assertThrowsSuspend<AppException.PermissionsError> {
+      manager.geofencingOperation { throw SecurityException("boom") }
+    }
+  }
+
+  @Test
+  fun geofencingOperation_propagatesApiException_withErrorCode_asUserLocationError() = runTest {
+    val error =
+        ApiException(
+            com.google.android.gms.common.api.Status(
+                GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE,
+                "boom",
+            )
+        )
+    assertThrowsSuspend<AppException.UserLocationError> {
+      manager.geofencingOperation { throw error }
+    }
+  }
 }
 
 private fun testNotifyingArtwork(id: String) =
@@ -135,3 +158,18 @@ private fun testNotifyingArtwork(id: String) =
         latitude = 46.52,
         longitude = 6.63,
     )
+
+private suspend inline fun <reified T : Throwable> assertThrowsSuspend(
+    crossinline block: suspend () -> Unit
+) {
+  try {
+    block()
+  } catch (exception: Throwable) {
+    if (exception is T) return
+    throw AssertionError(
+        "Expected ${T::class.simpleName}, got ${exception::class.simpleName}",
+        exception,
+    )
+  }
+  throw AssertionError("Expected ${T::class.simpleName} to be thrown")
+}
