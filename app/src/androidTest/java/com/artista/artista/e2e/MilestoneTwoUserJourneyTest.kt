@@ -154,7 +154,7 @@ class MilestoneTwoUserJourneyTest {
   fun milestoneTwoJourney_persistsProfileAndArtistPreference() {
     signIn()
     searchForArtwork()
-    openArtworkThenGoBack()
+    openArtworkSaveThenGoBackAndAssertSaved()
     openArtworkAndVerifyDetails(firstArtworkTitle)
     openArtworkAndVerifyDetails(secondArtworkTitle)
     saveArtwork(firstArtworkTitle)
@@ -281,10 +281,10 @@ class MilestoneTwoUserJourneyTest {
       }
 
   /**
-   * Opens the first artwork of the search results, goes back, and verifies that artworks are still
-   * displayed. Assumes [searchForArtwork] has been called.
+   * Opens the first search result, saves it from the artwork screen, then returns and verifies its
+   * bookmark shows it as saved. Assumes [searchForArtwork] has been called.
    */
-  private fun openArtworkThenGoBack() {
+  private fun openArtworkSaveThenGoBackAndAssertSaved() {
     waitUntil("search results to contain an artwork tile") {
       composeTestRule
           .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))
@@ -333,7 +333,6 @@ class MilestoneTwoUserJourneyTest {
   /** Saves the artwork titled [title] from the Overview and remembers it for later checks. */
   private fun saveArtwork(title: String) {
     goToOverview()
-    // val artwork = mockArtworks.first { it.name == title }
     val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(title, ignoreCase = true)
     onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
     composeTestRule
@@ -342,27 +341,6 @@ class MilestoneTwoUserJourneyTest {
         )
         .performScrollTo()
         .performClick()
-
-    //   val isAlreadySaved = runCatching {
-    //       runBlocking { ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
-    //   }
-    //       .getOrDefault(false)
-    //   if (!isAlreadySaved) {
-    //       composeTestRule
-    //           .onNode(
-    //               hasTestTagStartingWith(ArtworkTileTestTags.SAVE_BUTTON_PREFIX) and
-    //                       hasAnyAncestor(card)
-    //           )
-    //           .performScrollTo()
-    //           .performClick()
-    //       waitUntil("'$title' to be saved") {
-    //           runCatching {
-    //               runBlocking {
-    // ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
-    //           }
-    //               .getOrDefault(false)
-    //       }
-    //   }
 
     savedArtworkTitles += title
   }
