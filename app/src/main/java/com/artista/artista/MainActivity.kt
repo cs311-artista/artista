@@ -3,6 +3,7 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista
 
+import android.content.Intent
 import android.location.Geocoder
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -19,6 +20,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -37,6 +39,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.navigation.navDeepLink
 import androidx.navigation.navigation
 import coil3.compose.setSingletonImageLoaderFactory
 import com.artista.artista.model.artwork.Artwork
@@ -45,10 +48,17 @@ import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.artwork.createArtworkImageLoader
 import com.artista.artista.model.authentication.AuthRepositoryProvider
+import com.artista.artista.model.geofence.GeofenceManager
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.AddressRepositoryGeocoder
+import com.artista.artista.model.notifications.ArtworkNotificationManager
+import com.artista.artista.model.notifications.ArtworkNotificationManagerImpl
+import com.artista.artista.model.notifications.NotificationAwareSavedArtworksRepository
+import com.artista.artista.model.notifications.NotificationChannels
+import com.artista.artista.model.notifications.NotifyingArtworksCacheDataStore
+import com.artista.artista.model.notifications.notifyingArtworksDataStore
 import com.artista.artista.model.user.UserRepositoryProvider
 import com.artista.artista.model.user.UsernameCacheDataStore
 import com.artista.artista.model.user.usernameDataStore
@@ -87,6 +97,9 @@ import com.google.android.gms.location.LocationServices
  * @author hixeum, patrickmcdan
  */
 class MainActivity : ComponentActivity() {
+  private var deepLinkHandler: ((Intent) -> Unit)? = null
+  private var pendingDeepLinkIntent: Intent? = null
+
   /**
    * Creates the activity and displays the root navigation host.
    *
@@ -95,6 +108,7 @@ class MainActivity : ComponentActivity() {
    */
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    NotificationChannels.createNearbyNotificationChannel(this)
 
     setContent {
       // Makes our image loader the app-wide default, so every AsyncImage uses it without being
@@ -108,6 +122,22 @@ class MainActivity : ComponentActivity() {
           ArtistaApp()
         }
       }
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    if (intent.data?.scheme != "artista") return
+    val handler = deepLinkHandler
+    if (handler == null) pendingDeepLinkIntent = intent else handler(intent)
+  }
+
+  internal fun setDeepLinkHandler(handler: ((Intent) -> Unit)?) {
+    deepLinkHandler = handler
+    if (handler != null) {
+      pendingDeepLinkIntent?.let(handler)
+      pendingDeepLinkIntent = null
     }
   }
 }
@@ -146,18 +176,13 @@ class MainActivity : ComponentActivity() {
  * @param savedArtworksRepository storage of the saved artworks
  * @param walkingRouteRepository source of the walking routes between artworks
  * @param addressRepository source of the readable addresses of the artwork coordinates
+ * @param notificationManager coordinates notification preferences and geofences
+ * @param notificationManager coordinates notification preferences and geofences
  * @author hixeum, Timz3rr
  */
 @Composable
 fun ArtistaApp(
-    authViewModel: AuthViewModel =
-        viewModel(
-            factory =
-                AuthViewModel.provideFactory(
-                    AuthRepositoryProvider.repository,
-                    UserRepositoryProvider.repository,
-                )
-        ),
+    authViewModel: AuthViewModel? = null,
     credentialProvider: GoogleCredentialProvider = rememberGoogleCredentialProvider(),
     wikiDataRepository: WikiDataRepository = ArtworkRepositoryProvider.wikiDataRepository,
     savedArtworksRepository: SavedArtworksRepository =
@@ -168,8 +193,46 @@ fun ArtistaApp(
         AddressRepositoryGeocoder(Geocoder(LocalContext.current)),
     locationProvider: LocationProvider =
         UserLocationProvider(LocationServices.getFusedLocationProviderClient(LocalContext.current)),
+    notificationManager: ArtworkNotificationManager? = null,
 ) {
-  val state by authViewModel.uiState.collectAsStateWithLifecycle()
+  val appContext = LocalContext.current.applicationContext
+  val configuredNotificationManager =
+      notificationManager
+          ?: if (authViewModel == null) {
+            remember(appContext, savedArtworksRepository) {
+              ArtworkNotificationManagerImpl(
+                  context = appContext,
+                  authRepository = AuthRepositoryProvider.repository,
+                  userRepository = UserRepositoryProvider.repository,
+                  savedArtworksRepository = savedArtworksRepository,
+                  cache = NotifyingArtworksCacheDataStore(appContext.notifyingArtworksDataStore),
+                  geofenceManager = GeofenceManager(appContext),
+              )
+            }
+          } else null
+  val resolvedAuthViewModel =
+      authViewModel
+          ?: viewModel(
+              factory =
+                  AuthViewModel.provideFactory(
+                      AuthRepositoryProvider.repository,
+                      UserRepositoryProvider.repository,
+                      configuredNotificationManager,
+                  )
+          )
+  val screenSavedArtworksRepository =
+      if (configuredNotificationManager == null) {
+        savedArtworksRepository
+      } else {
+        remember(savedArtworksRepository, configuredNotificationManager) {
+          NotificationAwareSavedArtworksRepository(
+              savedArtworksRepository,
+              configuredNotificationManager,
+          )
+        }
+      }
+
+  val state by resolvedAuthViewModel.uiState.collectAsStateWithLifecycle()
   val profileInitializationFailedMessage = stringResource(R.string.profile_initialization_failed)
   val profileInitializationRetryLabel = stringResource(R.string.profile_initialization_retry)
   val snackbarHostState = remember { SnackbarHostState() }
@@ -183,7 +246,7 @@ fun ArtistaApp(
               duration = SnackbarDuration.Long,
           )
       if (result == SnackbarResult.ActionPerformed) {
-        authViewModel.retryProfileInitialization()
+        resolvedAuthViewModel.retryProfileInitialization()
       }
     }
   }
@@ -192,7 +255,7 @@ fun ArtistaApp(
     // Nothing yet: the background of the activity is all this state should show.
     AuthSession.Restoring -> Unit
     AuthSession.SignedOut ->
-        AuthScreen(viewModel = authViewModel, credentialProvider = credentialProvider)
+        AuthScreen(viewModel = resolvedAuthViewModel, credentialProvider = credentialProvider)
     is AuthSession.SignedIn -> {
       // Scoping the graph's ViewModelStore to this composition is what makes dropping the graph
       // clear it: it is cleared when the owner leaves, whereas the activity's store would keep the
@@ -201,12 +264,13 @@ fun ArtistaApp(
       Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalViewModelStoreOwner provides graphViewModelStoreOwner) {
           ArtistaNavHost(
-              onLogout = authViewModel::signOut,
+              onLogout = resolvedAuthViewModel::signOut,
               wikiDataRepository = wikiDataRepository,
-              savedArtworksRepository = savedArtworksRepository,
+              savedArtworksRepository = screenSavedArtworksRepository,
               walkingRouteRepository = walkingRouteRepository,
               addressRepository = addressRepository,
               locationProvider = locationProvider,
+              notificationManager = configuredNotificationManager,
           )
         }
         SnackbarHost(
@@ -251,6 +315,7 @@ fun ArtistaApp(
  * @param addressRepository source of the readable addresses of the artwork coordinates
  * @param navController Controller used to manage destinations in the root graph.
  * @param startDestination Route displayed when the graph is first opened.
+ * @param notificationManager coordinates notification preferences and geofences
  * @author hixeum, Timz3rr
  */
 @Composable
@@ -266,8 +331,15 @@ fun ArtistaNavHost(
     // The start destination has to be a direct child of the root graph, and Overview lives in the
     // nested graph of its tab, so the graph route is used rather than Screen.Overview.route.
     startDestination: String = C.Constants.OVERVIEW_GRAPH_ROUTE,
+    notificationManager: ArtworkNotificationManager? = null,
 ) {
   val navigationActions = remember { NavigationActions(navController) }
+  val activity = LocalContext.current as? MainActivity
+  DisposableEffect(activity, navController) {
+    val handler: (Intent) -> Unit = { intent -> navController.handleDeepLink(intent) }
+    activity?.setDeepLinkHandler(handler)
+    onDispose { activity?.setDeepLinkHandler(null) }
+  }
   // Read here, outside the NavHost, where the owner is the store [ArtistaApp] scopes to the graph:
   // inside a destination it is the navigation entry, which the bottom bar discards on every tab
   // change.
@@ -422,6 +494,8 @@ fun ArtistaNavHost(
     composable(
         route = Screen.ArtworkDetails.route,
         arguments = listOf(navArgument("artworkId") { type = NavType.StringType }),
+        deepLinks =
+            listOf(navDeepLink { uriPattern = Screen.ArtworkDetails.DEEP_LINK_URI_PATTERN }),
     ) { backStackEntry ->
       val artworkId = backStackEntry.arguments?.getString("artworkId")
 
@@ -435,6 +509,7 @@ fun ArtistaNavHost(
                             wikiDataRepository,
                             savedArtworksRepository,
                             addressRepository,
+                            notificationManager,
                         )
                 ),
             onBackClick = { navController.popBackStack() },

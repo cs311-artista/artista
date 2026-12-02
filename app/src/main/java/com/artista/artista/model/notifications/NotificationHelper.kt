@@ -1,3 +1,4 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.notifications
 
@@ -9,7 +10,6 @@ import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import com.artista.artista.MainActivity
 import com.artista.artista.R
 import com.artista.artista.model.artwork.ArtworkId
@@ -32,7 +32,7 @@ object NotificationHelper {
     val intent =
         Intent(
                 Intent.ACTION_VIEW,
-                Screen.ArtworkDetails.createRoute(artworkId).toUri(),
+                Screen.ArtworkDetails.createDeepLinkUri(artworkId),
                 context,
                 MainActivity::class.java,
             )

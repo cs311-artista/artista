@@ -43,6 +43,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,6 +67,7 @@ import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.resources.C
+import com.artista.artista.ui.location.NearbyAlertsPermission
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.shared.ArtworkMarker
 import com.artista.artista.ui.theme.ArtistaTheme
@@ -128,11 +131,24 @@ fun ArtworkScreen(
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
   val loadErrorMessage = uiState.loadErrorMessageResId?.let { stringResource(it) }
+  var requestingNearbyAlertPermissions by remember { mutableStateOf(false) }
+  var notificationEnablePending by remember { mutableStateOf(false) }
+  var permissionRequestKey by remember { mutableIntStateOf(0) }
 
   LaunchedEffect(errorMessage) {
     errorMessage?.let { message ->
       Toast.makeText(context, message, Toast.LENGTH_LONG).show()
       artworkScreenViewModel.clearErrorMessage()
+    }
+  }
+
+  key(permissionRequestKey) {
+    NearbyAlertsPermission(requestingNearbyAlertPermissions) { granted ->
+      if (granted && notificationEnablePending) {
+        notificationEnablePending = false
+        requestingNearbyAlertPermissions = false
+        artworkScreenViewModel.toggleNotification()
+      }
     }
   }
 
@@ -160,7 +176,15 @@ fun ArtworkScreen(
             },
             actions = {
               IconButton(
-                  onClick = { artworkScreenViewModel.toggleNotification() },
+                  onClick = {
+                    if (isNotificationActive) {
+                      artworkScreenViewModel.toggleNotification()
+                    } else {
+                      notificationEnablePending = true
+                      requestingNearbyAlertPermissions = true
+                      permissionRequestKey++
+                    }
+                  },
                   enabled = !uiState.isNotificationRegistrationInProgress,
                   modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL),
               ) {

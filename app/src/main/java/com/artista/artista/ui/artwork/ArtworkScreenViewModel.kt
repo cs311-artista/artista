@@ -16,6 +16,7 @@ import com.artista.artista.model.error.AppException
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.notifications.ArtworkNotificationManager
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlin.coroutines.cancellation.CancellationException
@@ -94,6 +95,7 @@ class ArtworkScreenViewModel(
     private val wikiDataRepository: WikiDataRepository,
     private val savedArtworksRepository: SavedArtworksRepository,
     private val addressRepository: AddressRepository,
+    private val notificationManager: ArtworkNotificationManager? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtworkScreenUIState())
@@ -107,6 +109,18 @@ class ArtworkScreenViewModel(
 
   init {
     setArtwork(artworkId)
+    notificationManager?.let { manager ->
+      viewModelScope.launchCatching(
+          tag = TAG,
+          onError = { error ->
+            _uiState.update { it.copy(errorMessageResId = error.toMessageRes()) }
+          },
+      ) {
+        manager.notifyingArtworkIds.collect { ids ->
+          _uiState.update { it.copy(isNotificationActive = it.artwork?.uid in ids) }
+        }
+      }
+    }
   }
 
   /**
@@ -206,6 +220,19 @@ class ArtworkScreenViewModel(
     if (fresh == null) {
       // A successful read returning null means the artwork is no longer saved. Keeping the
       // bookmark on would make the next tap fail with NotFound.
+      if (!_uiState.value.isSaveInProgress) {
+        try {
+          if (notificationManager?.isNotifying(artworkId) == true) {
+            notificationManager.disable(artworkId)
+          }
+        } catch (cancellation: CancellationException) {
+          throw cancellation
+        } catch (exception: Exception) {
+          Log.e(TAG, "Could not disable notifications for unsaved artwork '$artworkId'", exception)
+          val appException = exception as? AppException ?: AppException.Unknown(cause = exception)
+          _uiState.update { it.copy(errorMessageResId = appException.toMessageRes()) }
+        }
+      }
       _uiState.update { if (it.isSaveInProgress) it else it.copy(isSaved = false) }
       return
     }
@@ -279,7 +306,7 @@ class ArtworkScreenViewModel(
   fun toggleSaveArtwork() {
     val currentState = _uiState.value
     val artwork = currentState.artwork ?: return
-    if (currentState.isSaveInProgress) return
+    if (currentState.isSaveInProgress || currentState.isNotificationRegistrationInProgress) return
     val wasSaved = currentState.isSaved
 
     // 1. Optimistic UI update
@@ -318,25 +345,27 @@ class ArtworkScreenViewModel(
 
   fun toggleNotification() {
     val currentState = _uiState.value
-    if (currentState.isNotificationRegistrationInProgress) return
+    if (
+        currentState.isNotificationRegistrationInProgress ||
+            currentState.isSaveInProgress ||
+            currentState.artwork == null
+    )
+        return
     val wasNotificationActive = currentState.isNotificationActive
+    val artwork = currentState.artwork
 
-    // 1. Optimistic UI update
     _uiState.update {
       it.copy(
-          isNotificationActive = !wasNotificationActive,
           isNotificationRegistrationInProgress = true,
           errorMessageResId = null,
       )
     }
 
-    // 2. Perform background write to repository
     viewModelScope.launchCatching(
         tag = TAG,
         onError = { error ->
           _uiState.update {
             it.copy(
-                isNotificationActive = wasNotificationActive,
                 isNotificationRegistrationInProgress = false,
                 errorMessageResId = error.toMessageRes(),
             )
@@ -344,10 +373,25 @@ class ArtworkScreenViewModel(
         },
     ) {
       try {
+        val manager =
+            notificationManager
+                ?: throw AppException.Unknown("Notification manager is not configured")
         if (wasNotificationActive) {
-          TODO("unregister notification")
+          manager.disable(artwork.uid)
         } else {
-          TODO("register notification")
+          if (artwork.location == null) {
+            throw AppException.ArtworkLocationUnavailable(
+                "Artwork '${artwork.uid}' has no location"
+            )
+          }
+          manager.ensureCanEnable(artwork.uid)
+          if (!currentState.isSaved) {
+            savedArtworksRepository.saveArtwork(artwork)
+            _uiState.update { state ->
+              if (state.artwork?.uid == artwork.uid) state.copy(isSaved = true) else state
+            }
+          }
+          manager.enable(artwork)
         }
       } finally {
         _uiState.update { it.copy(isNotificationRegistrationInProgress = false) }
@@ -375,6 +419,7 @@ class ArtworkScreenViewModel(
      * @param wikiDataRepository the repository for fetching wiki data
      * @param savedArtworksRepository the repository for managing saved artworks
      * @param addressRepository the repository turning coordinates into addresses
+     * @param notificationManager the manager for nearby-artwork notifications
      * @return factory capable of producing instances of [ArtworkScreenViewModel][cite: 1]
      */
     fun provideFactory(
@@ -382,6 +427,7 @@ class ArtworkScreenViewModel(
         wikiDataRepository: WikiDataRepository,
         savedArtworksRepository: SavedArtworksRepository,
         addressRepository: AddressRepository,
+        notificationManager: ArtworkNotificationManager? = null,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -392,6 +438,7 @@ class ArtworkScreenViewModel(
                   wikiDataRepository,
                   savedArtworksRepository,
                   addressRepository,
+                  notificationManager,
               )
                   as T
             }
