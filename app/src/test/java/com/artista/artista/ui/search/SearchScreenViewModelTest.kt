@@ -916,6 +916,23 @@ class SearchScreenViewModelTest {
   }
 
   @Test
+  fun toggleSavedArtist_whenSignedOut_isIgnored() = runTest {
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository = FakeUserRepository()
+    val viewModel =
+      createViewModel(authRepository = FakeAuthRepository(), userRepository = userRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.savedArtistIds.isEmpty())
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+    assertEquals(0, userRepository.writeCount)
+  }
+
+
+  @Test
   fun toggleSavedArtist_whenWriteFails_rollsBackSelection() = runTest {
     val uid = "artist-search-user"
     val artist = SearchTestData.starryNight.artist!!
