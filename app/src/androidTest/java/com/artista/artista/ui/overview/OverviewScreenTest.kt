@@ -165,7 +165,9 @@ class OverviewScreenTest {
     setOverviewContent(viewModel, onSavedArtworksClick = { savedArtworksRequested = true })
 
     composeTestRule.onNodeWithTag(OverviewTestTags.ERROR_MESSAGE).assertIsDisplayed()
-    composeTestRule.onNodeWithText("Unable to load nearby artworks.").assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText("Oops! We couldn't find artworks around you right now.")
+        .assertIsDisplayed()
     composeTestRule.onNodeWithTag(OverviewTestTags.SAVED_ARTWORKS_BUTTON).performClick()
 
     assertTrue(savedArtworksRequested)
