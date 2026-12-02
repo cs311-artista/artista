@@ -154,7 +154,7 @@ class MilestoneTwoUserJourneyTest {
   fun milestoneTwoJourney_persistsProfileAndArtistPreference() {
     signIn()
     searchForArtwork()
-    openArtworkThenGoBack()
+    openArtworkSaveThenGoBackAndAssertSaved()
     openArtworkAndVerifyDetails(firstArtworkTitle)
     openArtworkAndVerifyDetails(secondArtworkTitle)
     saveArtwork(firstArtworkTitle)
@@ -281,10 +281,10 @@ class MilestoneTwoUserJourneyTest {
       }
 
   /**
-   * Opens the first artwork of the search results, goes back, and verifies that artworks are still
-   * displayed. Assumes [searchForArtwork] has been called.
+   * Opens the first search result, saves it from the artwork screen, then returns and verifies its
+   * bookmark shows it as saved. Assumes [searchForArtwork] has been called.
    */
-  private fun openArtworkThenGoBack() {
+  private fun openArtworkSaveThenGoBackAndAssertSaved() {
     waitUntil("search results to contain an artwork tile") {
       composeTestRule
           .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))
