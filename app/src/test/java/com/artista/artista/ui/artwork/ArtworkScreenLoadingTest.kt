@@ -79,7 +79,9 @@ class ArtworkScreenLoadingTest {
     val viewModel = createViewModel(DelayedWikiDataRepository(artworkResult))
 
     composeTestRule.setContent {
-      MaterialTheme { ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}) }
+      MaterialTheme {
+        ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}, onShowOnMapClick = {})
+      }
     }
     advanceUntilIdle()
 
@@ -97,7 +99,9 @@ class ArtworkScreenLoadingTest {
     val viewModel = createViewModel(DelayedWikiDataRepository(artworkResult))
 
     composeTestRule.setContent {
-      MaterialTheme { ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}) }
+      MaterialTheme {
+        ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}, onShowOnMapClick = {})
+      }
     }
     advanceUntilIdle()
     artworkResult.complete(sampleArtwork)
@@ -120,7 +124,9 @@ class ArtworkScreenLoadingTest {
     val viewModel = createViewModel(DelayedWikiDataRepository(artworkResult))
 
     composeTestRule.setContent {
-      MaterialTheme { ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}) }
+      MaterialTheme {
+        ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}, onShowOnMapClick = {})
+      }
     }
     advanceUntilIdle()
 
@@ -136,7 +142,9 @@ class ArtworkScreenLoadingTest {
     val viewModel = createViewModel(DelayedWikiDataRepository(artworkResult))
 
     composeTestRule.setContent {
-      MaterialTheme { ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}) }
+      MaterialTheme {
+        ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {}, onShowOnMapClick = {})
+      }
     }
     advanceUntilIdle()
     artworkResult.completeExceptionally(AppException.Network())
