@@ -1,6 +1,8 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
+import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.error.AppException
 
 /**
@@ -57,6 +59,30 @@ class UserRepositoryLocal : UserRepository {
   override suspend fun updatePhotoUrl(userId: UserId, photoUrl: String) {
     val prevUser = getUser(userId)
     users.replace(userId, prevUser.copy(photoUrl = photoUrl))
+  }
+
+  override suspend fun addNotifyingArtwork(userId: UserId, artworkId: ArtworkId) {
+    if (artworkId.isBlank()) throw AppException.InvalidInput("Artwork uid is blank")
+    val user = users[userId] ?: User(uid = userId, preference = UserPreference())
+    users[userId] =
+        user.copy(
+            preference =
+                user.preference.copy(
+                    notifyingArtworks = (user.preference.notifyingArtworks + artworkId).distinct()
+                )
+        )
+  }
+
+  override suspend fun removeNotifyingArtwork(userId: UserId, artworkId: ArtworkId) {
+    if (artworkId.isBlank()) throw AppException.InvalidInput("Artwork uid is blank")
+    val user = users[userId] ?: User(uid = userId, preference = UserPreference())
+    users[userId] =
+        user.copy(
+            preference =
+                user.preference.copy(
+                    notifyingArtworks = user.preference.notifyingArtworks - artworkId
+                )
+        )
   }
 
   override suspend fun deleteUser(userId: UserId) {
