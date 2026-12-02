@@ -5,6 +5,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
@@ -183,7 +184,17 @@ class ArtworkNotificationManagerImpl(
 
   override suspend fun reconcile(userId: UserId) {
     updateMutex.withLock {
-      val current = cache.read()
+      val current =
+          try {
+            cache.read()
+          } catch (e: AppException.InvalidData) {
+            Log.w(
+                "ArtworkNotificationManagerImpl.reconcile()",
+                "Discarding malformed notifying-artworks cache",
+                e,
+            )
+            null
+          }
       if (current != null && current.userId != userId) {
         cache.clear()
         geofenceManager.unregisterAll()

@@ -277,7 +277,7 @@ class ArtworkScreenViewModel(
     if (fresh == null) {
       // A successful read returning null means the artwork is no longer saved. Keeping the
       // bookmark on would make the next tap fail with NotFound.
-      if (!_uiState.value.isSaveInProgress) {
+      if (!_uiState.value.isSaveInProgress || _uiState.value.isNotificationRegistrationInProgress) {
         try {
           if (notificationManager?.isNotifying(artworkId) == true) {
             notificationManager.disable(artworkId)
@@ -290,7 +290,10 @@ class ArtworkScreenViewModel(
           _uiState.update { it.copy(errorMessageResId = appException.toMessageRes()) }
         }
       }
-      _uiState.update { if (it.isSaveInProgress) it else it.copy(isSaved = false) }
+      _uiState.update {
+        if (it.isSaveInProgress || _uiState.value.isNotificationRegistrationInProgress) it
+        else it.copy(isSaved = false)
+      }
       return
     }
     if (fresh == cached) return
