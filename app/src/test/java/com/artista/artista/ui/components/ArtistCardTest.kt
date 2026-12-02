@@ -5,6 +5,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -104,6 +105,17 @@ class ArtistCardTest {
     composeTestRule.onNodeWithTag(CARD_TAG).assertIsDisplayed().assertIsNotEnabled()
 
     assertEquals(0, toggles)
+  }
+
+  /** Checks that an enabled card accepts clicks and invokes its toggle callback. */
+  @Test
+  fun artistCard_enabled_isEnabledAndCanBeToggled() {
+    var toggles = 0
+    setCard(selected = false, enabled = true, onToggle = { toggles++ })
+
+    composeTestRule.onNodeWithTag(CARD_TAG).assertIsEnabled().performClick()
+
+    assertEquals(1, toggles)
   }
 
   /** Checks that the default colors are the V2 colors taken from the theme. */
