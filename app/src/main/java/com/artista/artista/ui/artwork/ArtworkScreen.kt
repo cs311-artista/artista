@@ -177,7 +177,9 @@ fun ArtworkScreen(
               Text(
                   text = title,
                   style = MaterialTheme.typography.titleMedium,
-                  maxLines = 1,
+                  // The name is shown nowhere else on the screen, so one line would hide most of a
+                  // long one; two lines still fit in the top bar height.
+                  maxLines = 2,
                   overflow = TextOverflow.Ellipsis,
                   modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_TITLE),
               )

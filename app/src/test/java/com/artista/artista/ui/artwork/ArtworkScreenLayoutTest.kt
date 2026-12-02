@@ -3,6 +3,7 @@ package com.artista.artista.ui.artwork
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -16,6 +17,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
@@ -25,15 +28,9 @@ import com.artista.artista.model.artwork.Dimension
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.location.LocationProvider
-import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
-import com.artista.artista.model.walking.distanceMeters
-import com.artista.artista.resources.C
-import com.artista.artista.ui.map.formatDistance
-import java.util.Locale
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +38,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Unit tests for the layout of [ArtworkScreen]: top bar title, order of the sections and the way
@@ -66,7 +65,8 @@ class ArtworkScreenLayoutTest {
           dimension = null,
       )
 
-  private val parisLocation = Location(48.86, 2.34, "Paris")
+  // Named arguments: Location takes the longitude first, unlike Coordinate.
+  private val parisLocation = Location(longitude = 2.34, latitude = 48.86, name = "Paris")
 
   private val sampleArtworkWithLocation = sampleArtwork.copy(location = parisLocation)
 
@@ -84,6 +84,24 @@ class ArtworkScreenLayoutTest {
     setScreenContent(sampleArtwork.copy(name = null))
 
     assertTopBarTitle(string(R.string.artwork_unknown_title))
+  }
+
+  /**
+   * Checks that a long artwork name wraps onto a second line of the top bar instead of being cut
+   * after the first one, and is capped at two lines so it stays inside the bar.
+   */
+  @Test
+  // The default legacy graphics of Robolectric do not measure text, so nothing would ever wrap.
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun artworkScreen_topBar_withLongName_wrapsOnTwoLinesAtMost() {
+    setScreenContent(sampleArtwork.copy(name = "A very long artwork name ".repeat(10).trim()))
+
+    val layouts = mutableListOf<TextLayoutResult>()
+    composeTestRule
+        .onNodeWithTag(ArtworkTestTags.ARTWORK_TITLE, useUnmergedTree = true)
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+
+    assertEquals(2, layouts.single().lineCount)
   }
 
   /** Checks that the map shows a recenter button that reacts to clicks. */
@@ -325,18 +343,16 @@ class ArtworkScreenLayoutTest {
 
   /** Checks that the distance from the user to a located artwork is displayed in a card. */
   @Test
+  // Pinned to English: otherwise Robolectric follows the machine locale, and "413,3 km" in French
+  // would differ from the hardcoded text.
+  @Config(qualifiers = "+en-rUS")
   fun artworkScreen_withLocationAndUserLocation_displaysDistance() {
     val artwork = sampleArtwork.copy(location = parisLocation)
-    // The default fake answers the default map position, in Lausanne.
-    val expectedMeters =
-        distanceMeters(
-            Coordinate(C.Constants.DEFAULT_MAP_LAT, C.Constants.DEFAULT_MAP_LONG),
-            Coordinate(parisLocation.latitude, parisLocation.longitude),
-        )
-    val expectedText = formatDistance(expectedMeters.roundToInt(), Locale.getDefault())
     setScreenContent(artwork, FakeLocationProvider())
 
-    waitForField(ArtworkTestTags.ARTWORK_DISTANCE, expectedText)
+    // Hardcoded rather than computed with the production functions, so a wrong distance or format
+    // fails here: the default fake answers Lausanne, about 413 km from Paris as the crow flies.
+    waitForField(ArtworkTestTags.ARTWORK_DISTANCE, "413.3 km")
 
     field(ArtworkTestTags.ARTWORK_DISTANCE)
         .assert(hasTextInside(string(R.string.artwork_label_distance)))
