@@ -324,7 +324,7 @@ class UserProfileViewModelTest {
     runPendingCoroutines()
 
     assertEquals("Alice", viewModel.uiState.value.username)
-    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+    assertEquals(R.string.error_username_sync_failed, viewModel.uiState.value.errorMessageResId)
   }
 
   /** Checks that an invalid username is not saved. */
@@ -510,7 +510,7 @@ class UserProfileViewModelTest {
 
     assertEquals("Alice", viewModel.uiState.value.username)
     assertEquals("Alice", usernameCache.stored(UID))
-    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+    assertEquals(R.string.error_username_sync_failed, viewModel.uiState.value.errorMessageResId)
   }
 
   /** Checks that a failed first name removes the entry written before the save was attempted. */
@@ -566,7 +566,7 @@ class UserProfileViewModelTest {
 
     assertEquals("Cached", viewModel.uiState.value.username)
     assertEquals("Cached", usernameCache.stored(UID))
-    assertEquals(R.string.error_unauthorized, viewModel.uiState.value.errorMessageResId)
+    assertEquals(R.string.error_username_sync_failed, viewModel.uiState.value.errorMessageResId)
   }
 
   /**
@@ -783,7 +783,7 @@ class UserProfileViewModelTest {
 
     assertEquals("Alice", viewModel.uiState.value.username)
     assertEquals("Alice", usernameCache.stored(UID))
-    assertEquals(R.string.error_unauthorized, viewModel.uiState.value.errorMessageResId)
+    assertEquals(R.string.error_username_sync_failed, viewModel.uiState.value.errorMessageResId)
   }
 
   /** Checks that a rename with nobody signed in stays in memory and leaves the cache untouched. */
@@ -838,7 +838,7 @@ class UserProfileViewModelTest {
 
     assertEquals("Alice", viewModel.uiState.value.username)
     assertEquals("Alice", usernameCache.stored(UID))
-    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+    assertEquals(R.string.error_username_sync_failed, viewModel.uiState.value.errorMessageResId)
   }
 
   /**

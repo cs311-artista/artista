@@ -366,11 +366,14 @@ class UserProfileViewModel(
     // so it is only kept in memory.
     uid ?: return
     launchProfileJob(
-        onError = { error ->
+        onError = { _ ->
           // The name was displayed before being saved, so a failed save puts the last saved one
           // back and the screen shows the error in a toast. A successful save needs nothing more.
           _uiState.update {
-            it.copy(username = lastSavedUsername, errorMessageResId = error.toMessageRes())
+            it.copy(
+                username = lastSavedUsername,
+                errorMessageResId = R.string.error_username_sync_failed,
+            )
           }
         },
         undo = { usernameCache.resolvePendingRename(uid, lastSavedUsername) },
