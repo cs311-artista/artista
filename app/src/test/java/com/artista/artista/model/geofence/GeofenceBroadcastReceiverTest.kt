@@ -1,6 +1,7 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.geofence
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
@@ -10,7 +11,11 @@ import com.artista.artista.model.notifications.NotificationHelper
 import com.artista.artista.model.notifications.NotifyingArtwork
 import com.artista.artista.model.notifications.NotifyingArtworksSnapshot
 import com.google.android.gms.location.Geofence
+import com.google.android.gms.location.GeofenceStatusCodes
+import com.google.android.gms.location.GeofencingClient
 import com.google.android.gms.location.GeofencingEvent
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.tasks.Tasks
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -19,6 +24,7 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import io.mockk.verifySequence
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -41,11 +47,17 @@ class GeofenceBroadcastReceiverTest {
       )
   private val broadcast = AsyncBroadcast()
   private val receiver = GeofenceBroadcastReceiver(cache).asyncOn(broadcast)
+  private val geofencingClient = mockk<GeofencingClient>()
 
   @Before
   fun setUp() {
     mockkStatic(GeofencingEvent::class)
+    mockkStatic(LocationServices::class)
     mockkObject(NotificationHelper)
+    every { LocationServices.getGeofencingClient(any<Context>()) } returns geofencingClient
+    every { geofencingClient.removeGeofences(any<PendingIntent>()) } returns
+        Tasks.forResult<Void>(null)
+    every { geofencingClient.addGeofences(any(), any()) } returns Tasks.forResult<Void>(null)
     every { NotificationHelper.showProximityNotification(any(), any(), any(), any()) } just Runs
   }
 
@@ -54,10 +66,11 @@ class GeofenceBroadcastReceiverTest {
   private fun event(
       transition: Int = Geofence.GEOFENCE_TRANSITION_DWELL,
       failed: Boolean = false,
+      eventErrorCode: Int = 1,
       ids: List<String>? = listOf("a"),
   ): GeofencingEvent = mockk {
     every { hasError() } returns failed
-    every { errorCode } returns 1
+    every { errorCode } returns eventErrorCode
     every { geofenceTransition } returns transition
     every { triggeringGeofences } returns
         ids?.map { id -> mockk<Geofence> { every { requestId } returns id } }
@@ -88,6 +101,22 @@ class GeofenceBroadcastReceiverTest {
   fun `ignores events that carry an error`() {
     deliver(event(failed = true))
     assertIgnored()
+  }
+
+  @Test
+  fun `re-registers cached geofences when geofencing is unavailable`() {
+    deliver(event(failed = true, eventErrorCode = GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE))
+    broadcast.awaitFinished()
+
+    verify(exactly = 1) { receiver.goAsync() }
+    verifySequence {
+      geofencingClient.removeGeofences(any<PendingIntent>())
+      geofencingClient.addGeofences(
+          match { request -> request.geofences.map { it.requestId } == listOf("a", "b") },
+          any(),
+      )
+    }
+    verifyNotifications(0)
   }
 
   @Test
