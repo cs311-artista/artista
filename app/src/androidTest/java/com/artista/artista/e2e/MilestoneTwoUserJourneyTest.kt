@@ -8,13 +8,18 @@ import android.annotation.SuppressLint
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -30,8 +35,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.ArtistaApp
+import com.artista.artista.R
 import com.artista.artista.model.artist.failingWikiDataRepository
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
+import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.AuthRepositoryProvider
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
@@ -54,6 +61,7 @@ import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.preferences.ArtistPreferencesTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
+import com.artista.artista.ui.search.SearchScreenTestTags
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -146,6 +154,7 @@ class MilestoneTwoUserJourneyTest {
   fun milestoneTwoJourney_persistsProfileAndArtistPreference() {
     signIn()
     searchForArtwork()
+    openArtworkSaveThenGoBackAndAssertSaved()
     openArtworkAndVerifyDetails(firstArtworkTitle)
     openArtworkAndVerifyDetails(secondArtworkTitle)
     saveArtwork(firstArtworkTitle)
@@ -258,6 +267,66 @@ class MilestoneTwoUserJourneyTest {
     }
   }
 
+  /** Matches only the clickable artwork tile, not its inner save/map/title/artist/image nodes. */
+  private val isArtworkTile =
+      SemanticsMatcher("is an artwork tile") { node ->
+        val tag =
+            node.config.getOrNull(SemanticsProperties.TestTag) ?: return@SemanticsMatcher false
+        val innerPrefixes = listOf("save_button_", "map_button_", "title_", "artist_", "image_")
+        tag.startsWith("artwork_tile_") &&
+            innerPrefixes.none { tag.removePrefix("artwork_tile_").startsWith(it) }
+      }
+
+  /**
+   * Opens the first search result, saves it from the artwork screen, then returns and verifies its
+   * bookmark shows it as saved. Assumes [searchForArtwork] has been called.
+   */
+  private fun openArtworkSaveThenGoBackAndAssertSaved() {
+    waitUntil("search results to contain an artwork tile") {
+      composeTestRule
+          .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+    composeTestRule
+        .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))[0]
+        .performScrollTo()
+        .performClick()
+
+    waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+
+    onDisplayed(ArtworkTestTags.SAVE_BUTTON).performClick()
+    val artwork = mockArtworks.first { it.name == firstArtworkTitle }
+    waitUntil("The Thinker to be saved from the artwork screen") {
+      runCatching {
+            runBlocking { ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
+          }
+          .getOrDefault(false)
+    }
+
+    onDisplayed(ArtworkTestTags.BACK_BUTTON).performClick()
+
+    waitUntil("artworks to be displayed again after going back") {
+      composeTestRule
+          .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+
+    composeTestRule.onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))[0].assertIsDisplayed()
+    onDisplayed(ArtworkTileTestTags.saveButton(artwork))
+        .assert(
+            hasContentDescription(
+                instrumentation.targetContext.getString(
+                    R.string.artwork_unsave,
+                    firstArtworkTitle,
+                )
+            )
+        )
+
+    onDisplayed(ArtworkTileTestTags.saveButton(artwork)).performClick()
+  }
+
   /** Saves the artwork titled [title] from the Overview and remembers it for later checks. */
   private fun saveArtwork(title: String) {
     goToOverview()
@@ -269,6 +338,7 @@ class MilestoneTwoUserJourneyTest {
         )
         .performScrollTo()
         .performClick()
+
     savedArtworkTitles += title
   }
 
