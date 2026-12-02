@@ -27,6 +27,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -620,6 +621,25 @@ class ArtworkScreenViewModelTest {
     assertEquals(sampleArtwork, state.artwork)
     assertTrue(state.isSaved)
     assertFalse(state.hasLoadFailed)
+    assertEquals(null, state.errorMessageResId)
+  }
+
+  /** Checks that cancellation during refresh propagates without discarding the cached artwork. */
+  @Test
+  fun setArtwork_whenRefreshIsCancelled_keepsCachedArtworkWithoutReportingLoadFailure() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    viewModel = cacheFirst(cached = sampleArtwork, fresh = fresh)
+    advanceUntilIdle()
+
+    fresh.cancel(CancellationException("Refresh cancelled"))
+    advanceUntilIdle()
+
+    val state = viewModel.uiState.value
+    assertEquals(sampleArtwork, state.artwork)
+    assertTrue(state.isSaved)
+    assertFalse(state.isLoading)
+    assertFalse(state.hasLoadFailed)
+    assertEquals(null, state.loadErrorMessageResId)
     assertEquals(null, state.errorMessageResId)
   }
 
