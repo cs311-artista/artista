@@ -59,6 +59,8 @@ internal object Dimensions {
   val artworkMapTileHeight = 284.dp
   val artworkMapRecenterButtonPadding = 12.dp
   val artworkMapRecenterButtonSize = 44.dp
+  val artworkErrorRetryButtonSpacing = 16.dp
+  val artworkErrorRetryIconSpacing = 8.dp
 
   /** Height of artwork images in artwork cards. */
   val artworkCardImageHeight = 160.dp
