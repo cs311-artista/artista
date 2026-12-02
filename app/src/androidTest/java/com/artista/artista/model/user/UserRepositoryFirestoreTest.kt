@@ -83,7 +83,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
     val exception =
         try {
           withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
-            repository.observeUsername(otherUserId).first()
+            repository.observeUsername(otherUserId).collect {}
           }
           null
         } catch (exception: AppException) {
