@@ -649,12 +649,12 @@ class SearchScreenViewModel(
   ): (SearchScreenUiState) -> SearchScreenUiState =
       when (tab) {
         SearchTab.ARTWORKS ->
-            wikiDataRepository.getArtworksFromQuery(query, typeValues, SEARCH_RESULTS_LIMIT).let {
+            wikiDataRepository.getArtworksFromQuery(query, typeValues, ARTWORK_SEARCH_RESULTS_LIMIT).let {
                 results ->
               { state: SearchScreenUiState -> state.copy(resultArtworks = results) }
             }
         SearchTab.ARTISTS ->
-            wikiDataRepository.getArtistsFromQuery(query, SEARCH_RESULTS_LIMIT).let { results ->
+            wikiDataRepository.getArtistsFromQuery(query, ARTIST_SEARCH_RESULTS_LIMIT).let { results ->
               { state: SearchScreenUiState -> state.copy(resultArtist = results) }
             }
       }
@@ -764,7 +764,8 @@ class SearchScreenViewModel(
     private const val TAG = "SearchScreenViewModel"
     private const val SUGGESTION_DEBOUNCE_MS = 350L
     private const val MIN_SUGGESTION_LENGTH = 2
-    private const val SEARCH_RESULTS_LIMIT = 20
+    private const val ARTIST_SEARCH_RESULTS_LIMIT = 20
+    private const val ARTWORK_SEARCH_RESULTS_LIMIT = 20
 
     /**
      * Creates a factory for a search ViewModel with its repository dependencies.
