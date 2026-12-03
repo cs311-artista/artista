@@ -16,12 +16,12 @@ import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
+import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -269,66 +269,93 @@ class OverviewScreenViewModelTest {
   }
 
   /**
-   * Checks that an older load failing after a newer load succeeded does not show an error over the
-   * newer artworks.
+   * Checks that a refresh while a load is still running does not ask the repository for the nearby
+   * artworks a second time.
    *
    * @author Timz3rr
    */
   @Test
-  fun overviewViewModel_whenOlderLoadFailsAfterNewerSucceeds_exposesNoError() = runTest {
-    val newerArtworks = listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
-    val olderLoad = CompletableDeferred<List<Artwork>>()
-    val newerLoad = CompletableDeferred<List<Artwork>>()
-    val viewModel = startOverlappingLoads(olderLoad, newerLoad)
-
-    newerLoad.complete(newerArtworks)
+  fun overviewViewModel_whenRefreshedWhileLoading_requestsNearbyArtworksOnce() = runTest {
+    val pendingLoad = CompletableDeferred<List<Artwork>>()
+    var requestCount = 0
+    val repository =
+        object : WikiDataRepository by ArtworkRepositoryLocal() {
+          override suspend fun getArtworksNearLocation(
+              searchArea: SearchArea,
+              typeValues: List<ArtworkType>,
+              limit: Int,
+          ): List<Artwork> {
+            requestCount++
+            return pendingLoad.await()
+          }
+        }
+    val viewModel = OverviewViewModel(repository, ArtworkRepositoryLocal(), FakeLocationProvider())
+    // The load from init must reach the repository first, otherwise a refresh replacing it before
+    // it asked would also make a single request.
     advanceUntilIdle()
-    olderLoad.completeExceptionally(AppException.Network())
+
+    viewModel.refreshUiState()
     advanceUntilIdle()
 
-    assertEquals(null, viewModel.uiState.value.errorMessageRes)
-    assertEquals(newerArtworks, viewModel.uiState.value.artworks)
+    assertEquals(1, requestCount)
+  }
+
+  /**
+   * Checks that the artworks of the running load are shown when a refresh arrived while it was
+   * running.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whenRefreshedWhileLoading_showsRunningLoadArtworks() = runTest {
+    val expectedArtworks =
+        listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val runningLoad = CompletableDeferred<List<Artwork>>()
+    // A second request, if any, never answers: only the running load can bring the artworks.
+    val unansweredLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            sequentialNearbyRepository(runningLoad, unansweredLoad),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+    // The load from init must reach the repository first, otherwise a refresh replacing it before
+    // it asked would be the first request and wait on runningLoad itself.
+    advanceUntilIdle()
+    viewModel.refreshUiState()
+    advanceUntilIdle()
+
+    runningLoad.complete(expectedArtworks)
+    advanceUntilIdle()
+
+    assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
     assertFalse(viewModel.uiState.value.isLoading)
+    assertEquals(null, viewModel.uiState.value.errorMessageRes)
   }
 
   /**
-   * Checks that an older load succeeding after a newer load does not overwrite the newer artworks.
+   * Checks that a refresh after a load failed for a missing location permission loads the artworks
+   * again, so a refresh ignored while loading cannot leave the screen stuck on that error.
    *
    * @author Timz3rr
    */
   @Test
-  fun overviewViewModel_whenOlderLoadSucceedsAfterNewer_keepsNewerArtworks() = runTest {
-    val olderArtworks =
-        listOf(artwork(name = "Girl with a Pearl Earring", artistName = "Johannes Vermeer"))
-    val newerArtworks = listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
-    val olderLoad = CompletableDeferred<List<Artwork>>()
-    val newerLoad = CompletableDeferred<List<Artwork>>()
-    val viewModel = startOverlappingLoads(olderLoad, newerLoad)
-
-    newerLoad.complete(newerArtworks)
+  fun overviewViewModel_whenRefreshedAfterPermissionFailure_loadsArtworks() = runTest {
+    val expectedArtworks =
+        listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val viewModel =
+        OverviewViewModel(
+            nearbyRepository(expectedArtworks),
+            ArtworkRepositoryLocal(),
+            PermissionGrantedLaterLocationProvider(USER),
+        )
     advanceUntilIdle()
-    olderLoad.complete(olderArtworks)
-    advanceUntilIdle()
+    assertEquals(R.string.error_permissions, viewModel.uiState.value.errorMessageRes)
 
-    assertEquals(newerArtworks, viewModel.uiState.value.artworks)
-  }
-
-  /**
-   * Checks that an older load failing while a newer load is still pending neither ends the loading
-   * state nor shows an error.
-   *
-   * @author Timz3rr
-   */
-  @Test
-  fun overviewViewModel_whenOlderLoadFailsWhileNewerIsPending_staysLoading() = runTest {
-    val olderLoad = CompletableDeferred<List<Artwork>>()
-    val newerLoad = CompletableDeferred<List<Artwork>>()
-    val viewModel = startOverlappingLoads(olderLoad, newerLoad)
-
-    olderLoad.completeExceptionally(AppException.Network())
+    viewModel.refreshUiState()
     advanceUntilIdle()
 
-    assertTrue(viewModel.uiState.value.isLoading)
+    assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
     assertEquals(null, viewModel.uiState.value.errorMessageRes)
   }
 
@@ -747,30 +774,21 @@ class OverviewScreenViewModelTest {
   }
 
   /**
-   * Creates a ViewModel whose first load (from `init`) waits on [olderLoad], then refreshes it so
-   * that a second load waits on [newerLoad] while the first one is still pending.
+   * Location provider failing with [AppException.PermissionsError] on its first read, like the real
+   * provider before the user grants the permission, and answering [location] afterwards.
    *
-   * @param olderLoad result of the load started by `init`
-   * @param newerLoad result of the load started by the refresh
-   * @return the ViewModel with both loads started
+   * @param location location answered once the permission is granted
    * @author Timz3rr
    */
-  private fun TestScope.startOverlappingLoads(
-      olderLoad: CompletableDeferred<List<Artwork>>,
-      newerLoad: CompletableDeferred<List<Artwork>>,
-  ): OverviewViewModel {
-    val viewModel =
-        OverviewViewModel(
-            sequentialNearbyRepository(olderLoad, newerLoad),
-            ArtworkRepositoryLocal(),
-            FakeLocationProvider(),
-        )
-    // The first load must reach the repository before the refresh: if the refresh cancelled it
-    // before it asked, the refresh would be the first request and wait on olderLoad instead.
-    advanceUntilIdle()
-    viewModel.refreshUiState()
-    advanceUntilIdle()
-    return viewModel
+  private class PermissionGrantedLaterLocationProvider(private val location: UserLocation) :
+      LocationProvider by FakeLocationProvider() {
+    private var requestCount = 0
+
+    override suspend fun getUserLocation(): UserLocation {
+      requestCount++
+      if (requestCount == 1) throw AppException.PermissionsError()
+      return location
+    }
   }
 
   /** Builds an artwork located north of [USER]; 0.001 degree of latitude is about 111 meters. */

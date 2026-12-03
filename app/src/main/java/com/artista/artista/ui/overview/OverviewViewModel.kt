@@ -113,18 +113,20 @@ class OverviewViewModel(
    * Refreshes the Overview state by loading artworks from the repository.
    *
    * The state is loading until the load succeeds or fails, but only when no artworks are loaded
-   * yet. A new refresh cancels the previous one, so only the latest load updates the state.
+   * yet. A call while a load is still running is ignored, so only one load updates the state at a
+   * time.
    *
    * @author patrickmcdan, Timz3rr
    */
   fun refreshUiState() {
+    // Refreshes from init, the permission callback and resumes would otherwise start an identical
+    // load: ignoring them keeps the running load's progress and a single load at a time, so an
+    // older result can never overwrite a newer one. A failed load (e.g. quickly, without
+    // permission) is no longer active, so the next refresh starts again.
+    if (loadJob?.isActive == true) return
     // Overview refreshes twice at startup (init and the permission callback): a refresh must not
     // replace artworks already on screen with a spinner.
     _uiState.update { it.copy(isLoading = allArtworks.isEmpty()) }
-    // Refreshes from init and the permission callback can overlap and finish in any order: only the
-    // latest one may reach the screen, so an older load cannot overwrite newer artworks or show its
-    // error over them.
-    loadJob?.cancel()
     loadJob =
         viewModelScope.launchCatching(
             tag = TAG,
