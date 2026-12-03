@@ -3,6 +3,7 @@ package com.artista.artista.ui.friends
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatorMutex
@@ -464,20 +465,28 @@ private fun FriendListContent(
         )
       }
     }
-    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-      // The result replaces the friend list while the bar is open, and only then: closing the bar
-      // brings the list back.
-      if (isSearchOpen) {
-        FriendCodeResultContent(
-            codeResult = uiState.codeResult,
-            onAddClick = onAddClick,
-        )
-      } else {
-        FriendsListContent(
-            friendsList = uiState.friendsList,
-            openSearchAction = openAction,
-            onRetry = onRetryFriends,
-        )
+    // The result replaces the friend list while the bar is open, and only then: closing the bar
+    // brings the list back. The two fade into each other while the bar slides, rather than the list
+    // vanishing at once.
+    Crossfade(
+        targetState = isSearchOpen,
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        animationSpec = tween(SEARCH_REVEAL_ANIMATION_MS),
+        label = "friendListContent",
+    ) { searchOpen ->
+      Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (searchOpen) {
+          FriendCodeResultContent(
+              codeResult = uiState.codeResult,
+              onAddClick = onAddClick,
+          )
+        } else {
+          FriendsListContent(
+              friendsList = uiState.friendsList,
+              openSearchAction = openAction,
+              onRetry = onRetryFriends,
+          )
+        }
       }
     }
   }
