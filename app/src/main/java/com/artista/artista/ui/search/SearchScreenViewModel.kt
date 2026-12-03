@@ -239,7 +239,7 @@ class SearchScreenViewModel(
    * Loads the artist selected from the suggestions as the only artist search result.
    *
    * @param candidate selected Wikidata artist suggestion
-   * @author Copilot
+   * @author IJJA3141
    */
   fun onArtistRecommendationSelected(candidate: ArtistCandidate) {
     cancelSuggestions()
@@ -371,7 +371,7 @@ class SearchScreenViewModel(
    * profile before updating it, preserving preferences and profile fields written elsewhere.
    *
    * @param artist artist to add or remove
-   * @author Copilot
+   * @author IJJA3141
    */
   fun toggleSavedArtist(artist: Artist) {
     val uid = signedInUid ?: return
@@ -443,7 +443,7 @@ class SearchScreenViewModel(
   /**
    * Clears the artist-save error after the screen has shown it.
    *
-   * @author Copilot
+   * @author IJJA3141
    */
   fun clearArtistSaveError() {
     updateState { it.copy(artistSaveErrorMessageResId = null) }
@@ -649,12 +649,14 @@ class SearchScreenViewModel(
   ): (SearchScreenUiState) -> SearchScreenUiState =
       when (tab) {
         SearchTab.ARTWORKS ->
-            wikiDataRepository.getArtworksFromQuery(query, typeValues, ARTWORK_SEARCH_RESULTS_LIMIT).let {
-                results ->
-              { state: SearchScreenUiState -> state.copy(resultArtworks = results) }
-            }
+            wikiDataRepository
+                .getArtworksFromQuery(query, typeValues, ARTWORK_SEARCH_RESULTS_LIMIT)
+                .let { results ->
+                  { state: SearchScreenUiState -> state.copy(resultArtworks = results) }
+                }
         SearchTab.ARTISTS ->
-            wikiDataRepository.getArtistsFromQuery(query, ARTIST_SEARCH_RESULTS_LIMIT).let { results ->
+            wikiDataRepository.getArtistsFromQuery(query, ARTIST_SEARCH_RESULTS_LIMIT).let { results
+              ->
               { state: SearchScreenUiState -> state.copy(resultArtist = results) }
             }
       }
