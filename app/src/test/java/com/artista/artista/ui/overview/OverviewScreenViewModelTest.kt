@@ -16,9 +16,11 @@ import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
+import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -159,6 +161,202 @@ class OverviewScreenViewModelTest {
 
     assertEquals(null, viewModel.uiState.value.errorMessageRes)
     assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that the state is loading while the nearby artworks are still being fetched.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whileNearbyArtworksArePending_isLoading() = runTest {
+    val pendingLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            pendingNearbyRepository(pendingLoad),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isLoading)
+  }
+
+  /**
+   * Checks that the loading state ends once the nearby artworks are loaded.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_afterSuccessfulLoad_isNotLoading() = runTest {
+    val expectedArtworks =
+        listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val pendingLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            pendingNearbyRepository(pendingLoad),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+    advanceUntilIdle()
+    // Without it, the assertion below would also pass if the state never started loading.
+    assertTrue(viewModel.uiState.value.isLoading)
+
+    pendingLoad.complete(expectedArtworks)
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isLoading)
+    assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that the loading state ends when loading the nearby artworks fails.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_afterFailedLoad_isNotLoading() = runTest {
+    val pendingLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            pendingNearbyRepository(pendingLoad),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+    advanceUntilIdle()
+    // Without it, the assertion below would also pass if the state never started loading.
+    assertTrue(viewModel.uiState.value.isLoading)
+
+    pendingLoad.completeExceptionally(AppException.Network())
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isLoading)
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageRes)
+  }
+
+  /**
+   * Checks that refreshing while artworks are already loaded does not show the loading state.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whenRefreshingWithLoadedArtworks_staysNotLoading() = runTest {
+    val loadedArtworks = listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val pendingRefresh = CompletableDeferred<List<Artwork>>()
+    var loadCount = 0
+    val repository =
+        object : WikiDataRepository by ArtworkRepositoryLocal() {
+          override suspend fun getArtworksNearLocation(
+              searchArea: SearchArea,
+              typeValues: List<ArtworkType>,
+              limit: Int,
+          ): List<Artwork> {
+            loadCount++
+            return if (loadCount == 1) loadedArtworks else pendingRefresh.await()
+          }
+        }
+    val viewModel = OverviewViewModel(repository, ArtworkRepositoryLocal(), FakeLocationProvider())
+    advanceUntilIdle()
+
+    viewModel.refreshUiState()
+
+    // The artworks already shown stay on screen during the refresh instead of a spinner.
+    assertFalse(viewModel.uiState.value.isLoading)
+    advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.isLoading)
+    assertEquals(loadedArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that a refresh while a load is still running does not ask the repository for the nearby
+   * artworks a second time.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whenRefreshedWhileLoading_requestsNearbyArtworksOnce() = runTest {
+    val pendingLoad = CompletableDeferred<List<Artwork>>()
+    var requestCount = 0
+    val repository =
+        object : WikiDataRepository by ArtworkRepositoryLocal() {
+          override suspend fun getArtworksNearLocation(
+              searchArea: SearchArea,
+              typeValues: List<ArtworkType>,
+              limit: Int,
+          ): List<Artwork> {
+            requestCount++
+            return pendingLoad.await()
+          }
+        }
+    val viewModel = OverviewViewModel(repository, ArtworkRepositoryLocal(), FakeLocationProvider())
+    // The load from init must reach the repository first, otherwise a refresh replacing it before
+    // it asked would also make a single request.
+    advanceUntilIdle()
+
+    viewModel.refreshUiState()
+    advanceUntilIdle()
+
+    assertEquals(1, requestCount)
+  }
+
+  /**
+   * Checks that the artworks of the running load are shown when a refresh arrived while it was
+   * running.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whenRefreshedWhileLoading_showsRunningLoadArtworks() = runTest {
+    val expectedArtworks =
+        listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val runningLoad = CompletableDeferred<List<Artwork>>()
+    // A second request, if any, never answers: only the running load can bring the artworks.
+    val unansweredLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            sequentialNearbyRepository(runningLoad, unansweredLoad),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+    // The load from init must reach the repository first, otherwise a refresh replacing it before
+    // it asked would be the first request and wait on runningLoad itself.
+    advanceUntilIdle()
+    viewModel.refreshUiState()
+    advanceUntilIdle()
+
+    runningLoad.complete(expectedArtworks)
+    advanceUntilIdle()
+
+    assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
+    assertFalse(viewModel.uiState.value.isLoading)
+    assertEquals(null, viewModel.uiState.value.errorMessageRes)
+  }
+
+  /**
+   * Checks that a refresh after a load failed for a missing location permission loads the artworks
+   * again, so a refresh ignored while loading cannot leave the screen stuck on that error.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewViewModel_whenRefreshedAfterPermissionFailure_loadsArtworks() = runTest {
+    val expectedArtworks =
+        listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val viewModel =
+        OverviewViewModel(
+            nearbyRepository(expectedArtworks),
+            ArtworkRepositoryLocal(),
+            PermissionGrantedLaterLocationProvider(USER),
+        )
+    advanceUntilIdle()
+    assertEquals(R.string.error_permissions, viewModel.uiState.value.errorMessageRes)
+
+    viewModel.refreshUiState()
+    advanceUntilIdle()
+
+    assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
+    assertEquals(null, viewModel.uiState.value.errorMessageRes)
   }
 
   /** Verifies toggling an artwork saves and removes it while updating bookmark state. */
@@ -540,6 +738,58 @@ class OverviewScreenViewModelTest {
             limit: Int,
         ): List<Artwork> = artworks
       }
+
+  /** Returns a repository whose nearby artworks are only answered once [pendingLoad] completes. */
+  private fun pendingNearbyRepository(
+      pendingLoad: CompletableDeferred<List<Artwork>>
+  ): WikiDataRepository =
+      object : WikiDataRepository by ArtworkRepositoryLocal() {
+        override suspend fun getArtworksNearLocation(
+            searchArea: SearchArea,
+            typeValues: List<ArtworkType>,
+            limit: Int,
+        ): List<Artwork> = pendingLoad.await()
+      }
+
+  /**
+   * Returns a repository answering its successive nearby artwork requests with [pendingLoads], in
+   * order: the first request waits on the first one, the second request on the second one, and so
+   * on.
+   *
+   * @param pendingLoads results of the successive requests
+   * @return a repository whose nearby artwork requests wait on [pendingLoads]
+   * @author Timz3rr
+   */
+  private fun sequentialNearbyRepository(
+      vararg pendingLoads: CompletableDeferred<List<Artwork>>
+  ): WikiDataRepository {
+    var requestCount = 0
+    return object : WikiDataRepository by ArtworkRepositoryLocal() {
+      override suspend fun getArtworksNearLocation(
+          searchArea: SearchArea,
+          typeValues: List<ArtworkType>,
+          limit: Int,
+      ): List<Artwork> = pendingLoads[requestCount++].await()
+    }
+  }
+
+  /**
+   * Location provider failing with [AppException.PermissionsError] on its first read, like the real
+   * provider before the user grants the permission, and answering [location] afterwards.
+   *
+   * @param location location answered once the permission is granted
+   * @author Timz3rr
+   */
+  private class PermissionGrantedLaterLocationProvider(private val location: UserLocation) :
+      LocationProvider by FakeLocationProvider() {
+    private var requestCount = 0
+
+    override suspend fun getUserLocation(): UserLocation {
+      requestCount++
+      if (requestCount == 1) throw AppException.PermissionsError()
+      return location
+    }
+  }
 
   /** Builds an artwork located north of [USER]; 0.001 degree of latitude is about 111 meters. */
   private fun artworkAt(

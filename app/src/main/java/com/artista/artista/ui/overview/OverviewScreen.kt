@@ -7,6 +7,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,6 +103,7 @@ object OverviewTestTags {
   const val CLOSE_SAVED_ARTWORK_ITEM = "overview_close_saved_artwork_item"
   const val NEARBY_ARTWORKS_TITLE = "overview_nearby_artworks_title"
   const val DISPLAY_MODE_BUTTON = "overview_display_mode_button"
+  const val LOADING_INDICATOR = "overview_loading_indicator"
 }
 
 /**
@@ -114,7 +117,7 @@ object OverviewTestTags {
  * @param viewModel ViewModel supplying the artwork entries
  * @param onSearchClick callback invoked when the search control is selected
  * @param hasLocationPermissions checks whether the location permissions are granted
- * @author patrickmcdan, hixeum
+ * @author patrickmcdan, hixeum, Timz3rr
  */
 @Composable
 fun OverviewScreen(
@@ -242,7 +245,16 @@ fun OverviewScreen(
       )
     }
     val contentModifier = Modifier.fillMaxSize().padding(innerPadding)
-    if (errorMessage != null) {
+    // Loading comes before the error so that a retry after granting the location permission shows
+    // the spinner instead of the stale error.
+    if (uiState.isLoading) {
+      Box(
+          modifier = contentModifier.testTag(OverviewTestTags.LOADING_INDICATOR),
+          contentAlignment = Alignment.Center,
+      ) {
+        CircularProgressIndicator()
+      }
+    } else if (errorMessage != null) {
       OverviewMessageWithAction(
           message = stringResource(R.string.overview_load_error),
           actionLabel = stringResource(R.string.overview_saved_artworks_action),
