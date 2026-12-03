@@ -22,8 +22,9 @@ import com.artista.artista.model.user.UserId
 interface FriendRepository {
 
   /**
-   * Adds a user to the friends of the signed-in user. Adding someone who already is a friend
-   * changes nothing.
+   * Adds a user to the friends of the signed-in user. A friend cannot be added twice: adding
+   * someone who already is a friend fails and leaves them as they were, including when they were
+   * added.
    *
    * The user is not checked to exist: callers add users they have just read from the user
    * repository.
@@ -31,6 +32,7 @@ interface FriendRepository {
    * @param friendId identifier of the user to add
    * @throws AppException.InvalidInput if [friendId] is not a valid user id, or is the signed-in
    *   user's own id
+   * @throws AppException.AlreadyExists if the user already is a friend of the signed-in user
    * @throws AppException.Unauthorized if nobody is signed in
    */
   suspend fun addFriend(friendId: UserId)

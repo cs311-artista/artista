@@ -81,13 +81,25 @@ class FriendRepositoryFirestoreTest {
     assertFalse(repository.isFriend(FRIEND_ID))
   }
 
-  /** Checks that adding the same friend twice is accepted and stores them once. */
+  /**
+   * Checks that adding the same friend twice is refused, and leaves the friend stored once with the
+   * time they were first added.
+   */
   @Test
-  fun addFriend_twice_storesTheFriendOnce() = runTest {
+  fun addFriend_twice_throwsAlreadyExistsAndKeepsTheFirstAdd() = runTest {
     repository.addFriend(FRIEND_ID)
-    repository.addFriend(FRIEND_ID)
+    val firstAddedAt = friendsCollection().document(FRIEND_ID).get().await().getTimestamp("addedAt")
 
-    assertEquals(listOf(FRIEND_ID), friendsCollection().get().await().documents.map { it.id })
+    try {
+      repository.addFriend(FRIEND_ID)
+      fail("adding a friend twice should be refused")
+    } catch (_: AppException.AlreadyExists) {
+      // Expected: the friend is already stored.
+    }
+
+    val stored = friendsCollection().get().await().documents
+    assertEquals(listOf(FRIEND_ID), stored.map { it.id })
+    assertEquals(firstAddedAt, stored.single().getTimestamp("addedAt"))
   }
 
   /** Checks that a user without a profile cannot be added: the rules refuse it. */

@@ -31,11 +31,12 @@ class FriendRepositoryFirestore(
 ) : FriendRepository {
 
   /**
-   * Adds a user to the friends of the signed-in user.
+   * Adds a user to the friends of the signed-in user, unless they already are one.
    *
    * @param friendId identifier of the user to add
    * @throws AppException.InvalidInput if [friendId] is not a valid user id, or is the signed-in
    *   user's own id
+   * @throws AppException.AlreadyExists if the user already is a friend of the signed-in user
    * @throws AppException.Unauthorized if no user is authenticated
    * @throws AppException if Firestore cannot complete the write
    */
@@ -43,17 +44,29 @@ class FriendRepositoryFirestore(
     requireValidUserId(friendId)
     val userId = currentUserId()
     if (friendId == userId) throw AppException.InvalidInput("Users cannot add themselves")
-    friendDocument(userId, friendId)
-        .set(
-            mapOf(
-                // Repeats the document id, so the friend can be read from the data alone, as the
-                // saved artworks do.
-                "uid" to friendId,
-                // Lets the friend list show the most recent friends first.
-                "addedAt" to FieldValue.serverTimestamp(),
-            )
-        )
-        .await()
+    val document = friendDocument(userId, friendId)
+    // A transaction, so that the check and the write cannot be split by an add of the same friend
+    // from another device: writing over an existing friend would change when they were added.
+    val added =
+        db.runTransaction { transaction ->
+              if (transaction.get(document).exists()) {
+                false
+              } else {
+                transaction.set(
+                    document,
+                    mapOf(
+                        // Repeats the document id, so the friend can be read from the data alone,
+                        // as the saved artworks do.
+                        "uid" to friendId,
+                        // Lets the friend list show the most recent friends first.
+                        "addedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                true
+              }
+            }
+            .await()
+    if (!added) throw AppException.AlreadyExists("This user already is a friend")
   }
 
   /**

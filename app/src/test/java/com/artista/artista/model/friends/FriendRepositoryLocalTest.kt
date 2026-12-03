@@ -31,13 +31,15 @@ class FriendRepositoryLocalTest {
   @Test
   fun isFriend_withoutAdding_returnsFalse() = runTest { assertFalse(repository.isFriend(FRIEND)) }
 
-  /** Checks that adding a friend twice is accepted and keeps them a friend. */
+  /** Checks that adding a friend twice is refused and keeps them a friend. */
   @Test
-  fun addFriend_twice_keepsTheUserAFriend() = runTest {
-    repository.addFriend(FRIEND)
-    repository.addFriend(FRIEND)
+  fun addFriend_twice_throwsAlreadyExists() {
+    runTest { repository.addFriend(FRIEND) }
 
-    assertTrue(repository.isFriend(FRIEND))
+    assertThrows(AppException.AlreadyExists::class.java) {
+      runTest { repository.addFriend(FRIEND) }
+    }
+    runTest { assertTrue(repository.isFriend(FRIEND)) }
   }
 
   /** Checks that friendship is one-way: the added user does not get the adder as a friend. */
