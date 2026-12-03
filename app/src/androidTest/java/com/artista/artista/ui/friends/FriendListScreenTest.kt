@@ -18,12 +18,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.R
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.theme.ArtistaTheme
+import com.artista.artista.ui.theme.Dimensions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -170,7 +170,8 @@ class FriendListScreenTest {
     setContent()
 
     composeTestRule.onNodeWithTag(FriendListTestTags.CONTENT).performTouchInput {
-      val distance = 8.dp.toPx()
+      // A quarter of the bar: clearly below the half needed to open it, whatever its size.
+      val distance = (Dimensions.friendSearchRevealHeight / 4).toPx()
       swipeDown(startY = centerY, endY = centerY + distance)
     }
 
