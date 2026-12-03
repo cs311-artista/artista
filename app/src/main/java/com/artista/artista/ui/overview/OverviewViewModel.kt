@@ -21,6 +21,7 @@ import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.walking.distanceMeters
+import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlinx.coroutines.Job
@@ -47,6 +48,8 @@ enum class OverviewDisplayMode {
  *
  * @property artworks artwork entries currently available to display
  * @property savedArtworkIds identifiers of artworks saved by the user
+ * @property remoteArtworkSearchRadiusKm the search radius used in which artworks should be fetched
+ *   from the remote repository.
  * @property closeSavedArtworks saved artworks within
  *   [OverviewViewModel.CLOSE_SAVED_ARTWORK_RADIUS_METERS] of the user, closest first and matching
  *   [activeFilter]
@@ -66,6 +69,7 @@ enum class OverviewDisplayMode {
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
     val savedArtworkIds: Set<ArtworkId> = emptySet(),
+    val remoteArtworkSearchRadiusKm: Double? = null,
     val closeSavedArtworks: List<Artwork> = emptyList(),
     val displayMode: OverviewDisplayMode = OverviewDisplayMode.GRID,
     val activeFilter: ArtworkFilter = ArtworkFilter(),
@@ -135,9 +139,16 @@ class OverviewViewModel(
             },
         ) {
           val userLocation = locationProvider.getUserLocation()
-          val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, 50.0)
+          val radiusKm =
+              _uiState.value.remoteArtworkSearchRadiusKm
+                  ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
+          val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, radiusKm)
 
-          allArtworks = artworkRepository.getArtworksNearLocation(searchArea, limit = 100)
+          allArtworks =
+              artworkRepository.getArtworksNearLocation(
+                  searchArea,
+                  limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
+              )
           _uiState.update { current ->
             val activeFilter = current.activeFilter
             current.copy(

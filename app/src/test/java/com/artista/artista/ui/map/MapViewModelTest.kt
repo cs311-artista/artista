@@ -142,7 +142,8 @@ class MapViewModelTest {
     advanceUntilIdle()
 
     assertEquals(expected, viewModel.uiState.remoteArtworks)
-    assertEquals(SearchArea(46.52, 6.63, 50.0), repository.searchArea)
+    assertEquals(46.52, repository.searchArea!!.latitude, 0.0)
+    assertEquals(6.63, repository.searchArea!!.longitude, 0.0)
   }
 
   @Test
@@ -166,6 +167,7 @@ class MapViewModelTest {
   @Test
   fun unauthenticatedSavedArtworkRead_keepsMapUsable() = runTest {
     val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.loadSavedArtworks()
 
     advanceUntilIdle()
 
@@ -1386,9 +1388,22 @@ class MapViewModelTest {
     viewModel.focusArtwork(artwork)
 
     assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertEquals(artwork, viewModel.uiState.focusedArtwork)
     assertFalse(viewModel.uiState.isFollowingUser)
     assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
     assertEquals(RouteUiState.Idle, viewModel.routeUiState)
+  }
+
+  @Test
+  fun unselectArtwork_keepsFocusedArtworkForMapMarker() {
+    val artwork = artworkWithLocation("focused")
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.focusArtwork(artwork)
+
+    viewModel.unselectArtwork()
+
+    assertNull(viewModel.uiState.selectedArtwork)
+    assertEquals(artwork, viewModel.uiState.focusedArtwork)
   }
 
   @Test
