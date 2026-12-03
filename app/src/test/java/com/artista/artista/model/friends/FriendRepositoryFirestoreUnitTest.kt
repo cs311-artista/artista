@@ -14,11 +14,11 @@ import org.junit.Test
 
 /**
  * Unit tests for the checks [FriendRepositoryFirestore] makes before reaching Firestore. Reading
- * and writing friends is tested against the Firebase emulators.
+ * and writing friends is tested against the Firebase emulators, in `FriendRepositoryFirestoreTest`.
  *
  * @author hixeum
  */
-class FriendRepositoryFirestoreTest {
+class FriendRepositoryFirestoreUnitTest {
 
   private val db: FirebaseFirestore = mockk()
   private val user: FirebaseUser = mockk { every { uid } returns USER }
