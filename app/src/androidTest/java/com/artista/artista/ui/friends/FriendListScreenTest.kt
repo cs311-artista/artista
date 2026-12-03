@@ -454,6 +454,27 @@ class FriendListScreenTest {
     composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertDoesNotExist()
   }
 
+  /**
+   * Verifies that opening the search fades the list out rather than removing it at once: it is
+   * still there halfway through the fade, and gone once the fade is over.
+   */
+  @Test
+  fun openingSearch_fadesTheListOut() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER)))
+    setContent()
+    composeTestRule.mainClock.autoAdvance = false
+
+    performCustomAction(
+        string(R.string.friends_search_placeholder),
+        onTag = FriendCardTestTags.CARD,
+    )
+    composeTestRule.mainClock.advanceTimeBy(SEARCH_REVEAL_ANIMATION_MS / 2L)
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertExists()
+
+    composeTestRule.mainClock.advanceTimeBy(SEARCH_REVEAL_ANIMATION_MS * 2L)
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertDoesNotExist()
+  }
+
   /** Verifies that a short pull over the list lets the bar slide back up. */
   @Test
   fun friendsLoaded_shortPullOverTheList_doesNotOpenSearchBar() {
