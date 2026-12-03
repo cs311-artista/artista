@@ -68,6 +68,17 @@ internal object Dimensions {
   /** Height of the artwork image on the artwork details screen. */
   val artworkDetailsImageHeight = 220.dp
 
+  // Friend screen.
+  val friendScreenHorizontalPadding = 16.dp
+  val friendScreenPictureSize = 32.dp
+  val friendScreenPictureEndPadding = 12.dp
+  val friendScreenRetryButtonSpacing = 16.dp
+  val friendScreenRetryIconSpacing = 8.dp
+  val friendScreenItemSpacing = 12.dp
+  val friendScreenSectionSpacing = 8.dp
+  val friendScreenEmptyMessagePadding = 24.dp
+  val friendScreenArtistTileWidth = 160.dp
+
   // Saved artworks screen.
   val savedArtworksErrorHorizontalPadding = 24.dp
   val savedArtworksRetryButtonSpacing = 16.dp
