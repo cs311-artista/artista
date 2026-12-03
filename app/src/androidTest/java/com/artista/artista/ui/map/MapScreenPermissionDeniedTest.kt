@@ -25,6 +25,8 @@ import org.junit.Test
  *
  * The explanation before the request belongs to the app-start onboarding, so Map only observes the
  * resulting state.
+ *
+ * @author 5kyPhy
  */
 class MapScreenPermissionDeniedTest {
 
