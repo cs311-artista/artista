@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
@@ -51,12 +52,21 @@ class UserRepositoryLocal : UserRepository {
    *
    * @param userId the unique identifier of the user to update
    * @param photoUrl the URL of the picture to store
+   * @param photoSource what set the picture, stored with it as Firestore stores it
+   * @throws IllegalArgumentException if [photoSource] is [PhotoSource.UNKNOWN]
    * @throws AppException.NotFound if the user does not exist
    * @author timo-by
    */
-  override suspend fun updatePhotoUrl(userId: UserId, photoUrl: String) {
+  override suspend fun updatePhotoUrl(
+      userId: UserId,
+      photoUrl: String,
+      photoSource: PhotoSource,
+  ) {
+    require(photoSource != PhotoSource.UNKNOWN) {
+      "UNKNOWN describes what was read; it cannot be written"
+    }
     val prevUser = getUser(userId)
-    users.replace(userId, prevUser.copy(photoUrl = photoUrl))
+    users.replace(userId, prevUser.copy(photoUrl = photoUrl, photoSource = photoSource))
   }
 
   override suspend fun deleteUser(userId: UserId) {

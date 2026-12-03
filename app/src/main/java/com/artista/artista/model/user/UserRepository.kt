@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
@@ -62,12 +63,26 @@ interface UserRepository {
    * through [updateUser] could revert a name or a preference saved meanwhile, and their save could
    * revert the picture.
    *
+   * The URL and its source are stored in the same write, so no reader can observe a picture whose
+   * source contradicts it. A caller writing the picture the identity provider reports passes
+   * [PhotoSource.PROVIDER], which keeps it refreshable; a caller writing a picture the user chose
+   * passes [PhotoSource.ARTWORK], which takes it away from the provider for good.
+   *
+   * [PhotoSource.UNKNOWN] describes a source that was read and could not be interpreted, so it is
+   * never passed here: writing it would mark a picture as unreadable on purpose.
+   *
    * @param userId The unique identifier of the user to edit.
    * @param photoUrl The URL of the picture to store.
+   * @param photoSource What set the picture, recorded with it.
+   * @throws IllegalArgumentException if [photoSource] is [PhotoSource.UNKNOWN].
    * @throws AppException.NotFound if the user is not found.
    * @author timo-by
    */
-  suspend fun updatePhotoUrl(userId: UserId, photoUrl: String)
+  suspend fun updatePhotoUrl(
+      userId: UserId,
+      photoUrl: String,
+      photoSource: PhotoSource,
+  )
 
   /**
    * Deletes a User object from the repository.
