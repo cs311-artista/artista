@@ -403,8 +403,8 @@ fun ArtistaNavHost(
                     factory =
                         ArtistPreferencesViewModel.provideFactory(
                             wikiDataRepository = wikiDataRepository,
-                            authRepository = AuthRepositoryProvider.repository,
-                            userRepository = UserRepositoryProvider.repository,
+                            authRepository = authRepository,
+                            userRepository = userRepository,
                         )
                 ),
             onBackClick = { navigationActions.goBack() },
