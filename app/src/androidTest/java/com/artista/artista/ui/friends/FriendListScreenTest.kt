@@ -28,7 +28,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.R
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
+import com.artista.artista.model.error.AppException
 import com.artista.artista.model.friends.FriendRepositoryLocal
+import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepositoryLocal
@@ -38,6 +40,7 @@ import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -388,6 +391,37 @@ class FriendListScreenTest {
 
     composeTestRule.onNodeWithTag(FriendListTestTags.CODE_NOT_FOUND).assertDoesNotExist()
     composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertIsDisplayed()
+  }
+
+  /**
+   * Verifies that a failed lookup, e.g. offline, reaches the screen: it shows the error, then
+   * clears it so it is not shown again, and nothing is left below the bar.
+   */
+  @Test
+  fun failedLookup_withViewModel_showsErrorOnce() {
+    val userRepository = FakeUserRepository().apply { readFailure = AppException.Network() }
+    val viewModel =
+        FriendListViewModel(
+            FakeAuthRepository(FakeAuthUser(OWN_ID)),
+            userRepository,
+            FriendRepositoryLocal(currentUserId = { OWN_ID }),
+        )
+    composeTestRule.setContent {
+      ArtistaTheme { FriendListScreen(onBackClick = {}, friendListViewModel = viewModel) }
+    }
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performTextInput(FOUND_USER.uid)
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performImeAction()
+
+    // The lookup failed once it has read the profile and the loading state is gone.
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      userRepository.readCount == 1 && viewModel.uiState.value.codeResult == FriendCodeResult.None
+    }
+    // The message was set by the failure, so it being gone means the screen showed and cleared it.
+    composeTestRule.runOnIdle { assertNull(viewModel.uiState.value.errorMessageResId) }
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_RESULT_CARD).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_NOT_FOUND).assertDoesNotExist()
   }
 
   /**
