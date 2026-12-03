@@ -6,9 +6,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -192,6 +194,31 @@ class FriendCardTest {
     composeTestRule
         .onNodeWithContentDescription(string(R.string.friend_card_add, unnamed))
         .assertIsDisplayed()
+  }
+
+  /** Checks that the preview shows its three cards with their names. */
+  @Test
+  fun friendCardPreview_displaysAllCards() {
+    composeTestRule.setContent { FriendCardPreview() }
+
+    composeTestRule.onAllNodesWithTag(FriendCardTestTags.CARD).assertCountEquals(3)
+    composeTestRule.onNodeWithText("Ivan Shishkin").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Claude Monet").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Berthe Morisot").assertIsDisplayed()
+  }
+
+  /** Checks that the preview shows the add and the remove action, and only on two cards. */
+  @Test
+  fun friendCardPreview_displaysAddAndRemoveActions() {
+    composeTestRule.setContent { FriendCardPreview() }
+
+    composeTestRule
+        .onNodeWithContentDescription(string(R.string.friend_card_add, "Ivan Shishkin"))
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithContentDescription(string(R.string.friend_card_remove, "Claude Monet"))
+        .assertIsDisplayed()
+    composeTestRule.onAllNodesWithTag(FriendCardTestTags.ACTION).assertCountEquals(2)
   }
 
   /**
