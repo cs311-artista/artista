@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
@@ -163,6 +164,9 @@ internal fun FriendScreenContent(
                   text = stringResource(R.string.friend_screen_title, friendName),
                   style = MaterialTheme.typography.titleLarge,
                   fontWeight = FontWeight.SemiBold,
+                  // A long username would otherwise wrap between the back arrow and the picture.
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                   modifier = Modifier.testTag(FriendScreenTestTags.TITLE),
               )
             },
