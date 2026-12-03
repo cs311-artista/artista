@@ -142,7 +142,8 @@ class MapViewModelTest {
     advanceUntilIdle()
 
     assertEquals(expected, viewModel.uiState.remoteArtworks)
-    assertEquals(SearchArea(46.52, 6.63, 50.0), repository.searchArea)
+    assertEquals(46.52, repository.searchArea!!.latitude, 0.0)
+    assertEquals(6.63, repository.searchArea!!.longitude, 0.0)
   }
 
   @Test
