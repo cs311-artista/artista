@@ -1,5 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-// Co-authored-by: DeepSeek Flash
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista
 
 import androidx.compose.ui.test.assertIsDisplayed
@@ -25,6 +25,7 @@ import com.artista.artista.model.walking.WalkingRouteRepository
 import com.artista.artista.resources.C
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.FakeGoogleCredentialProvider
+import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
@@ -85,6 +86,15 @@ class ArtistaAppSessionGateTest {
     // arguments, so both are pointed at fakes here rather than in the test that opens that screen.
     AuthRepositoryProvider.repository = repository
     UserRepositoryProvider.resetFakeRepository()
+    // The graph starts on Overview only when location access is already granted; the explanation
+    // shown otherwise is covered by the navigation tests.
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    USER_LOCATION_PERMISSIONS.forEach { permission ->
+      instrumentation.uiAutomation.grantRuntimePermission(
+          instrumentation.targetContext.packageName,
+          permission,
+      )
+    }
   }
 
   /**

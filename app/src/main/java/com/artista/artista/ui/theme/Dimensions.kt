@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.sp
  * @author hixeum
  */
 internal object Dimensions {
+
   // Shared shapes and control dimensions.
   val cornerRadiusSmall = 12.dp
   val cornerRadiusMedium = 20.dp
@@ -52,8 +53,6 @@ internal object Dimensions {
   val artworkDetailsContentHorizontalPadding = 20.dp
   val artworkDetailsContentVerticalPadding = 20.dp
   val artworkDetailsSectionSpacing = 12.dp
-  val artworkDetailsHeaderBottomPadding = 8.dp
-  val artworkDetailsMapHeaderTopPadding = 8.dp
   val artworkFieldContentPadding = 14.dp
   val artworkFieldLabelValueSpacing = 8.dp
   val artworkMapTileHeight = 284.dp
@@ -143,6 +142,7 @@ internal object Dimensions {
   val artworkListCardFooterHorizontalPadding = 16.dp
   val artworkListCardFooterVerticalPadding = 12.dp
   val artworkListCardFooterTextSpacing = 4.dp
+  val artworkMapTileActionsPadding = 4.dp
 
   /** Width over height of the image in an artwork list card, close to the V2 mockup. */
   const val ARTWORK_LIST_CARD_IMAGE_ASPECT_RATIO = 1f
@@ -198,14 +198,14 @@ internal object Dimensions {
   val profileSectionLabelCardsSpacing = 12.dp
   val profileOptionCardSpacing = 10.dp
   val profileOptionCardHorizontalPadding = 14.dp
-  val profileOptionCardVerticalPadding = 14.dp
+  val profileOptionCardVerticalPadding = 12.dp
   val profileOptionIconTextSpacing = 14.dp
   val profileOptionTitleSubtitleSpacing = 2.dp
   val profileOptionIconBoxSize = 40.dp
   val profileEditPhotoPadding = 10.dp
   val profileEditPhotoHorizontalPadding = 14.dp
   val profileEditPhotoVerticalPadding = 6.dp
-  val profileLogoutTopSpacing = 64.dp
+  val profileLogoutTopSpacing = 24.dp
   val logoutButtonHorizontalPadding = 20.dp
   val logoutButtonVerticalPadding = 10.dp
   val logoutButtonIconLabelSpacing = 8.dp
@@ -214,6 +214,26 @@ internal object Dimensions {
   val profileSheetCancelTopSpacing = 16.dp
   val profileSheetCancelVerticalPadding = 14.dp
   val profileInitializationWarningPadding = 16.dp
+
+  // Friend list screen.
+  val friendSearchHorizontalPadding = 16.dp
+  val friendSearchVerticalPadding = 8.dp
+  /** Height of the area revealed above the content when the search bar is fully pulled down. */
+  val friendSearchRevealHeight = standardControlHeight + friendSearchVerticalPadding * 2
+  /** How far the landing hint pulls the content down, enough to show part of the search bar. */
+  val friendSearchHintOffset = 32.dp
+
+  // Friend card.
+  val friendCardContentPadding = 12.dp
+  val friendCardPictureSize = 56.dp
+  val friendCardPictureNameSpacing = 16.dp
+  /** Size of the slot holding the card's action button, centered on the card's top-end border. */
+  val friendCardActionSize = 40.dp
+  /**
+   * Side margin of the friend cards in a list, larger than the search bar's so that the cards are
+   * narrower than the bar above them, as in the mocks.
+   */
+  val friendCardListHorizontalPadding = friendSearchHorizontalPadding * 2
 
   // Bottom navigation.
   val navigationBarHorizontalPadding = 16.dp
@@ -227,14 +247,12 @@ internal object Dimensions {
   val mapArtworkCardImageSpacing = 6.dp
   val mapArtworkCardCompactVerticalPadding = 4.dp
 
-  /** Height of Google's zoom-control strip, which is not a Compose element. */
-  val mapZoomControlsHeight = 96.dp
+  /** Padding for the recenter button on the right side of the map. */
   val mapRecenterButtonEndPadding = 16.dp
   val mapRecenterButtonSpacing = 12.dp
 
-  /** Keeps the recenter button above the map's bottom content padding and the zoom controls. */
-  val mapRecenterButtonBottomPadding =
-      bottomMapToolBarPadding + mapZoomControlsHeight + mapRecenterButtonSpacing
+  /** Keeps the recenter button above the map's bottom content padding. */
+  val mapRecenterButtonBottomPadding = bottomMapToolBarPadding + mapRecenterButtonSpacing
 
   // Map route overlays.
   val mapRouteOverlayHorizontalPadding = 16.dp
