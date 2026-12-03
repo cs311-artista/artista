@@ -27,6 +27,22 @@ service cloud.firestore {
         allow read: if isSignedIn();
         allow write: if isOwner(uid);
       }
+
+      match /friends/{friendId} {
+        // Friendship is one-way and nobody else needs a user's friends, so only the owner sees
+        // them. Listing is allowed, as the friend list reads them all at once.
+        allow read: if isOwner(uid);
+        allow delete: if isOwner(uid);
+        // Writes are limited to what the app stores, so the subcollection cannot hold anything
+        // else: the friend's id, repeated from the document id, and the server time of adding.
+        allow create, update: if isOwner(uid)
+            && friendId != uid
+            && request.resource.data.keys().hasOnly(['uid', 'addedAt'])
+            && request.resource.data.uid == friendId
+            && request.resource.data.addedAt == request.time
+            // Only existing users can be added, even by a client that skips the app's lookup.
+            && exists(/databases/$(database)/documents/Users/$(friendId));
+      }
     }
   }
 }
