@@ -693,6 +693,33 @@ class FriendListScreenTest {
     composeTestRule.onNodeWithTag(FriendCardTestTags.ACTION).assertDoesNotExist()
   }
 
+  /**
+   * Verifies that a removed friend does not vanish at once: their card is still there right after
+   * the removal, fading out while the cards below move up, and gone once the animation is over.
+   */
+  @Test
+  fun removedFriend_fadesOutWhileTheOthersMoveUp() {
+    uiState = NO_FRIENDS.copy(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+    val otherTopBefore =
+        composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot().top
+    composeTestRule.mainClock.autoAdvance = false
+
+    uiState = uiState.copy(friendsList = FriendsList.Loaded(listOf(OTHER_USER)))
+    composeTestRule.mainClock.advanceTimeByFrame()
+    composeTestRule.mainClock.advanceTimeBy(50)
+    composeTestRule.onNodeWithText(FOUND_USER.userName!!).assertExists()
+    val otherTopMoving =
+        composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot().top
+    assertTrue(otherTopMoving < otherTopBefore)
+
+    composeTestRule.mainClock.advanceTimeBy(2_000)
+    composeTestRule.onNodeWithText(FOUND_USER.userName!!).assertDoesNotExist()
+    val otherTopAfter =
+        composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot().top
+    assertTrue(otherTopAfter < otherTopMoving)
+  }
+
   /** Verifies that opening the search bar ends edit mode. */
   @Test
   fun openingSearch_stopsEditing() {
