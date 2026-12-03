@@ -1,0 +1,215 @@
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+package com.artista.artista.ui.friends
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.artista.artista.model.authentication.AuthRepository
+import com.artista.artista.model.error.AppException
+import com.artista.artista.model.friends.FriendRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserRepository
+import com.artista.artista.ui.error.launchCatching
+import com.artista.artista.ui.error.toMessageRes
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+
+/**
+ * Result of looking up a friend code.
+ *
+ * @author hixeum
+ */
+sealed interface FriendCodeResult {
+
+  /** No code was submitted, or the field was cleared since. */
+  data object None : FriendCodeResult
+
+  /** The code is being looked up. */
+  data object Loading : FriendCodeResult
+
+  /** No user has this code. */
+  data object NotFound : FriendCodeResult
+
+  /**
+   * A user has this code.
+   *
+   * @property user the user the code belongs to
+   * @property canAdd whether the user can be added: false for the signed-in user's own code and for
+   *   someone already a friend, so the card shows no add button for them
+   */
+  data class Found(val user: User, val canAdd: Boolean) : FriendCodeResult
+}
+
+/**
+ * UI state of the friend list screen.
+ *
+ * @property codeResult result of the last friend code submitted
+ * @property isAdding whether the user found is being added, so the add button cannot be tapped
+ *   twice
+ * @property errorMessageResId string resource of the message shown when looking up a code or adding
+ *   a friend fails, or null when there is nothing to show
+ * @author hixeum
+ */
+data class FriendListUiState(
+    val codeResult: FriendCodeResult = FriendCodeResult.None,
+    val isAdding: Boolean = false,
+    @param:StringRes val errorMessageResId: Int? = null,
+)
+
+/**
+ * Looks up the user a friend code belongs to, and adds them to the signed-in user's friends.
+ *
+ * Friendship is one-way: adding a user takes effect at once, without asking them.
+ *
+ * @param authRepository source of the signed-in user, to recognize their own code
+ * @param userRepository storage of the user profiles, where codes are looked up
+ * @param friendRepository storage of the signed-in user's friends
+ * @author hixeum
+ */
+class FriendListViewModel(
+    private val authRepository: AuthRepository,
+    private val userRepository: UserRepository,
+    private val friendRepository: FriendRepository,
+) : ViewModel() {
+
+  private val _uiState = MutableStateFlow(FriendListUiState())
+
+  /** The current state of the friend list screen. */
+  val uiState: StateFlow<FriendListUiState> = _uiState.asStateFlow()
+
+  // Only the latest lookup is kept: a slow one for an older code must not replace the result of
+  // the code the user submitted after it.
+  private var lookupJob: Job? = null
+
+  /**
+   * Looks up the user a friend code belongs to.
+   *
+   * Spaces around the code are ignored, as a pasted code often carries some. A code that cannot be
+   * a user id is reported as not found, like an unknown one: for the user, both are a wrong code.
+   *
+   * @param code the code as typed or pasted by the user
+   */
+  fun submitCode(code: String) {
+    lookupJob?.cancel()
+    val trimmedCode = code.trim()
+    if (trimmedCode.isEmpty()) {
+      clearCode()
+      return
+    }
+    _uiState.update { it.copy(codeResult = FriendCodeResult.Loading, isAdding = false) }
+    lookupJob =
+        viewModelScope.launchCatching(
+            TAG,
+            onError = { error ->
+              _uiState.update {
+                it.copy(
+                    codeResult = FriendCodeResult.None,
+                    errorMessageResId = error.toMessageRes(),
+                )
+              }
+            },
+        ) {
+          val result = lookUp(trimmedCode)
+          _uiState.update { it.copy(codeResult = result) }
+        }
+  }
+
+  /** Forgets the last code submitted, e.g. once the user clears the field. */
+  fun clearCode() {
+    lookupJob?.cancel()
+    _uiState.update { it.copy(codeResult = FriendCodeResult.None, isAdding = false) }
+  }
+
+  /**
+   * Adds the user found for the last code to the signed-in user's friends. Does nothing when no
+   * user that can be added was found, or while they are already being added.
+   *
+   * On success, the user stays displayed without the add button. On failure, the button stays, so
+   * the user can try again, and an error message is exposed.
+   */
+  fun addFoundUser() {
+    val state = _uiState.value
+    val found = state.codeResult as? FriendCodeResult.Found ?: return
+    if (!found.canAdd || state.isAdding) return
+    _uiState.update { it.copy(isAdding = true) }
+    viewModelScope.launchCatching(
+        TAG,
+        onError = { error ->
+          _uiState.update { it.copy(isAdding = false, errorMessageResId = error.toMessageRes()) }
+        },
+    ) {
+      friendRepository.addFriend(found.user.uid)
+      _uiState.update { current ->
+        // Only updates the card if it still shows this user: the user may have submitted another
+        // code while the friend was being added.
+        val stillShown = (current.codeResult as? FriendCodeResult.Found)?.user == found.user
+        current.copy(
+            codeResult = if (stillShown) found.copy(canAdd = false) else current.codeResult,
+            isAdding = false,
+        )
+      }
+    }
+  }
+
+  /** Clears the error message once the screen has shown it. */
+  fun clearErrorMessage() {
+    _uiState.update { it.copy(errorMessageResId = null) }
+  }
+
+  /**
+   * Finds the user a code belongs to, and whether they can be added.
+   *
+   * @param code the trimmed code
+   * @return the result to display
+   */
+  private suspend fun lookUp(code: String): FriendCodeResult {
+    val user =
+        try {
+          userRepository.getUser(code)
+        } catch (_: AppException.NotFound) {
+          // Caught here because launchCatching would report them as failures, while they only
+          // mean that the code is wrong.
+          return FriendCodeResult.NotFound
+        } catch (_: AppException.InvalidInput) {
+          return FriendCodeResult.NotFound
+        }
+    val ownId = authRepository.authState.first()?.uid
+    val canAdd = user.uid != ownId && !friendRepository.isFriend(user.uid)
+    return FriendCodeResult.Found(user, canAdd)
+  }
+
+  /** Holds the log tag and the factory that creates [FriendListViewModel]. */
+  companion object {
+    /** Log tag identifying messages emitted by [FriendListViewModel]. */
+    private const val TAG = "FriendListViewModel"
+
+    /**
+     * Creates a factory for a friend list ViewModel with its repository dependencies.
+     *
+     * @param authRepository source of the signed-in user
+     * @param userRepository storage of the user profiles
+     * @param friendRepository storage of the signed-in user's friends
+     * @return a factory that creates [FriendListViewModel] instances
+     * @author hixeum
+     */
+    fun provideFactory(
+        authRepository: AuthRepository,
+        userRepository: UserRepository,
+        friendRepository: FriendRepository,
+    ): ViewModelProvider.Factory =
+        object : ViewModelProvider.Factory {
+          @Suppress("UNCHECKED_CAST")
+          override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(FriendListViewModel::class.java)) {
+              return FriendListViewModel(authRepository, userRepository, friendRepository) as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+          }
+        }
+  }
+}
