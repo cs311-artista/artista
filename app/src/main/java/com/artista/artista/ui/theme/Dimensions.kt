@@ -234,8 +234,11 @@ internal object Dimensions {
   /** Space above the first and below the last card of the friend list. */
   val friendListVerticalPadding = 16.dp
 
-  /** Space between two cards of the friend list. */
-  val friendListItemSpacing = 12.dp
+  /**
+   * Space between two cards of the friend list. Small, because every card already keeps room above
+   * itself for its button sticking out of the top corner, about 13dp, which adds to this space.
+   */
+  val friendListItemSpacing = 4.dp
 
   // Friend card.
   val friendCardContentPadding = 12.dp
