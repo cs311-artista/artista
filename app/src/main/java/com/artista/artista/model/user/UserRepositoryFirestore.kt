@@ -6,6 +6,7 @@ package com.artista.artista.model.user
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.error.toAppException
 import com.artista.artista.model.error.translateFirestoreErrors
+import com.artista.artista.resources.C
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -16,9 +17,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
-
-/** The Firestore collection containing application user profiles. */
-const val USER_COLLECTION_PATH = "Users"
 
 /**
  * Firestore-backed implementation of the user repository.
@@ -33,7 +31,7 @@ const val USER_COLLECTION_PATH = "Users"
  */
 class UserRepositoryFirestore(
     private val db: FirebaseFirestore,
-    private val collectionPath: String = USER_COLLECTION_PATH,
+    private val collectionPath: String = C.Constants.USER_COLLECTION_PATH,
 ) : UserRepository {
   /**
    * Creates a user profile using the user's authentication UID as the document ID.
@@ -59,11 +57,14 @@ class UserRepositoryFirestore(
    *
    * @param userId the unique identifier of the user to retrieve
    * @return the stored user profile
+   * @throws AppException.InvalidInput if [userId] is not a valid user id, see [requireValidUserId]
    * @throws AppException.NotFound if the document does not exist
    * @throws AppException.InvalidData if the document is malformed
    * @throws AppException if Firestore cannot read the document
    */
   override suspend fun getUser(userId: String): User = translateFirestoreErrors {
+    // The id can come from a friend code typed by a user, so it must not reach the path unchecked.
+    requireValidUserId(userId)
     // Awaiting the Task keeps Firestore asynchronous without blocking the calling coroutine.
     val document = db.collection(collectionPath).document(userId).get().await()
 

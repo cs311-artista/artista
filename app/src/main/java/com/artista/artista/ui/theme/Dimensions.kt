@@ -223,6 +223,12 @@ internal object Dimensions {
   /** How far the landing hint pulls the content down, enough to show part of the search bar. */
   val friendSearchHintOffset = 32.dp
 
+  /** Space between the search bar and the result of the friend code below it. */
+  val friendCodeResultTopPadding = 16.dp
+
+  /** Size of the indicator shown while a friend code is looked up. */
+  val friendCodeLoadingSize = 40.dp
+
   // Friend card.
   val friendCardContentPadding = 12.dp
   val friendCardPictureSize = 56.dp

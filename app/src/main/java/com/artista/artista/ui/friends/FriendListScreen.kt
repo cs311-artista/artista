@@ -1,6 +1,7 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.friends
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -59,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.artista.artista.R
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.navigation.BottomNavigationMenu
@@ -87,20 +92,73 @@ internal const val SEARCH_REVEAL_ANIMATION_MS = 300
 internal const val KEYBOARD_HIDE_TIMEOUT_MS = 500L
 
 /**
- * Displays the friend list of the user. For now it only shows a message inviting the user to
- * connect with their friends, and a search bar hidden above it that the user opens by pulling the
- * content down. On the first visit, the content is pulled down a little and back up by itself, to
- * hint where the search bar is.
+ * Displays the friend list of the user. For now it shows a message inviting the user to connect
+ * with their friends, and a search bar hidden above it that the user opens by pulling the content
+ * down. On the first visit, the content is pulled down a little and back up by itself, to hint
+ * where the search bar is.
+ *
+ * In the search bar, the user submits a friend code shared with them. While the bar is open, the
+ * content below only shows the result of that code; the friend list is shown while it is hidden.
  *
  * @param onBackClick Callback invoked when the user taps the back arrow.
+ * @param friendListViewModel ViewModel looking up friend codes and adding friends; its failures are
+ *   shown in a toast.
  * @param modifier Modifier applied to the screen container.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
  * @author hixeum
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendListScreen(
     onBackClick: () -> Unit,
+    friendListViewModel: FriendListViewModel,
+    modifier: Modifier = Modifier,
+    onTabSelected: (Tab) -> Unit = {},
+) {
+  val uiState by friendListViewModel.uiState.collectAsStateWithLifecycle()
+  val context = LocalContext.current
+  // The ViewModel only exposes a string resource id, so it stays free of Android resources.
+  val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
+
+  // Shown once per error, as on the profile screen: cleared once shown, so a recomposition or a
+  // return to the screen does not show it again.
+  LaunchedEffect(errorMessage) {
+    errorMessage?.let {
+      Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+      friendListViewModel.clearErrorMessage()
+    }
+  }
+
+  FriendListScreenContent(
+      uiState = uiState,
+      onBackClick = onBackClick,
+      onSubmitCode = friendListViewModel::submitCode,
+      onClearCode = friendListViewModel::clearCode,
+      onAddClick = friendListViewModel::addFoundUser,
+      modifier = modifier,
+      onTabSelected = onTabSelected,
+  )
+}
+
+/**
+ * Friend list screen drawn from its state, without a ViewModel, so that previews and UI tests can
+ * show any state.
+ *
+ * @param uiState state to display
+ * @param onBackClick Callback invoked when the user taps the back arrow.
+ * @param onSubmitCode Callback invoked with the code submitted with the keyboard's search key.
+ * @param onClearCode Callback invoked once the field is emptied, so the last result is forgotten.
+ * @param onAddClick Callback invoked when the user taps the add button of the user found.
+ * @param modifier Modifier applied to the screen container.
+ * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FriendListScreenContent(
+    uiState: FriendListUiState,
+    onBackClick: () -> Unit,
+    onSubmitCode: (String) -> Unit = {},
+    onClearCode: () -> Unit = {},
+    onAddClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     onTabSelected: (Tab) -> Unit = {},
 ) {
@@ -158,21 +216,38 @@ fun FriendListScreen(
         BottomNavigationMenu(selectedTab = Tab.Profile, onTabSelected = onTabSelected)
       },
   ) { innerPadding ->
-    FriendListContent(modifier = Modifier.padding(innerPadding))
+    FriendListContent(
+        uiState = uiState,
+        onSubmitCode = onSubmitCode,
+        onClearCode = onClearCode,
+        onAddClick = onAddClick,
+        modifier = Modifier.padding(innerPadding),
+    )
   }
 }
 
 /**
- * Content of the friend list: the pull-down search bar above the message.
+ * Content of the friend list: the pull-down search bar above the message, or above the result of
+ * the code submitted while the bar is open.
  *
  * The search bar is revealed by the distance the content is pulled down. Released past half of the
  * bar, it opens and takes the focus; otherwise it slides back up. Pulling up, or pressing back,
  * closes it again.
  *
+ * @param uiState state holding the result of the code submitted
+ * @param onSubmitCode Callback invoked with the code submitted with the keyboard's search key.
+ * @param onClearCode Callback invoked once the field is emptied.
+ * @param onAddClick Callback invoked when the user taps the add button of the user found.
  * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  */
 @Composable
-private fun FriendListContent(modifier: Modifier = Modifier) {
+private fun FriendListContent(
+    uiState: FriendListUiState,
+    onSubmitCode: (String) -> Unit,
+    onClearCode: () -> Unit,
+    onAddClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
   val density = LocalDensity.current
   val revealHeightPx = with(density) { Dimensions.friendSearchRevealHeight.toPx() }
   val hintOffsetPx = with(density) { Dimensions.friendSearchHintOffset.toPx() }
@@ -246,6 +321,12 @@ private fun FriendListContent(modifier: Modifier = Modifier) {
   // Only enabled while the search is open: otherwise back must keep leaving the screen.
   BackHandler(enabled = isSearchOpen) { setSearchOpen(false) }
 
+  // An emptied field, by the cross or by deleting the code, leaves a result for a code no longer
+  // shown, so it is forgotten.
+  LaunchedEffect(queryState) {
+    snapshotFlow { queryState.text.isEmpty() }.collect { isEmpty -> if (isEmpty) onClearCode() }
+  }
+
   val openLabel = stringResource(R.string.friends_search_placeholder)
   val closeLabel = stringResource(R.string.friends_search_close)
 
@@ -284,6 +365,11 @@ private fun FriendListContent(modifier: Modifier = Modifier) {
       ) {
         FriendSearchField(
             state = queryState,
+            onSearch = { code ->
+              // Hides the keyboard, so the result below the bar is not covered by it.
+              focusManager.clearFocus()
+              onSubmitCode(code)
+            },
             modifier =
                 Modifier
                     // Keeps the bar at full size while only part of it is revealed. Without it,
@@ -294,58 +380,129 @@ private fun FriendListContent(modifier: Modifier = Modifier) {
                         horizontal = Dimensions.friendSearchHorizontalPadding,
                         vertical = Dimensions.friendSearchVerticalPadding,
                     )
-                    .focusRequester(focusRequester),
-        )
-      }
-    }
-    Box(
-        modifier =
-            Modifier.fillMaxWidth()
-                .weight(1f)
-                .testTag(FriendListTestTags.EMPTY_MESSAGE)
-                // Screen reader users cannot pull the content down, so they get actions instead.
-                .semantics(mergeDescendants = true) {
-                  customActions =
-                      listOf(
-                          if (isSearchOpen)
+                    .focusRequester(focusRequester)
+                    // Screen reader users cannot pull the bar back up, so it offers to close.
+                    .semantics {
+                      customActions =
+                          listOf(
                               CustomAccessibilityAction(closeLabel) {
                                 setSearchOpen(false)
                                 true
                               }
-                          else
+                          )
+                    },
+        )
+      }
+    }
+    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+      // The result replaces the friend list while the bar is open, and only then: closing the bar
+      // brings the list back.
+      if (isSearchOpen) {
+        FriendCodeResultContent(
+            codeResult = uiState.codeResult,
+            onAddClick = onAddClick,
+        )
+      } else {
+        Box(
+            modifier =
+                Modifier.fillMaxSize()
+                    .testTag(FriendListTestTags.EMPTY_MESSAGE)
+                    // Screen reader users cannot pull the content down, so they get an action
+                    // instead.
+                    .semantics(mergeDescendants = true) {
+                      customActions =
+                          listOf(
                               CustomAccessibilityAction(openLabel) {
                                 setSearchOpen(true)
                                 true
                               }
-                      )
-                },
-        contentAlignment = Alignment.Center,
-    ) {
-      Text(
-          text = stringResource(R.string.friends_empty_message),
-          style = MaterialTheme.typography.titleMedium,
-          textAlign = TextAlign.Center,
-          color = MaterialTheme.colorScheme.onBackground,
-      )
+                          )
+                    },
+            contentAlignment = Alignment.Center,
+        ) {
+          Text(
+              text = stringResource(R.string.friends_empty_message),
+              style = MaterialTheme.typography.titleMedium,
+              textAlign = TextAlign.Center,
+              color = MaterialTheme.colorScheme.onBackground,
+          )
+        }
+      }
     }
   }
 }
 
 /**
+ * Result of the code submitted in the search bar: a loading indicator, the user found, or a message
+ * saying nobody has the code. Nothing is shown before a code is submitted.
+ *
+ * @param codeResult result to display
+ * @param onAddClick Callback invoked when the user taps the add button of the user found.
+ */
+@Composable
+private fun FriendCodeResultContent(codeResult: FriendCodeResult, onAddClick: () -> Unit) {
+  when (codeResult) {
+    FriendCodeResult.None -> Unit
+    FriendCodeResult.Loading ->
+        CircularProgressIndicator(
+            modifier =
+                Modifier.padding(top = Dimensions.friendCodeResultTopPadding)
+                    .size(Dimensions.friendCodeLoadingSize)
+                    .testTag(FriendListTestTags.CODE_LOADING)
+        )
+    FriendCodeResult.NotFound ->
+        Text(
+            text = stringResource(R.string.friends_code_not_found),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier =
+                Modifier.padding(
+                        top = Dimensions.friendCodeResultTopPadding,
+                        start = Dimensions.friendCardListHorizontalPadding,
+                        end = Dimensions.friendCardListHorizontalPadding,
+                    )
+                    .testTag(FriendListTestTags.CODE_NOT_FOUND),
+        )
+    is FriendCodeResult.Found ->
+        FriendCard(
+            name = codeResult.user.userName,
+            photoUrl = codeResult.user.photoUrl,
+            modifier =
+                Modifier.padding(
+                        top = Dimensions.friendCodeResultTopPadding,
+                        start = Dimensions.friendCardListHorizontalPadding,
+                        end = Dimensions.friendCardListHorizontalPadding,
+                    )
+                    .testTag(FriendListTestTags.CODE_RESULT_CARD),
+            action =
+                // No button for the user's own code or someone already a friend.
+                if (codeResult.canAdd)
+                    FriendCardActions.add(name = codeResult.user.userName, onClick = onAddClick)
+                else null,
+        )
+  }
+}
+
+/**
  * Field in which the user pastes the code a friend shared with them, styled like the search bars of
- * the Overview and Search screens. The code is not used yet: looking up the friend comes with the
- * ViewModel.
+ * the Overview and Search screens.
  *
  * @param state Text typed or pasted in the field.
+ * @param onSearch Callback invoked with the code when the user taps the keyboard's search key.
  * @param modifier Modifier applied to the field.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FriendSearchField(state: TextFieldState, modifier: Modifier = Modifier) {
+private fun FriendSearchField(
+    state: TextFieldState,
+    onSearch: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
   val containerColor = CardDefaults.cardColors().containerColor
   SearchBarDefaults.InputField(
       state = state,
-      onSearch = {},
+      onSearch = onSearch,
       expanded = false,
       onExpandedChange = {},
       modifier = modifier.fillMaxWidth().testTag(FriendListTestTags.SEARCH_FIELD),
@@ -394,11 +551,14 @@ object FriendListTestTags {
   const val SEARCH_FIELD = "friend_list_search_field"
   const val SEARCH_CLEAR_BUTTON = "friend_list_search_clear_button"
   const val EMPTY_MESSAGE = "friend_list_empty_message"
+  const val CODE_LOADING = "friend_list_code_loading"
+  const val CODE_NOT_FOUND = "friend_list_code_not_found"
+  const val CODE_RESULT_CARD = "friend_list_code_result_card"
 }
 
 /** Previews the friend list screen in Android Studio. */
 @Preview(showBackground = true)
 @Composable
 internal fun FriendListScreenPreview() {
-  ArtistaTheme { FriendListScreen(onBackClick = {}) }
+  ArtistaTheme { FriendListScreenContent(uiState = FriendListUiState(), onBackClick = {}) }
 }

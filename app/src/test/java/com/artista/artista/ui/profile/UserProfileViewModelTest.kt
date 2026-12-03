@@ -181,6 +181,46 @@ class UserProfileViewModelTest {
     assertEquals("Bob", userRepository.storedUser(UID)?.userName)
   }
 
+  /** Checks that the friend code is the signed-in user's id, so it needs no profile to load. */
+  @Test
+  fun signIn_whenLoadFails_stillExposesFriendCode() {
+    userRepository.readFailure = AppException.Network()
+
+    signIn()
+
+    assertEquals(UID, viewModel.uiState.value.friendCode)
+  }
+
+  /** Checks that signing in as another user replaces the friend code with theirs. */
+  @Test
+  fun signIn_asAnotherUser_exposesTheirFriendCode() {
+    signIn()
+
+    authRepository.setAuthState(FakeAuthUser(OTHER_UID))
+    runPendingCoroutines()
+
+    assertEquals(OTHER_UID, viewModel.uiState.value.friendCode)
+  }
+
+  /** Checks that signing out clears the friend code, so the share button disappears. */
+  @Test
+  fun signOut_clearsFriendCode() {
+    signIn()
+
+    authRepository.setAuthState(null)
+    runPendingCoroutines()
+
+    assertNull(viewModel.uiState.value.friendCode)
+  }
+
+  /** Checks that displaying a given user also exposes their friend code. */
+  @Test
+  fun setUser_exposesFriendCode() {
+    viewModel.setUser(userNamed("Alice"))
+
+    assertEquals(UID, viewModel.uiState.value.friendCode)
+  }
+
   /** Checks that signing out clears the username of the user who left. */
   @Test
   fun signOut_clearsUsername() {

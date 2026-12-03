@@ -6,7 +6,6 @@ import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.error.translateFirestoreErrors
 import com.artista.artista.model.map.Location
-import com.artista.artista.model.user.USER_COLLECTION_PATH
 import com.artista.artista.model.user.UserId
 import com.artista.artista.resources.C
 import com.google.firebase.Firebase
@@ -196,7 +195,7 @@ class SavedArtworksRepositoryFirestore(
 
   /** Returns the saved-artworks collection of the specified user. */
   private fun savedArtworksCollection(userId: String) =
-      db.collection(USER_COLLECTION_PATH)
+      db.collection(C.Constants.USER_COLLECTION_PATH)
           .document(userId)
           .collection(C.Constants.SAVED_ARTWORKS_COLLECTION_PATH)
 

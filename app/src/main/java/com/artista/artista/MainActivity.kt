@@ -47,6 +47,7 @@ import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.artwork.createArtworkImageLoader
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthRepositoryProvider
+import com.artista.artista.model.friends.FriendRepositoryProvider
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.AddressRepository
@@ -68,6 +69,7 @@ import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.GoogleCredentialProvider
 import com.artista.artista.ui.authentication.rememberGoogleCredentialProvider
 import com.artista.artista.ui.friends.FriendListScreen
+import com.artista.artista.ui.friends.FriendListViewModel
 import com.artista.artista.ui.location.hasUserLocationPermissions
 import com.artista.artista.ui.map.MapScreen
 import com.artista.artista.ui.map.MapViewModel
@@ -429,6 +431,15 @@ fun ArtistaNavHost(
       composable(Screen.FriendList.route) {
         FriendListScreen(
             onBackClick = { navigationActions.goBack() },
+            friendListViewModel =
+                viewModel(
+                    factory =
+                        FriendListViewModel.provideFactory(
+                            authRepository = AuthRepositoryProvider.repository,
+                            userRepository = UserRepositoryProvider.repository,
+                            friendRepository = FriendRepositoryProvider.repository,
+                        )
+                ),
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
         )
       }

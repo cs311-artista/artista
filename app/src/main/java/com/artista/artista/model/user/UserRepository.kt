@@ -45,6 +45,7 @@ interface UserRepository {
    *
    * @param userId The unique identifier of the user to retrieve.
    * @return The User object with this specific id.
+   * @throws AppException.InvalidInput if [userId] is not a valid user id, see [requireValidUserId].
    * @throws AppException.NotFound if the user is not found.
    */
   suspend fun getUser(userId: UserId): User

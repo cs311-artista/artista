@@ -2,6 +2,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.profile
 
+import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
@@ -48,6 +49,7 @@ import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
 import com.artista.artista.utils.userNamed
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -428,6 +430,44 @@ class UserProfileScreenTest {
         .performClick()
 
     assertTrue(friendsOpened)
+  }
+
+  /** Verifies that the button sharing the friend code is shown, and described, for a user. */
+  @Test
+  fun shareFriendCodeButton_withUser_isDisplayed() {
+    setProfileContentFor(userNamed("Alice"))
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.SHARE_FRIEND_CODE_BUTTON)
+        .assertIsDisplayed()
+        .assertContentDescriptionEquals(string(R.string.profile_friend_code_share))
+  }
+
+  /** Verifies that the button is hidden while there is no code to share, e.g. when signed out. */
+  @Test
+  fun shareFriendCodeButton_withoutUser_isHidden() {
+    setProfileContent()
+
+    composeTestRule.onNodeWithTag(UserProfileTestTags.SHARE_FRIEND_CODE_BUTTON).assertDoesNotExist()
+  }
+
+  /** Verifies that the button copies the user's friend code, their id, to the clipboard. */
+  @Test
+  fun shareFriendCodeButton_click_copiesFriendCode() {
+    val user = userNamed("Alice")
+    setProfileContentFor(user)
+
+    composeTestRule.onNodeWithTag(UserProfileTestTags.SHARE_FRIEND_CODE_BUTTON).performClick()
+    composeTestRule.waitForIdle()
+
+    // Read on the main thread, from the focused activity: Android refuses clipboard reads to apps
+    // in the background.
+    var copied: CharSequence? = null
+    composeTestRule.runOnUiThread {
+      val clipboard = composeTestRule.activity.getSystemService(ClipboardManager::class.java)
+      copied = clipboard.primaryClip?.getItemAt(0)?.text
+    }
+    assertEquals(user.uid, copied.toString())
   }
 
   /**

@@ -2,6 +2,9 @@
 package com.artista.artista.ui.friends
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -11,20 +14,33 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.R
+import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
+import com.artista.artista.model.error.AppException
+import com.artista.artista.model.friends.FriendRepositoryLocal
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
+import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -115,7 +131,9 @@ class FriendListScreenTest {
   @Test
   fun landing_hintIsNotReplayedAfterRestore() {
     val restorationTester = StateRestorationTester(composeTestRule)
-    restorationTester.setContent { ArtistaTheme { FriendListScreen(onBackClick = {}) } }
+    restorationTester.setContent {
+      ArtistaTheme { FriendListScreenContent(uiState = FriendListUiState(), onBackClick = {}) }
+    }
     // Waiting for idle does not run the hint's delays, so the first hint is played to its end
     // explicitly; otherwise it would still be pending and show the bar after the restore.
     composeTestRule.mainClock.advanceTimeBy(FULL_HINT_DURATION_MS)
@@ -184,7 +202,7 @@ class FriendListScreenTest {
     setContent()
     pullDown()
 
-    composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).performTouchInput {
+    composeTestRule.onNodeWithTag(FriendListTestTags.CONTENT).performTouchInput {
       swipeUp(startY = centerY, endY = top)
     }
 
@@ -233,7 +251,10 @@ class FriendListScreenTest {
     performCustomAction(string(R.string.friends_search_placeholder))
     composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsDisplayed()
 
-    performCustomAction(string(R.string.friends_search_close))
+    performCustomAction(
+        string(R.string.friends_search_close),
+        onTag = FriendListTestTags.SEARCH_FIELD,
+    )
     composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertDoesNotExist()
   }
 
@@ -265,19 +286,198 @@ class FriendListScreenTest {
     composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_CLEAR_BUTTON).assertDoesNotExist()
   }
 
+  /** Verifies that the keyboard's search key submits the code and hides the keyboard. */
+  @Test
+  fun searchKey_submitsCodeAndDropsFocus() {
+    var submitted: String? = null
+    setContent(onSubmitCode = { submitted = it })
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performTextInput("abc123")
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performImeAction()
+
+    composeTestRule.runOnIdle { assertEquals("abc123", submitted) }
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsNotFocused()
+  }
+
+  /** Verifies that emptying the field forgets the result of the code that was in it. */
+  @Test
+  fun clearButton_forgetsTheResult() {
+    var clears = 0
+    setContent(onClearCode = { clears++ })
+    pullDown()
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performTextInput("abc123")
+    val clearsBefore = composeTestRule.runOnIdle { clears }
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_CLEAR_BUTTON).performClick()
+
+    composeTestRule.runOnIdle { assertEquals(clearsBefore + 1, clears) }
+  }
+
+  /** Verifies that nothing is shown below the open bar before a code is submitted. */
+  @Test
+  fun searchOpen_withoutCode_showsNothingBelow() {
+    setContent()
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_RESULT_CARD).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_NOT_FOUND).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_LOADING).assertDoesNotExist()
+  }
+
+  /** Verifies that a loading indicator is shown while the code is looked up. */
+  @Test
+  fun searchOpen_whileLoading_showsLoadingIndicator() {
+    uiState = FriendListUiState(codeResult = FriendCodeResult.Loading)
+    setContent()
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_LOADING).assertIsDisplayed()
+  }
+
+  /** Verifies that a code nobody has shows the not found message. */
+  @Test
+  fun searchOpen_withUnknownCode_showsNotFoundMessage() {
+    uiState = FriendListUiState(codeResult = FriendCodeResult.NotFound)
+    setContent()
+    pullDown()
+
+    composeTestRule
+        .onNodeWithTag(FriendListTestTags.CODE_NOT_FOUND)
+        .assertIsDisplayed()
+        .assertTextEquals(string(R.string.friends_code_not_found))
+  }
+
+  /** Verifies that a user found shows their card with an add button that reports taps. */
+  @Test
+  fun searchOpen_withAddableUser_showsCardWithAddButton() {
+    var addClicks = 0
+    uiState = FriendListUiState(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = true))
+    setContent(onAddClick = { addClicks++ })
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_RESULT_CARD).assertIsDisplayed()
+    composeTestRule.onNodeWithText(FOUND_USER.userName!!).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithContentDescription(string(R.string.friend_card_add, FOUND_USER.userName!!))
+        .performClick()
+
+    composeTestRule.runOnIdle { assertEquals(1, addClicks) }
+  }
+
+  /** Verifies that a user who cannot be added, e.g. already a friend, has no add button. */
+  @Test
+  fun searchOpen_withUserNotAddable_showsCardWithoutButton() {
+    uiState = FriendListUiState(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = false))
+    setContent()
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_RESULT_CARD).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendCardTestTags.ACTION).assertDoesNotExist()
+  }
+
+  /** Verifies that the result is only shown while the bar is open, the message otherwise. */
+  @Test
+  fun closingSearch_hidesResultAndShowsMessage() {
+    uiState = FriendListUiState(codeResult = FriendCodeResult.NotFound)
+    setContent()
+    pullDown()
+    composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertDoesNotExist()
+
+    composeTestRule.runOnUiThread {
+      composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+    }
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_NOT_FOUND).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertIsDisplayed()
+  }
+
   /**
-   * Runs the accessibility action with the given label on the message area, on the main thread.
+   * Verifies that a failed lookup, e.g. offline, reaches the screen: it shows the error, then
+   * clears it so it is not shown again, and nothing is left below the bar.
+   */
+  @Test
+  fun failedLookup_withViewModel_showsErrorOnce() {
+    val userRepository = FakeUserRepository().apply { readFailure = AppException.Network() }
+    val viewModel =
+        FriendListViewModel(
+            FakeAuthRepository(FakeAuthUser(OWN_ID)),
+            userRepository,
+            FriendRepositoryLocal(currentUserId = { OWN_ID }),
+        )
+    composeTestRule.setContent {
+      ArtistaTheme { FriendListScreen(onBackClick = {}, friendListViewModel = viewModel) }
+    }
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performTextInput(FOUND_USER.uid)
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performImeAction()
+
+    // The lookup failed once it has read the profile and the loading state is gone.
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      userRepository.readCount == 1 && viewModel.uiState.value.codeResult == FriendCodeResult.None
+    }
+    // The message was set by the failure, so it being gone means the screen showed and cleared it.
+    composeTestRule.runOnIdle { assertNull(viewModel.uiState.value.errorMessageResId) }
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_RESULT_CARD).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_NOT_FOUND).assertDoesNotExist()
+  }
+
+  /**
+   * Verifies the whole flow with the ViewModel: a submitted code shows the user it belongs to, and
+   * adding them removes the add button.
+   */
+  @Test
+  fun submittingCodeThenAdding_withViewModel_addsTheUser() {
+    val userRepository = UserRepositoryLocal()
+    val friendRepository = FriendRepositoryLocal(currentUserId = { OWN_ID })
+    runBlocking { userRepository.createUser(FOUND_USER) }
+    val viewModel =
+        FriendListViewModel(
+            FakeAuthRepository(FakeAuthUser(OWN_ID)),
+            userRepository,
+            friendRepository,
+        )
+    composeTestRule.setContent {
+      ArtistaTheme { FriendListScreen(onBackClick = {}, friendListViewModel = viewModel) }
+    }
+    pullDown()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performTextInput(FOUND_USER.uid)
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).performImeAction()
+    val addDescription = string(R.string.friend_card_add, FOUND_USER.userName!!)
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.onAllNodesWithContentDescription(addDescription).fetchSemanticsNodes().size ==
+          1
+    }
+    composeTestRule.onNodeWithContentDescription(addDescription).performClick()
+
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule
+          .onAllNodesWithContentDescription(addDescription)
+          .fetchSemanticsNodes()
+          .isEmpty()
+    }
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_RESULT_CARD).assertIsDisplayed()
+    assertTrue(runBlocking { friendRepository.isFriend(FOUND_USER.uid) })
+  }
+
+  /**
+   * Runs the accessibility action with the given label on the given node, on the main thread.
    *
    * Screen readers run actions on the main thread. performCustomAccessibilityActionWithLabel runs
    * them on the test thread instead, where closing the search crashes, since clearing the focus
    * touches the Android views.
    *
    * @param label label of the action to run
+   * @param onTag tag of the node offering the action: the message offers to open the search, the
+   *   search field to close it
    */
-  private fun performCustomAction(label: String) {
+  private fun performCustomAction(label: String, onTag: String = FriendListTestTags.EMPTY_MESSAGE) {
     val action =
         composeTestRule
-            .onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE)
+            .onNodeWithTag(onTag)
             .fetchSemanticsNode()
             .config[SemanticsActions.CustomActions]
             .single { it.label == label }
@@ -291,15 +491,38 @@ class FriendListScreenTest {
     }
   }
 
-  private fun setContent(onBackClick: () -> Unit = {}, onTabSelected: (Tab) -> Unit = {}) {
+  /** State the screen shows; set before [setContent], or changed during a test. */
+  private var uiState by mutableStateOf(FriendListUiState())
+
+  private fun setContent(
+      onBackClick: () -> Unit = {},
+      onTabSelected: (Tab) -> Unit = {},
+      onSubmitCode: (String) -> Unit = {},
+      onClearCode: () -> Unit = {},
+      onAddClick: () -> Unit = {},
+  ) {
     composeTestRule.setContent {
-      ArtistaTheme { FriendListScreen(onBackClick = onBackClick, onTabSelected = onTabSelected) }
+      ArtistaTheme {
+        FriendListScreenContent(
+            uiState = uiState,
+            onBackClick = onBackClick,
+            onSubmitCode = onSubmitCode,
+            onClearCode = onClearCode,
+            onAddClick = onAddClick,
+            onTabSelected = onTabSelected,
+        )
+      }
     }
   }
 
-  private fun string(resId: Int): String = composeTestRule.activity.getString(resId)
+  private fun string(resId: Int, vararg args: Any): String =
+      composeTestRule.activity.getString(resId, *args)
 
   private companion object {
+    const val OWN_ID = "own-user"
+    val FOUND_USER =
+        User(uid = "found-user", userName = "Claude Monet", preference = UserPreference())
+
     /** Time for the landing hint to play entirely, with a margin for the last frames. */
     const val FULL_HINT_DURATION_MS =
         SEARCH_HINT_START_DELAY_MS + SEARCH_HINT_HOLD_MS + SEARCH_REVEAL_ANIMATION_MS * 2L + 100L

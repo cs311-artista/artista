@@ -177,6 +177,14 @@ class UserRepositoryLocalTest {
     assertRepositoryThrows<AppException.NotFound> { repository.getUser("unknown") }
   }
 
+  /** Checks that an id that would change a Firestore path is rejected, as Firestore does. */
+  @Test
+  fun getUser_withPathInId_throwsInvalidInput() = runTest {
+    val repository = UserRepositoryLocal()
+
+    assertRepositoryThrows<AppException.InvalidInput> { repository.getUser("user-1/other") }
+  }
+
   @Test
   fun updateUserThenGetUserReturnsTheUpdatedUser() = runTest {
     val repository = UserRepositoryLocal()

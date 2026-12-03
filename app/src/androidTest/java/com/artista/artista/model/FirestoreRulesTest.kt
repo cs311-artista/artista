@@ -2,11 +2,13 @@
 package com.artista.artista.model
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.artista.artista.model.user.USER_COLLECTION_PATH
 import com.artista.artista.resources.C
 import com.artista.artista.utils.FirebaseEmulator
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.util.Date
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.test.runTest
@@ -137,7 +139,7 @@ class FirestoreRulesTest {
   fun signedInUserCannotListAllProfiles() = runTest {
     seedOtherUserProfile()
 
-    assertPermissionDenied { firestore.collection(USER_COLLECTION_PATH).get().await() }
+    assertPermissionDenied { firestore.collection(C.Constants.USER_COLLECTION_PATH).get().await() }
   }
 
   /** Checks that a signed-out user cannot read a profile. */
@@ -201,6 +203,116 @@ class FirestoreRulesTest {
     assertPermissionDenied { savedArtwork(OTHER_USER_ID).set(mapOf("uid" to ARTWORK_ID)).await() }
   }
 
+  /** Checks that a user can add, read, list and remove their own friends. */
+  @Test
+  fun ownerCanAddReadAndRemoveTheirFriends() = runTest {
+    seedOtherUserProfile()
+
+    friend(ownerId, OTHER_USER_ID).set(friendData(OTHER_USER_ID)).await()
+    assertTrue(friend(ownerId, OTHER_USER_ID).get().await().exists())
+    val listed = friend(ownerId, OTHER_USER_ID).parent.get().await().documents.map { it.id }
+    assertEquals(listOf(OTHER_USER_ID), listed)
+
+    friend(ownerId, OTHER_USER_ID).delete().await()
+
+    assertFalse(friend(ownerId, OTHER_USER_ID).get().await().exists())
+  }
+
+  /**
+   * Checks that a friend cannot be added a second time: the write over the existing friend is
+   * refused, and the time they were first added is kept.
+   */
+  @Test
+  fun ownerCannotAddTheSameFriendAgain() = runTest {
+    seedOtherUserProfile()
+    friend(ownerId, OTHER_USER_ID).set(friendData(OTHER_USER_ID)).await()
+    val firstAddedAt = friend(ownerId, OTHER_USER_ID).get().await().getTimestamp("addedAt")
+    assertNotNull(firstAddedAt)
+
+    assertPermissionDenied { friend(ownerId, OTHER_USER_ID).set(friendData(OTHER_USER_ID)).await() }
+
+    val addedAt = friend(ownerId, OTHER_USER_ID).get().await().getTimestamp("addedAt")
+    assertEquals(firstAddedAt, addedAt)
+  }
+
+  /** Checks that a user cannot add themselves, even with an existing profile. */
+  @Test
+  fun ownerCannotAddThemselvesAsFriend() = runTest {
+    profile(ownerId).set(profileData(ownerId)).await()
+
+    assertPermissionDenied { friend(ownerId, ownerId).set(friendData(ownerId)).await() }
+  }
+
+  /** Checks that only users with a profile can be added. */
+  @Test
+  fun ownerCannotAddAUserWithoutProfile() = runTest {
+    assertPermissionDenied { friend(ownerId, OTHER_USER_ID).set(friendData(OTHER_USER_ID)).await() }
+  }
+
+  /** Checks that a friend document cannot hold fields other than the ones the app stores. */
+  @Test
+  fun ownerCannotStoreOtherFieldsInAFriend() = runTest {
+    seedOtherUserProfile()
+
+    assertPermissionDenied {
+      friend(ownerId, OTHER_USER_ID).set(friendData(OTHER_USER_ID) + ("note" to "anything")).await()
+    }
+  }
+
+  /** Checks that the uid field of a friend must name the friend the document is for. */
+  @Test
+  fun ownerCannotStoreAMismatchedFriendUid() = runTest {
+    seedOtherUserProfile()
+
+    assertPermissionDenied { friend(ownerId, OTHER_USER_ID).set(friendData(ownerId)).await() }
+  }
+
+  /** Checks that the time of adding is the server's, not one chosen by the client. */
+  @Test
+  fun ownerCannotChooseTheTimeAFriendWasAdded() = runTest {
+    seedOtherUserProfile()
+
+    assertPermissionDenied {
+      friend(ownerId, OTHER_USER_ID)
+          .set(mapOf("uid" to OTHER_USER_ID, "addedAt" to Timestamp(Date(0))))
+          .await()
+    }
+  }
+
+  /** Checks that a signed-in user can neither read nor list another user's friends. */
+  @Test
+  fun signedInUserCannotReadAnotherUsersFriends() = runTest {
+    seedOtherUserFriend()
+
+    assertPermissionDenied { friend(OTHER_USER_ID, ownerId).get().await() }
+    assertPermissionDenied { friend(OTHER_USER_ID, ownerId).parent.get().await() }
+  }
+
+  /** Checks that a signed-in user cannot add friends for another user, even themselves. */
+  @Test
+  fun signedInUserCannotWriteAnotherUsersFriends() = runTest {
+    profile(ownerId).set(profileData(ownerId)).await()
+
+    assertPermissionDenied { friend(OTHER_USER_ID, ownerId).set(friendData(ownerId)).await() }
+  }
+
+  /** Checks that a signed-in user cannot remove a friend of another user. */
+  @Test
+  fun signedInUserCannotDeleteAnotherUsersFriend() = runTest {
+    seedOtherUserFriend()
+
+    assertPermissionDenied { friend(OTHER_USER_ID, ownerId).delete().await() }
+  }
+
+  /** Checks that a signed-out user cannot read any friends. */
+  @Test
+  fun signedOutUserCannotReadFriends() = runTest {
+    seedOtherUserFriend()
+    auth.signOut()
+
+    assertPermissionDenied { friend(OTHER_USER_ID, ownerId).get().await() }
+  }
+
   /** Checks that a collection without its own rule is denied, so no catch-all rule remains. */
   @Test
   fun collectionsWithoutARuleAreDenied() = runTest {
@@ -216,7 +328,7 @@ class FirestoreRulesTest {
    * @return the reference to `Users/{uid}`
    */
   private fun profile(uid: String): DocumentReference =
-      firestore.collection(USER_COLLECTION_PATH).document(uid)
+      firestore.collection(C.Constants.USER_COLLECTION_PATH).document(uid)
 
   /**
    * Returns the reference of one saved artwork of a user.
@@ -226,6 +338,25 @@ class FirestoreRulesTest {
    */
   private fun savedArtwork(uid: String): DocumentReference =
       profile(uid).collection(C.Constants.SAVED_ARTWORKS_COLLECTION_PATH).document(ARTWORK_ID)
+
+  /**
+   * Returns the reference of one friend of a user.
+   *
+   * @param uid id of the user whose friend it is
+   * @param friendId id of the friend
+   * @return the reference to `Users/{uid}/friends/{friendId}`
+   */
+  private fun friend(uid: String, friendId: String): DocumentReference =
+      profile(uid).collection(C.Constants.FRIENDS_COLLECTION_PATH).document(friendId)
+
+  /**
+   * Builds the fields of a valid friend document.
+   *
+   * @param uid value of the stored uid field
+   * @return the friend fields, shaped like the ones `FriendRepositoryFirestore` writes
+   */
+  private fun friendData(uid: String): Map<String, Any> =
+      mapOf("uid" to uid, "addedAt" to FieldValue.serverTimestamp())
 
   /**
    * Builds the fields of a valid profile.
@@ -244,7 +375,7 @@ class FirestoreRulesTest {
   /** Stores the other user's profile, which the signed-in user may not write themselves. */
   private fun seedOtherUserProfile() {
     FirebaseEmulator.createDocumentBypassingRules(
-        USER_COLLECTION_PATH,
+        C.Constants.USER_COLLECTION_PATH,
         OTHER_USER_ID,
         """{"uid":{"stringValue":"$OTHER_USER_ID"}}""",
     )
@@ -253,9 +384,18 @@ class FirestoreRulesTest {
   /** Stores one saved artwork of the other user, which the signed-in user may not write. */
   private fun seedOtherUserSavedArtwork() {
     FirebaseEmulator.createDocumentBypassingRules(
-        "$USER_COLLECTION_PATH/$OTHER_USER_ID/${C.Constants.SAVED_ARTWORKS_COLLECTION_PATH}",
+        "${C.Constants.USER_COLLECTION_PATH}/$OTHER_USER_ID/${C.Constants.SAVED_ARTWORKS_COLLECTION_PATH}",
         ARTWORK_ID,
         """{"uid":{"stringValue":"$ARTWORK_ID"}}""",
+    )
+  }
+
+  /** Stores the signed-in user as a friend of the other user, which only the other user may do. */
+  private fun seedOtherUserFriend() {
+    FirebaseEmulator.createDocumentBypassingRules(
+        "${C.Constants.USER_COLLECTION_PATH}/$OTHER_USER_ID/${C.Constants.FRIENDS_COLLECTION_PATH}",
+        ownerId,
+        """{"uid":{"stringValue":"$ownerId"}}""",
     )
   }
 

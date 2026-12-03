@@ -53,8 +53,12 @@ object C {
     const val DEFAULT_MAP_ZOOM = 12f
     const val DEFAULT_MAP_LAT = 46.5197
     const val DEFAULT_MAP_LONG = 6.6323
+    /** Firestore collection containing the user profiles. */
+    const val USER_COLLECTION_PATH = "Users"
     /** Firestore subcollection containing a user's saved artworks. */
     const val SAVED_ARTWORKS_COLLECTION_PATH = "saved_artworks"
+    /** Firestore subcollection containing the friends of a user. */
+    const val FRIENDS_COLLECTION_PATH = "friends"
     val DEFAULT_MAP_POSITION =
         CameraPosition.fromLatLngZoom(LatLng(DEFAULT_MAP_LAT, DEFAULT_MAP_LONG), DEFAULT_MAP_ZOOM)
   }

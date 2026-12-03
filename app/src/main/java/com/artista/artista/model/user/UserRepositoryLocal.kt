@@ -23,6 +23,8 @@ class UserRepositoryLocal : UserRepository {
   }
 
   override suspend fun getUser(userId: UserId): User {
+    // Rejects the same ids as Firestore, so tests using this repository see the same errors.
+    requireValidUserId(userId)
     return users[userId] ?: throw AppException.NotFound("No user with uid $userId was found")
   }
 
