@@ -38,12 +38,124 @@ class FriendListViewModelTest {
   fun setUp() {
     userRepository.store(OWN_USER)
     userRepository.store(OTHER_USER)
-    viewModel =
-        FriendListViewModel(
-            FakeAuthRepository(FakeAuthUser(OWN_ID)),
-            userRepository,
-            friendRepository,
-        )
+    userRepository.store(THIRD_USER)
+    createViewModel()
+  }
+
+  /** Checks that the friends are loading right after the screen opens. */
+  @Test
+  fun init_isLoadingFriends() {
+    assertEquals(FriendsList.Loading, friendsList())
+  }
+
+  /** Checks that a user without friends gets an empty list, for the empty message. */
+  @Test
+  fun init_withoutFriends_loadsAnEmptyList() {
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(emptyList()), friendsList())
+  }
+
+  /** Checks that the friends are loaded with their profiles, the most recently added first. */
+  @Test
+  fun init_loadsFriendsWithTheirProfilesNewestFirst() {
+    friendRepository.friends += listOf(OTHER_ID, THIRD_ID)
+    createViewModel()
+
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(THIRD_USER, OTHER_USER)), friendsList())
+  }
+
+  /** Checks that the order is kept even when a profile that comes first takes longer to load. */
+  @Test
+  fun init_withSlowProfile_keepsTheOrder() {
+    friendRepository.friends += listOf(OTHER_ID, THIRD_ID)
+    userRepository.readDelays[THIRD_ID] = 1_000
+    createViewModel()
+
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(THIRD_USER, OTHER_USER)), friendsList())
+  }
+
+  /** Checks that a friend whose profile no longer exists is left out, not shown empty. */
+  @Test
+  fun init_withDeletedFriend_leavesThemOut() {
+    friendRepository.friends += listOf(OTHER_ID, "deleted-user")
+    createViewModel()
+
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(OTHER_USER)), friendsList())
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that a failed load puts the list in error and shows why. */
+  @Test
+  fun init_whenFriendsCannotBeLoaded_showsError() {
+    friendRepository.getFailure = AppException.Network()
+    createViewModel()
+
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Error, friendsList())
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that a profile failing to load for another reason than deletion fails the list. */
+  @Test
+  fun init_whenAProfileCannotBeLoaded_showsError() {
+    friendRepository.friends += OTHER_ID
+    userRepository.readFailure = AppException.Network()
+    createViewModel()
+
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Error, friendsList())
+  }
+
+  /** Checks that loading again after a failure, e.g. back online, shows the friends. */
+  @Test
+  fun loadFriends_afterError_retries() {
+    friendRepository.friends += OTHER_ID
+    friendRepository.getFailure = AppException.Network()
+    createViewModel()
+    runPendingCoroutines()
+
+    friendRepository.getFailure = null
+    viewModel.loadFriends()
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(OTHER_USER)), friendsList())
+  }
+
+  /** Checks that a friend added by code shows up first in the list, without loading it again. */
+  @Test
+  fun addFoundUser_putsTheNewFriendFirstInTheList() {
+    friendRepository.friends += THIRD_ID
+    createViewModel()
+    submit(OTHER_ID)
+    val readsBefore = userRepository.readCount
+
+    viewModel.addFoundUser()
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(OTHER_USER, THIRD_USER)), friendsList())
+    assertEquals(readsBefore, userRepository.readCount)
+  }
+
+  /** Checks that adding a friend leaves a list in error as it is, for the retry to load it. */
+  @Test
+  fun addFoundUser_whenListInError_keepsTheError() {
+    friendRepository.getFailure = AppException.Network()
+    createViewModel()
+    submit(OTHER_ID)
+
+    viewModel.addFoundUser()
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Error, friendsList())
   }
 
   /** Checks that a code of another user finds them, with the add button. */
@@ -288,6 +400,18 @@ class FriendListViewModelTest {
 
   private fun result(): FriendCodeResult = viewModel.uiState.value.codeResult
 
+  private fun friendsList(): FriendsList = viewModel.uiState.value.friendsList
+
+  /** Builds the ViewModel, which starts loading the friends the repositories hold at that time. */
+  private fun createViewModel() {
+    viewModel =
+        FriendListViewModel(
+            FakeAuthRepository(FakeAuthUser(OWN_ID)),
+            userRepository,
+            friendRepository,
+        )
+  }
+
   private fun runPendingCoroutines() {
     mainDispatcherRule.testDispatcher.scheduler.advanceUntilIdle()
   }
@@ -307,6 +431,9 @@ class FriendListViewModelTest {
 
     /** When set, checking whether a user is a friend throws it instead of answering. */
     var isFriendFailure: Throwable? = null
+
+    /** When set, listing the friends throws it. */
+    var getFailure: Throwable? = null
 
     /** When set, adding waits for it to complete before adding. */
     var addGate: CompletableDeferred<Unit>? = null
@@ -329,7 +456,11 @@ class FriendListViewModelTest {
       return friendId in friends
     }
 
-    override suspend fun getFriends(): List<UserId> = friends.toList()
+    // Newest first, as the real repositories: the last one added comes first.
+    override suspend fun getFriends(): List<UserId> {
+      getFailure?.let { throw it }
+      return friends.toList().asReversed()
+    }
   }
 
   private companion object {
@@ -337,5 +468,8 @@ class FriendListViewModelTest {
     const val OTHER_ID = "other-user"
     val OWN_USER = User(uid = OWN_ID, userName = "Me", preference = UserPreference())
     val OTHER_USER = User(uid = OTHER_ID, userName = "Claude Monet", preference = UserPreference())
+    const val THIRD_ID = "third-user"
+    val THIRD_USER =
+        User(uid = THIRD_ID, userName = "Berthe Morisot", preference = UserPreference())
   }
 }
