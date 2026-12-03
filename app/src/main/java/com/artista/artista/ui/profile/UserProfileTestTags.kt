@@ -71,4 +71,7 @@ object UserProfileTestTags {
 
   /** Tag identifying the button opening the user's friend list. */
   const val FRIENDS_BUTTON = "user_profile_friends_button"
+
+  /** Tag identifying the button copying the user's friend code, next to the title. */
+  const val SHARE_FRIEND_CODE_BUTTON = "user_profile_share_friend_code_button"
 }
