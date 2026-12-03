@@ -193,12 +193,13 @@ class SearchScreenViewModel(
    * @author IJJA3141
    */
   fun onSearchSubmitted(query: String) {
+    submitSearch(query, _uiState.value.selectedTab)
+  }
+
+  private fun submitSearch(query: String, tab: SearchTab) {
     if (query.isBlank()) return
 
-    // Captured now: the user may switch tab while the request is running.
-    val state = _uiState.value
-    val tab = state.selectedTab
-    val typeValues = state.typeValues
+    val typeValues = _uiState.value.typeValues
 
     cancelSuggestions()
     val slot = searchSlots.getValue(tab)
@@ -279,17 +280,23 @@ class SearchScreenViewModel(
   /**
    * Switches between searching artworks and artists.
    *
-   * Searches keep running in the background; each tab shows its own loading state and results.
+   * When suggestions are closed, switching tabs submits the current query on the new tab. Searches
+   * already running on the other tab continue in the background.
    *
    * @param tab tab to select
    * @author IJJA3141
    */
   fun onSearchTabSelected(tab: SearchTab) {
-    if (_uiState.value.selectedTab == tab) return
+    val state = _uiState.value
+    if (state.selectedTab == tab) return
 
     cancelSuggestions()
     updateState { it.copy(selectedTab = tab) }
-    if (_uiState.value.isSuggesting) refreshSuggestions(debounce = false)
+    if (state.isSuggesting) {
+      refreshSuggestions(debounce = false)
+    } else {
+      submitSearch(state.query, tab)
+    }
   }
 
   /**

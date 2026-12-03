@@ -737,17 +737,33 @@ class SearchScreenViewModelTest {
   // region Tabs
 
   @Test
-  fun onSearchTabSelected_keepsRunningSearchOfTheOtherTab() = runTest {
+  fun onSearchTabSelected_submitsQueryOnNewTabAndKeepsOtherSearchRunning() = runTest {
     val results = CompletableDeferred<List<Artwork>>()
+    val artworkQueries = mutableListOf<String>()
+    val artistQueries = mutableListOf<String>()
     val viewModel =
-        createViewModel(wikiDataRepository = wikiRepositoryWithArtworkSearch { results.await() })
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onArtworksFromQuery = { query ->
+                      artworkQueries += query
+                      results.await()
+                    },
+                    onArtistsFromQuery = { query ->
+                      artistQueries += query
+                      emptyList()
+                    },
+                )
+        )
 
     advanceUntilIdle()
     viewModel.onSearchSubmitted("star")
     advanceUntilIdle()
     viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
 
-    // The artists tab has nothing running, but the artwork search must survive the switch.
+    assertEquals(listOf("star"), artistQueries)
+    assertTrue(SearchTab.ARTISTS in viewModel.uiState.value.searchedTabs)
     assertFalse(viewModel.uiState.value.isLoading)
     assertEquals(setOf(SearchTab.ARTWORKS), viewModel.uiState.value.loadingTabs)
 
@@ -755,12 +771,61 @@ class SearchScreenViewModelTest {
     advanceUntilIdle()
 
     assertEquals(listOf(SearchTestData.starryNight), viewModel.uiState.value.resultArtworks)
-    assertFalse(viewModel.uiState.value.hasAlreadySearched)
+    assertTrue(viewModel.uiState.value.hasAlreadySearched)
 
     viewModel.onSearchTabSelected(SearchTab.ARTWORKS)
+    advanceUntilIdle()
 
     assertFalse(viewModel.uiState.value.isLoading)
     assertTrue(viewModel.uiState.value.hasAlreadySearched)
+    assertEquals(listOf("star", "star"), artworkQueries)
+  }
+
+  @Test
+  fun onSearchTabSelected_withBlankQuery_doesNotSubmitSearch() = runTest {
+    val artistQueries = mutableListOf<String>()
+    val viewModel =
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onArtistsFromQuery = { query ->
+                      artistQueries += query
+                      emptyList()
+                    }
+                )
+        )
+
+    advanceUntilIdle()
+    viewModel.onSuggestingChange(false)
+    viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
+
+    assertTrue(artistQueries.isEmpty())
+    assertTrue(viewModel.uiState.value.searchedTabs.isEmpty())
+  }
+
+  @Test
+  fun onSearchTabSelected_withPaneOpenLoadsSuggestionsInsteadOfSubmitting() = runTest {
+    val artistQueries = mutableListOf<String>()
+    val viewModel =
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onArtistsFromQuery = { query ->
+                      artistQueries += query
+                      emptyList()
+                    }
+                )
+        )
+
+    advanceUntilIdle()
+    viewModel.onSearchInputChanged("star", TextRange(4))
+    advanceUntilIdle()
+    viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
+
+    assertTrue(artistQueries.isEmpty())
+    assertTrue(viewModel.uiState.value.searchedTabs.isEmpty())
   }
 
   @Test
@@ -774,6 +839,7 @@ class SearchScreenViewModelTest {
     viewModel.onSearchTabSelected(SearchTab.ARTWORKS)
     viewModel.onSearchSubmitted("star")
     viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
     assertFalse(viewModel.uiState.value.isLoading)
 
     viewModel.onSearchTabSelected(SearchTab.ARTWORKS)
@@ -820,6 +886,7 @@ class SearchScreenViewModelTest {
     assertFalse(viewModel.uiState.value.hasInvalidSearchInput)
 
     viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.hasInvalidSearchInput)
   }

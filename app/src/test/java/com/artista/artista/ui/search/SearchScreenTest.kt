@@ -421,8 +421,9 @@ class SearchScreenTest {
   }
 
   @Test
-  fun tabSwitch_keepsArtworkResultsWhenComingBack() = runTest {
-    val viewModel = createViewModel()
+  fun tabSwitch_submitsCurrentQueryAndShowsResultsForEachTab() = runTest {
+    val artist = checkNotNull(SearchTestData.starryNight.artist)
+    val viewModel = createViewModel(wikiDataRepository = wikiRepositoryWithArtists(listOf(artist)))
     advanceUntilIdle()
     viewModel.onSearchSubmitted("star")
     advanceUntilIdle()
@@ -437,6 +438,8 @@ class SearchScreenTest {
         .assert(hasText("The Starry Night"))
 
     selectTab(SearchTab.ARTISTS)
+    advanceUntilIdle()
+    composeTestRule.waitForIdle()
 
     composeTestRule
         .onAllNodesWithTag(
@@ -444,8 +447,11 @@ class SearchScreenTest {
             useUnmergedTree = true,
         )
         .assertCountEquals(0)
+    composeTestRule.onNodeWithText(artist.name).assertIsDisplayed()
 
     selectTab(SearchTab.ARTWORKS)
+    advanceUntilIdle()
+    composeTestRule.waitForIdle()
 
     composeTestRule
         .onNodeWithTag(
@@ -458,7 +464,22 @@ class SearchScreenTest {
   @Test
   fun tabSwitch_keepsArtworkSearchRunningAndShowsItsSpinnerOnlyOnThatTab() = runTest {
     val resultsGate = CompletableDeferred<Unit>()
-    val viewModel = createViewModel(wikiDataRepository = wikiRepositoryGatedBy(resultsGate))
+    val base = SearchTestData.wikiDataRepository()
+    val wikiRepository =
+        object : WikiDataRepository by base {
+          override suspend fun getArtworksFromQuery(
+              searchQuery: String,
+              typeValues: List<ArtworkType>,
+              limit: Int,
+          ): List<Artwork> {
+            resultsGate.await()
+            return base.getArtworksFromQuery(searchQuery, typeValues, limit)
+          }
+
+          override suspend fun getArtistsFromQuery(query: String, limit: Int): List<Artist> =
+              emptyList()
+        }
+    val viewModel = createViewModel(wikiDataRepository = wikiRepository)
     advanceUntilIdle()
     viewModel.onSearchSubmitted("star")
     advanceUntilIdle()
@@ -468,12 +489,16 @@ class SearchScreenTest {
     composeTestRule.onNodeWithTag(SearchScreenTestTags.SEARCH_LOADING_INDICATOR).assertIsDisplayed()
 
     selectTab(SearchTab.ARTISTS)
+    advanceUntilIdle()
+    composeTestRule.waitForIdle()
 
     composeTestRule
         .onAllNodesWithTag(SearchScreenTestTags.SEARCH_LOADING_INDICATOR)
         .assertCountEquals(0)
 
     selectTab(SearchTab.ARTWORKS)
+    advanceUntilIdle()
+    composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag(SearchScreenTestTags.SEARCH_LOADING_INDICATOR).assertIsDisplayed()
 
