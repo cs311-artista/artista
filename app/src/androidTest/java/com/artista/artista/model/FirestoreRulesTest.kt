@@ -2,7 +2,6 @@
 package com.artista.artista.model
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.artista.artista.model.user.USER_COLLECTION_PATH
 import com.artista.artista.resources.C
 import com.artista.artista.utils.FirebaseEmulator
 import com.google.firebase.firestore.DocumentReference
@@ -137,7 +136,7 @@ class FirestoreRulesTest {
   fun signedInUserCannotListAllProfiles() = runTest {
     seedOtherUserProfile()
 
-    assertPermissionDenied { firestore.collection(USER_COLLECTION_PATH).get().await() }
+    assertPermissionDenied { firestore.collection(C.Constants.USER_COLLECTION_PATH).get().await() }
   }
 
   /** Checks that a signed-out user cannot read a profile. */
@@ -216,7 +215,7 @@ class FirestoreRulesTest {
    * @return the reference to `Users/{uid}`
    */
   private fun profile(uid: String): DocumentReference =
-      firestore.collection(USER_COLLECTION_PATH).document(uid)
+      firestore.collection(C.Constants.USER_COLLECTION_PATH).document(uid)
 
   /**
    * Returns the reference of one saved artwork of a user.
@@ -244,7 +243,7 @@ class FirestoreRulesTest {
   /** Stores the other user's profile, which the signed-in user may not write themselves. */
   private fun seedOtherUserProfile() {
     FirebaseEmulator.createDocumentBypassingRules(
-        USER_COLLECTION_PATH,
+        C.Constants.USER_COLLECTION_PATH,
         OTHER_USER_ID,
         """{"uid":{"stringValue":"$OTHER_USER_ID"}}""",
     )
@@ -253,7 +252,7 @@ class FirestoreRulesTest {
   /** Stores one saved artwork of the other user, which the signed-in user may not write. */
   private fun seedOtherUserSavedArtwork() {
     FirebaseEmulator.createDocumentBypassingRules(
-        "$USER_COLLECTION_PATH/$OTHER_USER_ID/${C.Constants.SAVED_ARTWORKS_COLLECTION_PATH}",
+        "${C.Constants.USER_COLLECTION_PATH}/$OTHER_USER_ID/${C.Constants.SAVED_ARTWORKS_COLLECTION_PATH}",
         ARTWORK_ID,
         """{"uid":{"stringValue":"$ARTWORK_ID"}}""",
     )

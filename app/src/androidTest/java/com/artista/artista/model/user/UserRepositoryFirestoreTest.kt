@@ -5,6 +5,7 @@ package com.artista.artista.model.user
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.error.AppException
+import com.artista.artista.resources.C
 import com.artista.artista.utils.FirebaseEmulatedTest
 import com.artista.artista.utils.FirebaseEmulator
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
@@ -209,7 +210,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
   fun getUserThrowsWhenStoredUserIsMissingUid() = runTest {
     // The rules reject a profile without its uid, so it is written as an admin.
     FirebaseEmulator.createDocumentBypassingRules(
-        USER_COLLECTION_PATH,
+        C.Constants.USER_COLLECTION_PATH,
         testUserId,
         """{"userName":{"stringValue":"Malformed User"},""" +
             """"preference":{"mapValue":{"fields":{"artists":{"arrayValue":""" +
@@ -302,7 +303,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
 
     val stored =
         FirebaseEmulator.firestore
-            .collection(USER_COLLECTION_PATH)
+            .collection(C.Constants.USER_COLLECTION_PATH)
             .document(testUserId)
             .get()
             .await()
@@ -642,7 +643,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
    */
   private suspend fun seedRawUserDocument(data: Map<String, Any>) {
     FirebaseEmulator.firestore
-        .collection(USER_COLLECTION_PATH)
+        .collection(C.Constants.USER_COLLECTION_PATH)
         .document(testUserId)
         .set(data)
         .await()

@@ -6,6 +6,7 @@ package com.artista.artista.model.user
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.error.toAppException
 import com.artista.artista.model.error.translateFirestoreErrors
+import com.artista.artista.resources.C
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -16,9 +17,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
-
-/** The Firestore collection containing application user profiles. */
-const val USER_COLLECTION_PATH = "Users"
 
 /**
  * Firestore-backed implementation of the user repository.
@@ -33,7 +31,7 @@ const val USER_COLLECTION_PATH = "Users"
  */
 class UserRepositoryFirestore(
     private val db: FirebaseFirestore,
-    private val collectionPath: String = USER_COLLECTION_PATH,
+    private val collectionPath: String = C.Constants.USER_COLLECTION_PATH,
 ) : UserRepository {
   /**
    * Creates a user profile using the user's authentication UID as the document ID.
