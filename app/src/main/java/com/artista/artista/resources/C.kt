@@ -24,6 +24,10 @@ object C {
     const val profile_initialization_warning = "profile_initialization_warning"
   }
 
+  /**
+   * Default values used when screens and viewModels call
+   * [com.artista.artista.model.artwork.RemoteArtworkRepository.getArtworksNearLocation]
+   */
   object LocationBasedArtworkDefaults {
     const val SEARCH_RADIUS_KM = 15.0
     const val SEARCH_LIMIT = 100

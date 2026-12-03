@@ -200,7 +200,8 @@ class MapViewModel(
   private var lastRouteArtwork: Artwork? = null
   private var pendingRouteArtwork: Artwork? = null
   private var locationFailed = false
-  private var artworkLoadJob: Job? = null
+  private var remoteArtworkLoadJob: Job? = null
+  private var savedArtworkLoadJob: Job? = null
   private val _hasArrived = MutableStateFlow(false)
 
   /** Exposes the latest map state for reactive UI rendering. */
@@ -478,11 +479,11 @@ class MapViewModel(
    * @author Felix Burchardt
    */
   private fun loadRemoteArtworks(location: UserLocation) {
-    artworkLoadJob?.cancel()
+    remoteArtworkLoadJob?.cancel()
     val radiusKm =
         _uiState.value.remoteArtworkSearchRadiusKm
             ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
-    artworkLoadJob =
+    remoteArtworkLoadJob =
         viewModelScope.launchCatching(
             tag = MapViewModel::class.java.simpleName,
             onError = ::setRepositoryError,
@@ -507,17 +508,19 @@ class MapViewModel(
    * @author 5kyPhy
    */
   fun loadSavedArtworks() {
-    viewModelScope.launchCatching(
-        tag = TAG,
-        onError = ::setSavedArtworksError,
-    ) {
-      val savedArtworks = savedArtworksRepository.getSavedArtworks()
-      _uiState.update { state ->
-        state.copy(
-            savedArtworks = savedArtworks,
-        )
-      }
-    }
+    savedArtworkLoadJob?.cancel()
+    savedArtworkLoadJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = ::setSavedArtworksError,
+        ) {
+          val savedArtworks = savedArtworksRepository.getSavedArtworks()
+          _uiState.update { state ->
+            state.copy(
+                savedArtworks = savedArtworks,
+            )
+          }
+        }
   }
 
   private fun setRepositoryError(error: AppException) {
