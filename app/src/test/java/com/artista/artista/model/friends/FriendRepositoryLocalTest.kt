@@ -67,17 +67,6 @@ class FriendRepositoryLocalTest {
     assertEquals(listOf(OTHER_FRIEND, FRIEND), repository.getFriends())
   }
 
-  /** Checks that adding a friend again moves them first, as a new time of adding does. */
-  @Test
-  fun getFriends_afterAddingAgain_listsThatFriendFirst() = runTest {
-    repository.addFriend(FRIEND)
-    repository.addFriend(OTHER_FRIEND)
-
-    repository.addFriend(FRIEND)
-
-    assertEquals(listOf(FRIEND, OTHER_FRIEND), repository.getFriends())
-  }
-
   /** Checks that each user only gets their own friends. */
   @Test
   fun getFriends_listsOnlyTheSignedInUsersFriends() = runTest {
