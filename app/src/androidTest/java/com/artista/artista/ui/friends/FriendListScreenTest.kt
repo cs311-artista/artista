@@ -104,7 +104,8 @@ class FriendListScreenTest {
     composeTestRule.mainClock.advanceTimeBy(
         SEARCH_HINT_START_DELAY_MS + SEARCH_REVEAL_ANIMATION_MS + SEARCH_HINT_HOLD_MS / 2
     )
-    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertExists()
+    // Displayed, not only existing: the bar must really be on screen, even if only its lower part.
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsDisplayed()
 
     composeTestRule.mainClock.advanceTimeBy(SEARCH_HINT_HOLD_MS + SEARCH_REVEAL_ANIMATION_MS * 2L)
     composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertDoesNotExist()
