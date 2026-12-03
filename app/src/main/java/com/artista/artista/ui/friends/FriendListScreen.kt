@@ -695,7 +695,14 @@ private fun FriendsListContent(
             // Keyed by user, so a friend added at the top does not make the others recompose as
             // if they had all changed.
             itemsIndexed(friendsList.friends, key = { _, friend -> friend.uid }) { index, friend ->
-              Wiggling(active = isEditing, index = index) {
+              Wiggling(
+                  active = isEditing,
+                  index = index,
+                  // A removed friend fades out while the cards below slide up into the gap, and a
+                  // friend added at the top pushes the others down, instead of the list jumping.
+                  // This relies on the items being keyed by user above.
+                  modifier = Modifier.animateItem(),
+              ) {
                 FriendCard(
                     name = friend.userName,
                     photoUrl = friend.photoUrl,
@@ -722,10 +729,16 @@ private fun FriendsListContent(
  * @param active whether the content wiggles
  * @param index position of the content in its list: neighbours swing in opposite directions and at
  *   slightly different paces, so that a list does not wiggle as one block
+ * @param modifier Modifier applied to the wiggling container, e.g. the list's item animation.
  * @param content the content to wiggle
  */
 @Composable
-private fun Wiggling(active: Boolean, index: Int, content: @Composable () -> Unit) {
+private fun Wiggling(
+    active: Boolean,
+    index: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
   // How strong the wiggle is, from 0 (straight) to 1, so that it eases in and out.
   val strength by
       animateFloatAsState(
@@ -748,7 +761,7 @@ private fun Wiggling(active: Boolean, index: Int, content: @Composable () -> Uni
   val direction = if (index % 2 == 0) 1f else -1f
   Box(
       modifier =
-          Modifier.graphicsLayer {
+          modifier.graphicsLayer {
             // Read here rather than above, so that each frame only redraws the card instead of
             // recomposing it.
             rotationZ = WIGGLE_DEGREES * strength * (swing?.value ?: 0f) * direction
