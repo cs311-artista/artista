@@ -110,6 +110,35 @@ class SearchScreenTest {
   }
 
   @Test
+  fun artworkFilter_shrinksAwayOnArtistsTabAndReturnsOnArtworksTab() {
+    val uiState = mutableStateOf(SearchScreenUiState())
+    composeTestRule.setContent {
+      MaterialTheme {
+        SearchScreenContent(
+            uiState = uiState.value,
+            textFieldState = TextFieldState(),
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag(SearchScreenTestTags.ARTWORK_FILTER_BUTTON).assertIsDisplayed()
+
+    composeTestRule.runOnIdle {
+      uiState.value = uiState.value.copy(selectedTab = SearchTab.ARTISTS)
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule
+        .onAllNodesWithTag(SearchScreenTestTags.ARTWORK_FILTER_BUTTON)
+        .assertCountEquals(0)
+
+    composeTestRule.runOnIdle {
+      uiState.value = uiState.value.copy(selectedTab = SearchTab.ARTWORKS)
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag(SearchScreenTestTags.ARTWORK_FILTER_BUTTON).assertIsDisplayed()
+  }
+
+  @Test
   fun searchBar_restoresCursorPositionWhenScreenIsRecreated() = runTest {
     val viewModel = createViewModel()
     val showSearchScreen = mutableStateOf(true)

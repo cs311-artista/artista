@@ -4,20 +4,28 @@ package com.artista.artista.ui.search
 
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -66,19 +74,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -132,6 +144,9 @@ object SearchScreenTestTags {
 
   /** Tag of the hint indicating that artwork types can be scrolled. */
   const val FILTER_SCROLL_HINT = "search_filter_scroll_hint"
+
+  /** Tag of the artwork type filter button. */
+  const val ARTWORK_FILTER_BUTTON = "search_artwork_filter_button"
 
   const val ARTWORK_TILE = "artwork_tile"
 
@@ -202,6 +217,7 @@ enum class SuggestionSource {
 data class ArtworkSuggestion(val candidate: ArtworkCandidate, val source: SuggestionSource)
 
 private const val ARTWORK_GRID_COLUMN = 2
+private const val SEARCH_TAB_ANIMATION_DURATION_MS = 300
 
 /**
  * Merges the three suggestion lists into the single list shown under the search field.
@@ -638,6 +654,26 @@ private fun SearchInput(
         .collect { (query, selection) -> onQueryChanged(query, selection) }
   }
 
+  val showArtworkFilter = selectedTab == SearchTab.ARTWORKS
+  val filterWidth by
+      animateDpAsState(
+          targetValue = if (showArtworkFilter) Dimensions.overviewFilterButtonSize else 0.dp,
+          animationSpec = tween(SEARCH_TAB_ANIMATION_DURATION_MS),
+          label = "artwork filter width",
+      )
+  val filterScale by
+      animateFloatAsState(
+          targetValue = if (showArtworkFilter) 1f else 0f,
+          animationSpec = tween(SEARCH_TAB_ANIMATION_DURATION_MS),
+          label = "artwork filter scale",
+      )
+  val filterSpacing by
+      animateDpAsState(
+          targetValue = if (showArtworkFilter) Dimensions.overviewSearchBarFilterSpacing else 0.dp,
+          animationSpec = tween(SEARCH_TAB_ANIMATION_DURATION_MS),
+          label = "artwork filter spacing",
+      )
+
   Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
     Row(
         modifier =
@@ -646,7 +682,6 @@ private fun SearchInput(
                     horizontal = Dimensions.overviewSearchBarHorizontalPadding,
                     vertical = Dimensions.overviewSearchBarVerticalPadding,
                 ),
-        horizontalArrangement = Arrangement.spacedBy(Dimensions.overviewSearchBarFilterSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
       SearchTextField(
@@ -669,10 +704,26 @@ private fun SearchInput(
                   .testTag(SearchScreenTestTags.SEARCH_INPUT),
           selectedTab = selectedTab,
       )
-      ArtworkTypeFilter(
-          selectedTypeValues = selectedTypeValues,
-          onArtworkTypeToggle = onArtworkTypeToggle,
-      )
+      Spacer(Modifier.width(filterSpacing))
+      Box(
+          modifier =
+              Modifier.width(filterWidth)
+                  .height(Dimensions.overviewFilterButtonSize)
+                  .clipToBounds()
+                  .then(if (showArtworkFilter) Modifier else Modifier.clearAndSetSemantics {}),
+          contentAlignment = Alignment.Center,
+      ) {
+        ArtworkTypeFilter(
+            selectedTypeValues = selectedTypeValues,
+            onArtworkTypeToggle = onArtworkTypeToggle,
+            enabled = showArtworkFilter,
+            modifier =
+                Modifier.requiredSize(Dimensions.overviewFilterButtonSize).graphicsLayer {
+                  scaleX = filterScale
+                  scaleY = filterScale
+                },
+        )
+      }
     }
   }
 }
@@ -762,24 +813,37 @@ private fun SearchTabSwitch(
     onTabSelected: (SearchTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+  val segmentShape = MaterialTheme.shapes.extraLarge
   Surface(
       modifier = modifier.fillMaxWidth().height(SearchLayout.TabSwitchHeight),
-      shape = MaterialTheme.shapes.extraLarge,
+      shape = segmentShape,
       color = MaterialTheme.colorScheme.background,
   ) {
-    Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
-      SearchTab.entries.forEach { tab ->
-        val selected = tab == selectedTab
-        Surface(
-            modifier =
-                Modifier.weight(1f)
-                    .fillMaxHeight()
-                    .selectable(selected = selected, role = Role.Tab) { onTabSelected(tab) }
-                    .testTag(SearchScreenTestTags.tab(tab)),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        ) {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+      val segmentWidth = maxWidth / SearchTab.entries.size
+      val indicatorOffset by
+          animateDpAsState(
+              targetValue = if (selectedTab == SearchTab.ARTISTS) segmentWidth else 0.dp,
+              animationSpec = tween(SEARCH_TAB_ANIMATION_DURATION_MS),
+              label = "search tab indicator offset",
+          )
+      Surface(
+          modifier = Modifier.offset(x = indicatorOffset).width(segmentWidth).fillMaxHeight(),
+          shape = segmentShape,
+          color = MaterialTheme.colorScheme.surface,
+      ) {}
+      Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
+        SearchTab.entries.forEach { tab ->
+          val selected = tab == selectedTab
+          Box(
+              modifier =
+                  Modifier.weight(1f)
+                      .fillMaxHeight()
+                      .clip(segmentShape)
+                      .selectable(selected = selected, role = Role.Tab) { onTabSelected(tab) }
+                      .testTag(SearchScreenTestTags.tab(tab)),
+              contentAlignment = Alignment.Center,
+          ) {
             Text(
                 text = stringResource(tab.toDisplayNameRes()),
                 style = MaterialTheme.typography.titleSmall,
@@ -803,14 +867,24 @@ private fun SearchTab.toDisplayNameRes(): Int =
 private fun ArtworkTypeFilter(
     selectedTypeValues: List<ArtworkType>,
     onArtworkTypeToggle: (ArtworkType) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
 ) {
   var isFilterMenuExpanded by remember { mutableStateOf(false) }
 
-  Box {
+  LaunchedEffect(enabled) { if (!enabled) isFilterMenuExpanded = false }
+
+  Box(modifier) {
     // Matches the Overview filter button.
     FilledIconButton(
         onClick = { isFilterMenuExpanded = true },
-        modifier = Modifier.size(Dimensions.overviewFilterButtonSize),
+        modifier =
+            Modifier.fillMaxSize()
+                .then(
+                    if (enabled) Modifier.testTag(SearchScreenTestTags.ARTWORK_FILTER_BUTTON)
+                    else Modifier,
+                ),
+        enabled = enabled,
         shape = CircleShape,
         colors =
             IconButtonDefaults.filledIconButtonColors(
