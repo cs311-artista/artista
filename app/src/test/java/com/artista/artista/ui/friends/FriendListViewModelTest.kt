@@ -328,6 +328,8 @@ class FriendListViewModelTest {
       isFriendFailure?.let { throw it }
       return friendId in friends
     }
+
+    override suspend fun getFriends(): List<UserId> = friends.toList()
   }
 
   private companion object {
