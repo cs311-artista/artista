@@ -130,6 +130,20 @@ class FriendListViewModelTest {
   }
 
   /**
+   * Checks that a lookup whose friend check fails, e.g. because the session expired, shows the
+   * error and no result, rather than the user with a wrong add button.
+   */
+  @Test
+  fun submitCode_whenFriendCheckFails_showsError() {
+    friendRepository.isFriendFailure = AppException.Unauthorized()
+
+    submit(OTHER_ID)
+
+    assertEquals(FriendCodeResult.None, result())
+    assertEquals(R.string.error_unauthorized, viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
    * Checks that a lookup failing with something else than an [AppException], e.g. a bug or an error
    * a repository does not translate, shows the unknown error instead of crashing the app.
    */
@@ -291,6 +305,9 @@ class FriendListViewModelTest {
     /** When set, adding throws it instead of adding. */
     var addFailure: Throwable? = null
 
+    /** When set, checking whether a user is a friend throws it instead of answering. */
+    var isFriendFailure: Throwable? = null
+
     /** When set, adding waits for it to complete before adding. */
     var addGate: CompletableDeferred<Unit>? = null
 
@@ -307,7 +324,10 @@ class FriendListViewModelTest {
       friends += friendId
     }
 
-    override suspend fun isFriend(friendId: UserId): Boolean = friendId in friends
+    override suspend fun isFriend(friendId: UserId): Boolean {
+      isFriendFailure?.let { throw it }
+      return friendId in friends
+    }
   }
 
   private companion object {
