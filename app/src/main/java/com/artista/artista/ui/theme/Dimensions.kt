@@ -229,6 +229,12 @@ internal object Dimensions {
   /** Size of the indicator shown while a friend code is looked up. */
   val friendCodeLoadingSize = 40.dp
 
+  /** Space above the first and below the last card of the friend list. */
+  val friendListVerticalPadding = 16.dp
+
+  /** Space between two cards of the friend list. */
+  val friendListItemSpacing = 12.dp
+
   // Friend card.
   val friendCardContentPadding = 12.dp
   val friendCardPictureSize = 56.dp
