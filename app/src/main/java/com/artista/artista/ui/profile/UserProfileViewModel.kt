@@ -113,12 +113,15 @@ fun findUsernameIssue(name: String): UsernameIssue? {
  *   profile, still loading, or failed to download).
  * @property errorMessageResId string resource of the message shown when loading or saving the
  *   profile fails, or null when there is nothing to show.
+ * @property friendCode code other users enter to add this user as a friend, which is their user id,
+ *   or null when nobody is signed in.
  * @author Timz3rr
  */
 data class UserProfileUiState(
     val username: String? = null,
     val photoUrl: String? = null,
     @param:StringRes val errorMessageResId: Int? = null,
+    val friendCode: String? = null,
 )
 
 /**
@@ -184,8 +187,9 @@ class UserProfileViewModel(
     }
     signedInUid = authUser.uid
     // Clears the previous user's name and picture, so neither is displayed while the new profile
-    // loads: on a shared phone, their face must not stay on the next user's screen.
-    _uiState.update { it.copy(username = null, photoUrl = null) }
+    // loads: on a shared phone, their face must not stay on the next user's screen. The friend code
+    // is known at once: it is the user id, so it needs no load and can be shared even offline.
+    _uiState.update { it.copy(username = null, photoUrl = null, friendCode = authUser.uid) }
     launchProfileJob(
         onError = { error ->
           // Being offline is expected when a cached name is displayed: the user has what they need
@@ -206,7 +210,7 @@ class UserProfileViewModel(
    * @param uid identifier of the user who left
    */
   private fun forgetUser(uid: UserId) {
-    _uiState.update { it.copy(username = null, photoUrl = null) }
+    _uiState.update { it.copy(username = null, photoUrl = null, friendCode = null) }
     // Cleared so that no name stays on a shared phone and a rename cancelled by the sign-out cannot
     // leave a stale value. Not part of profileJob, which the next sign-in would cancel.
     viewModelScope.launch { usernameCache.clearUsername(uid) }
@@ -335,6 +339,7 @@ class UserProfileViewModel(
           // A blank link names no picture, so it counts as no picture, as a blank name counts as no
           // name. A blank link would otherwise be requested over the network and fail.
           photoUrl = user.photoUrl?.takeIf { it.isNotBlank() },
+          friendCode = user.uid,
       )
     }
   }
