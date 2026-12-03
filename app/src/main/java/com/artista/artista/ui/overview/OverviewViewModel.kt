@@ -66,6 +66,7 @@ enum class OverviewDisplayMode {
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
     val savedArtworkIds: Set<ArtworkId> = emptySet(),
+    val remoteArtworkSearchRadiusKm: Double? = null,
     val closeSavedArtworks: List<Artwork> = emptyList(),
     val displayMode: OverviewDisplayMode = OverviewDisplayMode.GRID,
     val activeFilter: ArtworkFilter = ArtworkFilter(),
@@ -117,11 +118,14 @@ class OverviewViewModel(
         onError = { error -> _uiState.update { it.copy(errorMessageRes = error.toMessageRes()) } },
     ) {
       val userLocation = locationProvider.getUserLocation()
+      val radiusKm =
+          _uiState.value.remoteArtworkSearchRadiusKm
+              ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
       val searchArea =
           SearchArea(
               userLocation.latitude,
               userLocation.longitude,
-              C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
+              radiusKm,
           )
 
       allArtworks =

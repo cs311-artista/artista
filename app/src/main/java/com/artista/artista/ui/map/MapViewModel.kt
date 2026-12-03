@@ -70,6 +70,7 @@ data class MapViewUiState(
     val userLocation: UserLocation? = null,
     val savedArtworks: List<Artwork> = listOf(),
     val remoteArtworks: List<Artwork> = listOf(),
+    val remoteArtworkSearchRadiusKm: Double? = null,
     val hasLocationPermission: Boolean = false,
     @param:StringRes val errorMsg: Int? = null,
     val selectedArtwork: Artwork? = null,
@@ -478,6 +479,9 @@ class MapViewModel(
    */
   private fun loadRemoteArtworks(location: UserLocation) {
     artworkLoadJob?.cancel()
+    val radiusKm =
+        _uiState.value.remoteArtworkSearchRadiusKm
+            ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
     artworkLoadJob =
         viewModelScope.launchCatching(
             tag = MapViewModel::class.java.simpleName,
@@ -489,7 +493,7 @@ class MapViewModel(
                       SearchArea(
                           latitude = location.latitude,
                           longitude = location.longitude,
-                          radiusKm = C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
+                          radiusKm = radiusKm,
                       ),
                   limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
               )
