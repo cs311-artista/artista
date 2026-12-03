@@ -32,8 +32,10 @@ enum class PhotoSource {
    *
    * A newer build, or a hand-edited document, may record a choice this one cannot interpret. It is
    * kept apart from [PROVIDER] so that the provider refresh, which replaces a provider-owned
-   * picture, leaves it alone: overwriting it would destroy the only record of that choice. It
-   * describes what was read and is never written by [UserRepository.updatePhotoUrl].
+   * picture, leaves the picture alone. That only protects the picture: a whole-profile save
+   * ([UserRepository.createUser], [UserRepository.updateUser]) serialises this source back as
+   * `UNKNOWN`, replacing the original name, so a newer build can no longer read the choice.
+   * [UserRepository.updatePhotoUrl] never writes this value.
    */
   UNKNOWN,
 }
