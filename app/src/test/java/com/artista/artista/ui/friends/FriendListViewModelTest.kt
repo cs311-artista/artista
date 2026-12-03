@@ -129,6 +129,20 @@ class FriendListViewModelTest {
     assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
   }
 
+  /**
+   * Checks that a lookup failing with something else than an [AppException], e.g. a bug or an error
+   * a repository does not translate, shows the unknown error instead of crashing the app.
+   */
+  @Test
+  fun submitCode_whenLookupFailsUnexpectedly_showsUnknownError() {
+    userRepository.readFailure = IllegalStateException("Unexpected")
+
+    submit(OTHER_ID)
+
+    assertEquals(FriendCodeResult.None, result())
+    assertEquals(R.string.error_unknown, viewModel.uiState.value.errorMessageResId)
+  }
+
   /** Checks that clearing the code forgets the result. */
   @Test
   fun clearCode_forgetsTheResult() {
@@ -164,6 +178,23 @@ class FriendListViewModelTest {
     assertEquals(FriendCodeResult.Found(OTHER_USER, canAdd = true), result())
     assertFalse(viewModel.uiState.value.isAdding)
     assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
+   * Checks that an add failing with something else than an [AppException] keeps the add button and
+   * shows the unknown error instead of crashing the app.
+   */
+  @Test
+  fun addFoundUser_whenAddFailsUnexpectedly_keepsTheButtonAndShowsUnknownError() {
+    submit(OTHER_ID)
+    friendRepository.addFailure = IllegalStateException("Unexpected")
+
+    viewModel.addFoundUser()
+    runPendingCoroutines()
+
+    assertEquals(FriendCodeResult.Found(OTHER_USER, canAdd = true), result())
+    assertFalse(viewModel.uiState.value.isAdding)
+    assertEquals(R.string.error_unknown, viewModel.uiState.value.errorMessageResId)
   }
 
   /** Checks that the button cannot add the same user twice while the first add is running. */
