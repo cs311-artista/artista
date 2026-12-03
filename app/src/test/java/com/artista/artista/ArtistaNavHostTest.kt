@@ -1,7 +1,11 @@
-// Co-authored-by: DeepSeek Flash
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista
 
+import android.Manifest
+import android.content.Context
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -19,13 +23,17 @@ import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
-import com.artista.artista.ui.artwork.ArtworkCardTestTag
 import com.artista.artista.ui.artwork.ArtworkTestTags
 import com.artista.artista.ui.navigation.Screen
 import com.artista.artista.ui.overview.OverviewTestTags
+import com.artista.artista.ui.permission.LocationPermissionTestTags
 import com.artista.artista.ui.search.SearchScreenTestTags
+import com.artista.artista.utils.FakeActivityResultRegistryOwner
+import com.artista.artista.utils.RecordingActivityResultRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +56,7 @@ class ArtistaNavHostTest {
 
   private lateinit var repository: ArtworkRepositoryLocal
   private lateinit var navController: NavHostController
+  private val registry = RecordingActivityResultRegistry()
 
   /**
    * Gives each test its own repository, seeded with the artworks the graph's destinations resolve
@@ -107,13 +116,13 @@ class ArtistaNavHostTest {
 
     composeTestRule.waitUntil(5_000) {
       composeTestRule
-          .onAllNodesWithTag(ArtworkCardTestTag.ARTWORK_CARD)
+          .onAllNodesWithTag(SearchScreenTestTags.ARTWORK_TILE)
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
 
     composeTestRule
-        .onAllNodesWithTag(ArtworkCardTestTag.ARTWORK_CARD)
+        .onAllNodesWithTag(SearchScreenTestTags.ARTWORK_TILE)
         .onFirst()
         .performSemanticsAction(SemanticsActions.OnClick)
 
@@ -121,22 +130,138 @@ class ArtistaNavHostTest {
   }
 
   /**
+   * Verifies that the graph opens on the explanation instead of Overview while location access is
+   * missing, so the system dialog is never shown without context.
+   */
+  @Test
+  fun navHost_whenPermissionMissing_startsOnTheExplanation() {
+    showNavHost(hasLocationPermissions = { false })
+
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertDoesNotExist()
+    assertNull(registry.launchedRequestCode)
+  }
+
+  /** Verifies that an existing grant skips the explanation and opens Overview directly. */
+  @Test
+  fun navHost_whenPermissionGranted_startsOnOverview() {
+    showNavHost(hasLocationPermissions = { true })
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.SCREEN).assertDoesNotExist()
+  }
+
+  /**
+   * Verifies that Not now shows the consequence without launching, and that Continue from there
+   * opens Overview and pops the explanation.
+   */
+  @Test
+  fun navHost_whenNotNowClicked_showsRefusedStateBeforeContinuing() {
+    showNavHost(hasLocationPermissions = { false })
+
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.NOT_NOW_BUTTON).performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.DENIED_MESSAGE).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.CONTINUE_BUTTON).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.runOnIdle {
+      assertEquals(Screen.LocationPermission.route, navController.currentDestination?.route)
+    }
+    assertNull(registry.launchedRequestCode)
+
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.CONTINUE_BUTTON).performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.SCREEN).assertDoesNotExist()
+    composeTestRule.runOnIdle {
+      assertEquals(Screen.Overview.route, navController.currentDestination?.route)
+    }
+    assertExplanationPopped()
+  }
+
+  /** Verifies that Continue without location opens Overview and pops the explanation. */
+  @Test
+  fun navHost_whenContinueClicked_opensOverview() {
+    showNavHost(hasLocationPermissions = { false })
+
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.ALLOW_BUTTON).performClick()
+    deliverPermissions(granted = false)
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.CONTINUE_BUTTON).performClick()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.SCREEN).assertDoesNotExist()
+    composeTestRule.runOnIdle {
+      assertEquals(Screen.Overview.route, navController.currentDestination?.route)
+    }
+    assertExplanationPopped()
+  }
+
+  /** Verifies that a grant in the system dialog opens Overview and pops the explanation. */
+  @Test
+  fun navHost_whenDialogGrants_opensOverview() {
+    var permissionGranted = false
+    showNavHost(hasLocationPermissions = { permissionGranted })
+
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.ALLOW_BUTTON).performClick()
+    permissionGranted = true
+    deliverPermissions(granted = true)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.SCREEN).assertDoesNotExist()
+    composeTestRule.runOnIdle {
+      assertEquals(Screen.Overview.route, navController.currentDestination?.route)
+    }
+    assertExplanationPopped()
+  }
+
+  private fun deliverPermissions(granted: Boolean) {
+    composeTestRule.runOnUiThread {
+      registry.deliver(
+          mapOf(
+              Manifest.permission.ACCESS_FINE_LOCATION to granted,
+              Manifest.permission.ACCESS_COARSE_LOCATION to granted,
+          )
+      )
+    }
+  }
+
+  /** Asserts that the explanation destination is no longer anywhere on the back stack. */
+  private fun assertExplanationPopped() {
+    composeTestRule.runOnIdle {
+      assertTrue(
+          navController.currentBackStack.value.none {
+            it.destination.route == Screen.LocationPermission.route
+          }
+      )
+    }
+  }
+
+  /**
    * Composes the graph over the seeded repository, ignoring the logout intent: the graph reports it
    * to [ArtistaApp], which is not part of these tests.
    *
+   * @param hasLocationPermissions decides whether the graph skips the location explanation; it
+   *   defaults to granted so the tests about artwork navigation start on Overview
    * @author timo-by
    */
-  private fun showNavHost() {
+  private fun showNavHost(hasLocationPermissions: (Context) -> Boolean = { true }) {
+    val registryOwner = FakeActivityResultRegistryOwner(registry)
     composeTestRule.setContent {
-      navController = rememberNavController()
-      ArtistaNavHost(
-          onLogout = {},
-          navController = navController,
-          wikiDataRepository = repository,
-          savedArtworksRepository = repository,
-          walkingRouteRepository = WalkingRouteRepositoryRemote(),
-          addressRepository = FakeAddressRepository(),
-      )
+      CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+        navController = rememberNavController()
+        ArtistaNavHost(
+            onLogout = {},
+            navController = navController,
+            wikiDataRepository = repository,
+            savedArtworksRepository = repository,
+            walkingRouteRepository = WalkingRouteRepositoryRemote(),
+            addressRepository = FakeAddressRepository(),
+            hasLocationPermissions = hasLocationPermissions,
+        )
+      }
     }
   }
 

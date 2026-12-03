@@ -51,6 +51,8 @@
     <string name="profile_preferences_subtitle">Shape your next discoveries</string>
     <string name="profile_saved_artwork">Saved Artwork</string>
     <string name="profile_saved_artwork_subtitle">Revisit the works you love</string>
+    <string name="profile_friends">Friends</string>
+    <string name="profile_friends_subtitle">Explore what your friends like</string>
     <string name="profile_change_photo_title">Change profile photo</string>
     <string name="profile_change_photo_subtitle">Choose where your photo comes from.</string>
     <string name="profile_change_photo_library">Choose from library</string>
@@ -94,6 +96,17 @@
     <string name="map_route_google_maps_action">Open in Google Maps</string>
     <string name="map_route_google_maps_unavailable">No app is available to open directions.</string>
     <string name="map_route_google_maps_dismiss">Dismiss suggestion</string>
+    <!-- Friend list screen -->
+    <string name="friends_title">Friends</string>
+    <string name="friends_empty_message">Connect with your friends</string>
+    <string name="friends_search_placeholder">Add friend by code</string>
+    <string name="friends_search_close">Close friend search</string>
+    <string name="friends_search_clear">Clear code</string>
+    <!-- Friend card -->
+    <string name="friend_card_unnamed">Unnamed user</string>
+    <string name="friend_card_picture_description">Profile picture of %1$s</string>
+    <string name="friend_card_add">Add %1$s to friends</string>
+    <string name="friend_card_remove">Remove %1$s from friends</string>
     <!-- Saved artworks screen -->
     <string name="saved_artworks_title">Saved Artworks</string>
     <string name="saved_artworks_empty">You have no saved artworks yet.</string>
@@ -141,7 +154,8 @@
     <string name="overview_show_as_grid">Show artworks as a grid</string>
     <string name="overview_empty_filter_results">No artwork was found.\nTry to lessen the filters.</string>
     <string name="overview_clear_filters">Clear filters</string>
-    <string name="search_placeholder">Search artworks</string>
+    <string name="search_artwork_placeholder">Search artworks</string>
+    <string name="search_artist_placeholder">Search artists</string>
     <string name="search_loading">Loading artworks</string>
     <string name="search_empty_artwork_results_title">No artworks found.</string>
     <string name="search_empty_artwork_results_message">Try another search or change the artwork type filters.</string>
@@ -158,6 +172,9 @@
     <string name="search_filter_type_oil_painting">Oil painting</string>
     <string name="search_filter_type_watercolor_painting">Watercolor painting</string>
     <string name="search_filter_type_mosaic">Mosaic</string>
+    <string name="search_empty_query_title">Your query is empty.</string>
+    <string name="search_empty_query_message">Try to look for something more specific.</string>
+    <string name="search_query_loading">Reading your mind</string>
 
     <!-- Search screen -->
     <string name="search_tab_artworks">Artworks</string>
