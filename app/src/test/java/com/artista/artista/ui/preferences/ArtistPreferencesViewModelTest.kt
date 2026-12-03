@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.preferences
 
 import com.artista.artista.MainDispatcherRule
@@ -10,6 +11,7 @@ import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.utils.TEST_PICTURE_URL
@@ -144,6 +146,21 @@ class ArtistPreferencesViewModelTest {
   @Test
   fun signIn_invalidArtistId_isHidden() = runTest {
     artworkRepository.failures[KLIMT.uid] = AppException.InvalidInput("Not a QID")
+    userRepository.store(userWithArtists(listOf(KLIMT.uid, MONET.uid)))
+
+    signIn()
+
+    assertEquals(listOf(MONET.uid), viewModel.uiState.value.savedArtists.map { it.uid })
+    assertFalse(viewModel.uiState.value.hasLoadFailed)
+  }
+
+  /**
+   * Verifies that an artist the catalog reports as not found, which the contract of getArtist
+   * allows instead of returning null, is hidden without failing the load.
+   */
+  @Test
+  fun signIn_artistReportedNotFound_isHidden() = runTest {
+    artworkRepository.failures[KLIMT.uid] = AppException.NotFound("No such artist")
     userRepository.store(userWithArtists(listOf(KLIMT.uid, MONET.uid)))
 
     signIn()
@@ -559,6 +576,27 @@ class ArtistPreferencesViewModelTest {
     assertTrue(state.deselectedArtists.isEmpty())
     assertFalse(state.canSave)
     assertNull(state.messageResId)
+  }
+
+  /**
+   * Verifies that saving preferences keeps the picture owned by the artwork the user chose.
+   *
+   * This screen reads the profile and writes it back whole. If the owner were dropped anywhere in
+   * that round trip, the next sign-in would replace the chosen picture with the Google one, which
+   * is the very bug recording the owner exists to prevent, arriving through another door.
+   */
+  @Test
+  fun saveChanges_keepsThePictureOwner() = runTest {
+    userRepository.store(
+        userWithArtists(listOf(KLIMT.uid, PICASSO.uid))
+            .copy(photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signIn()
+
+    untoggleAndSave(PICASSO.uid)
+    advanceUntilIdle()
+
+    assertEquals(PhotoSource.ARTWORK, userRepository.storedUser(UID)?.photoSource)
   }
 
   /** Verifies that several untoggled artists are removed together, in a single write. */

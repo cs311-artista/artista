@@ -1,9 +1,17 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.overview
 
 import android.content.Context
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.R
@@ -12,7 +20,10 @@ import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
+import com.artista.artista.utils.FakeActivityResultRegistryOwner
+import com.artista.artista.utils.RecordingActivityResultRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -64,5 +75,87 @@ class OverviewScreenErrorTest {
 
     val context = ApplicationProvider.getApplicationContext<Context>()
     assertEquals(context.getString(R.string.error_network), ShadowToast.getTextOfLatestToast())
+  }
+
+  /**
+   * Checks that a failure while loading shows the friendly load error message on screen.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewScreen_whenLoadFails_showsFriendlyLoadErrorMessage() {
+    val viewModel =
+        OverviewViewModel(
+            failingWikiDataRepository(AppException.Network()),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+
+    composeTestRule.setContent { MaterialTheme { OverviewScreen(viewModel = viewModel) } }
+    composeTestRule.waitForIdle()
+
+    val loadError =
+        ApplicationProvider.getApplicationContext<Context>().getString(R.string.overview_load_error)
+    composeTestRule
+        .onNode(
+            hasText(loadError) and hasAnyAncestor(hasTestTag(OverviewTestTags.ERROR_MESSAGE)),
+            useUnmergedTree = true,
+        )
+        .assertIsDisplayed()
+    assertEquals("Oops! We couldn't load artworks around you right now.", loadError)
+  }
+
+  /**
+   * Checks that Overview never launches the location dialog on its own.
+   *
+   * The explanation screen owns the request, so Overview only observes the result. Otherwise the
+   * user who chose to continue without location would be prompted again immediately.
+   */
+  @Test
+  fun overviewScreen_whenLocationIsMissing_doesNotLaunchTheSystemDialog() {
+    val repository = ArtworkRepositoryLocal()
+    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val registry = RecordingActivityResultRegistry()
+    val registryOwner = FakeActivityResultRegistryOwner(registry)
+
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+        MaterialTheme { OverviewScreen(viewModel = viewModel, hasLocationPermissions = { false }) }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    assertNull(registry.launchedRequestCode)
+  }
+
+  /**
+   * Checks that a missing permission leaves Overview on its load error and the Saved artworks
+   * action, not an empty list.
+   *
+   * The error now arrives implicitly from `UserLocationProvider.getUserLocation()` throwing; the
+   * old explicit `setErrorMessage` call was removed with the request ownership.
+   */
+  @Test
+  fun overviewScreen_whenPermissionIsMissing_showsLoadErrorAndSavedArtworksAction() {
+    val repository = ArtworkRepositoryLocal()
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(errorType = AppException.PermissionsError()),
+        )
+    val registry = RecordingActivityResultRegistry()
+    val registryOwner = FakeActivityResultRegistryOwner(registry)
+
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+        MaterialTheme { OverviewScreen(viewModel = viewModel, hasLocationPermissions = { false }) }
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.ERROR_MESSAGE).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.SAVED_ARTWORKS_BUTTON).assertIsDisplayed()
+    assertNull(registry.launchedRequestCode)
   }
 }

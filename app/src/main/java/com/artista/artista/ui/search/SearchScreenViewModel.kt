@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
+import com.artista.artista.model.artist.ArtistId
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkCandidate
 import com.artista.artista.model.artwork.ArtworkId
@@ -17,8 +18,13 @@ import com.artista.artista.model.artwork.ArtworkType
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.AuthRepository
+import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserId
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlin.time.Duration.Companion.milliseconds
@@ -28,6 +34,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Immutable UI state displayed by the Search screen.
@@ -38,6 +47,11 @@ import kotlinx.coroutines.flow.update
  * @property selection current cursor or text selection range
  * @property typeValues artwork types included in submitted searches
  * @property savedArtworks artworks saved by the current user
+ * @property savedArtistIds artist identifiers saved by the current user
+ * @property pendingArtistIds artist identifiers whose save state is being persisted
+ * @property isAuthenticated whether a user is signed in
+ * @property isSavedArtistsLoading whether the signed-in user's saved artists are loading
+ * @property hasSavedArtistsLoadFailed whether loading the user's saved artists failed
  * @property nearArtworks artworks near the users location
  * @property savedRecommendations saved artworks matching the current query
  * @property nearRecommendations artworks near the users location matching the current query
@@ -46,6 +60,8 @@ import kotlinx.coroutines.flow.update
  * @property resultArtworks artwork results returned for the last submitted artwork query
  * @property resultArtist artist results returned for the last submitted artist query
  * @property isLoading whether a search is running on the selected tab (derived from [loadingTabs])
+ * @property isRecommendationLoading whether a remote (Wikidata) suggestion request is running for
+ *   the selected tab
  * @property hasInvalidSearchInput whether the last search on the selected tab failed because its
  *   input was invalid (derived from [invalidInputTabs])
  * @property searchedTabs tabs on which a search has completed, successfully or not
@@ -53,17 +69,24 @@ import kotlinx.coroutines.flow.update
  *   fails
  * @property saveErrorMessageResId string resource of the message shown when saving or unsaving an
  *   artwork fails
+ * @property artistSaveErrorMessageResId string resource of the message shown when saving or
+ *   unsaving an artist fails
  * @property loadingTabs tabs with a submitted search currently running
  * @property invalidInputTabs tabs whose last search failed because its input was invalid
  * @author IJJA3141
  */
 data class SearchScreenUiState(
     val selectedTab: SearchTab = SearchTab.ARTWORKS,
-    val isSuggesting: Boolean = false,
+    val isSuggesting: Boolean = true,
     val query: String = "",
     val selection: TextRange = TextRange.Zero,
     val typeValues: List<ArtworkType> = ArtworkType.entries,
     val savedArtworks: List<Artwork> = emptyList(),
+    val savedArtistIds: Set<ArtistId> = emptySet(),
+    val pendingArtistIds: Set<ArtistId> = emptySet(),
+    val isAuthenticated: Boolean = false,
+    val isSavedArtistsLoading: Boolean = false,
+    val hasSavedArtistsLoadFailed: Boolean = false,
     val nearArtworks: List<Artwork> = emptyList(),
     val savedRecommendations: List<ArtworkCandidate> = emptyList(),
     val nearRecommendations: List<ArtworkCandidate> = emptyList(),
@@ -72,10 +95,12 @@ data class SearchScreenUiState(
     val resultArtworks: List<Artwork> = emptyList(),
     val resultArtist: List<Artist> = emptyList(),
     val isLoading: Boolean = false,
+    val isRecommendationLoading: Boolean = false,
     val hasInvalidSearchInput: Boolean = false,
     val searchedTabs: Set<SearchTab> = emptySet(),
     @param:StringRes val fetchErrorMessageResId: Int? = null,
     @param:StringRes val saveErrorMessageResId: Int? = null,
+    @param:StringRes val artistSaveErrorMessageResId: Int? = null,
     val loadingTabs: Set<SearchTab> = emptySet(),
     val invalidInputTabs: Set<SearchTab> = emptySet(),
 ) {
@@ -94,15 +119,23 @@ data class SearchScreenUiState(
  * @param savedArtworksRepository provides the current user's saved artworks for suggestions
  * @param wikiDataRepository searches Wikidata for submitted queries
  * @param locationClient provides the user's location for nearby artwork searches
+ * @param authRepository provides the current signed-in user
+ * @param userRepository stores the user's saved artist preferences
  * @author IJJA3141
  */
 class SearchScreenViewModel(
     private val savedArtworksRepository: SavedArtworksRepository,
     private val wikiDataRepository: WikiDataRepository,
     private val locationClient: LocationProvider,
+    private val authRepository: AuthRepository,
+    private val userRepository: UserRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(SearchScreenUiState())
   private val _pendingSaveIds = mutableSetOf<ArtworkId>()
+  private val _pendingArtistSaveIds = mutableSetOf<Pair<UserId, ArtistId>>()
+  private val artistSaveMutex = Mutex()
+  private var signedInUid: UserId? = null
+  private var artistLoadJob: Job? = null
 
   /** One request slot per tab for submitted searches. */
   private val searchSlots = SearchTab.entries.associateWith { RequestSlot() }
@@ -116,6 +149,7 @@ class SearchScreenViewModel(
   init {
     loadSavedArtworks()
     loadNearbyArtworks()
+    viewModelScope.launch { authRepository.authState.collect(::onAuthStateChanged) }
   }
 
   /**
@@ -159,14 +193,15 @@ class SearchScreenViewModel(
    * @author IJJA3141
    */
   fun onSearchSubmitted(query: String) {
+    submitSearch(query, _uiState.value.selectedTab)
+  }
+
+  private fun submitSearch(query: String, tab: SearchTab) {
     if (query.isBlank()) return
 
-    // Captured now: the user may switch tab while the request is running.
-    val state = _uiState.value
-    val tab = state.selectedTab
-    val typeValues = state.typeValues
+    val typeValues = _uiState.value.typeValues
 
-    suggestionSlot.cancel()
+    cancelSuggestions()
     val slot = searchSlots.getValue(tab)
     val requestId = slot.cancel()
 
@@ -202,19 +237,66 @@ class SearchScreenViewModel(
   }
 
   /**
+   * Loads the artist selected from the suggestions as the only artist search result.
+   *
+   * @param candidate selected Wikidata artist suggestion
+   * @author IJJA3141
+   */
+  fun onArtistRecommendationSelected(candidate: ArtistCandidate) {
+    cancelSuggestions()
+    val tab = SearchTab.ARTISTS
+    val slot = searchSlots.getValue(tab)
+    val requestId = slot.cancel()
+
+    updateState {
+      it.copy(
+          selectedTab = tab,
+          query = candidate.label,
+          selection = TextRange(candidate.label.length),
+          isSuggesting = false,
+          loadingTabs = it.loadingTabs + tab,
+          invalidInputTabs = it.invalidInputTabs - tab,
+          fetchErrorMessageResId = null,
+      )
+    }
+
+    slot.track(
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              finishSearch(slot, requestId, tab) {
+                it.copy(fetchErrorMessageResId = error.toMessageRes()).withoutResults(tab)
+              }
+            },
+        ) {
+          val artist = wikiDataRepository.getArtist(candidate.qid)
+          finishSearch(slot, requestId, tab) {
+            it.copy(resultArtist = listOfNotNull(artist), fetchErrorMessageResId = null)
+          }
+        }
+    )
+  }
+
+  /**
    * Switches between searching artworks and artists.
    *
-   * Searches keep running in the background; each tab shows its own loading state and results.
+   * When suggestions are closed, switching tabs submits the current query on the new tab. Searches
+   * already running on the other tab continue in the background.
    *
    * @param tab tab to select
    * @author IJJA3141
    */
   fun onSearchTabSelected(tab: SearchTab) {
-    if (_uiState.value.selectedTab == tab) return
+    val state = _uiState.value
+    if (state.selectedTab == tab) return
 
-    suggestionSlot.cancel()
+    cancelSuggestions()
     updateState { it.copy(selectedTab = tab) }
-    if (_uiState.value.isSuggesting) refreshSuggestions(debounce = false)
+    if (state.isSuggesting) {
+      refreshSuggestions(debounce = false)
+    } else {
+      submitSearch(state.query, tab)
+    }
   }
 
   /**
@@ -230,7 +312,7 @@ class SearchScreenViewModel(
     if (_uiState.value.isSuggesting == isSuggesting) return
 
     updateState { it.copy(isSuggesting = isSuggesting) }
-    if (isSuggesting) refreshSuggestions(debounce = false) else suggestionSlot.cancel()
+    if (isSuggesting) refreshSuggestions(debounce = false) else cancelSuggestions()
   }
 
   /**
@@ -289,6 +371,72 @@ class SearchScreenViewModel(
         .invokeOnCompletion { _pendingSaveIds.remove(artwork.uid) }
   }
 
+  /**
+   * Immediately adds or removes [artist] from the signed-in user's saved artist preferences.
+   *
+   * The selected state changes optimistically. Profile writes are serialized and read the latest
+   * profile before updating it, preserving preferences and profile fields written elsewhere.
+   *
+   * @param artist artist to add or remove
+   * @author IJJA3141
+   */
+  fun toggleSavedArtist(artist: Artist) {
+    val uid = signedInUid ?: return
+    val state = _uiState.value
+    val pendingId = uid to artist.uid
+    if (
+        state.isSavedArtistsLoading ||
+            state.hasSavedArtistsLoadFailed ||
+            !_pendingArtistSaveIds.add(pendingId)
+    )
+        return
+
+    val wasSaved = artist.uid in state.savedArtistIds
+    updateState {
+      it.copy(
+          savedArtistIds =
+              if (wasSaved) it.savedArtistIds - artist.uid else it.savedArtistIds + artist.uid,
+          pendingArtistIds = it.pendingArtistIds + artist.uid,
+          artistSaveErrorMessageResId = null,
+      )
+    }
+
+    viewModelScope
+        .launchCatching(
+            tag = TAG,
+            onError = { error ->
+              if (signedInUid != uid) return@launchCatching
+              updateState {
+                it.copy(
+                    savedArtistIds =
+                        if (wasSaved) it.savedArtistIds + artist.uid
+                        else it.savedArtistIds - artist.uid,
+                    artistSaveErrorMessageResId = error.toMessageRes(),
+                )
+              }
+            },
+        ) {
+          artistSaveMutex.withLock {
+            if (signedInUid != uid) return@withLock
+            val user =
+                findUser(uid) ?: throw AppException.NotFound("No user profile exists for $uid")
+            val savedArtistIds =
+                if (wasSaved) user.preference.artists - artist.uid
+                else (user.preference.artists + artist.uid).distinct()
+            userRepository.updateUser(
+                uid,
+                user.copy(preference = user.preference.copy(artists = savedArtistIds)),
+            )
+          }
+        }
+        .invokeOnCompletion {
+          _pendingArtistSaveIds.remove(pendingId)
+          if (signedInUid == uid) {
+            updateState { it.copy(pendingArtistIds = it.pendingArtistIds - artist.uid) }
+          }
+        }
+  }
+
   /** Clears the search error after the UI has shown it. */
   fun clearSearchError() {
     updateState { it.copy(fetchErrorMessageResId = null) }
@@ -299,9 +447,18 @@ class SearchScreenViewModel(
     updateState { it.copy(saveErrorMessageResId = null) }
   }
 
+  /**
+   * Clears the artist-save error after the screen has shown it.
+   *
+   * @author IJJA3141
+   */
+  fun clearArtistSaveError() {
+    updateState { it.copy(artistSaveErrorMessageResId = null) }
+  }
+
   // region Loading of local recommendation sources
 
-  private fun loadSavedArtworks() {
+  fun loadSavedArtworks() {
     viewModelScope.launchCatching(
         tag = TAG,
         onError = { error ->
@@ -355,6 +512,61 @@ class SearchScreenViewModel(
     }
   }
 
+  private fun onAuthStateChanged(authUser: AuthUser?) {
+    val uid = authUser?.uid
+    if (signedInUid == uid) return
+
+    artistLoadJob?.cancel()
+    signedInUid = uid
+    updateState {
+      it.copy(
+          savedArtistIds = emptySet(),
+          pendingArtistIds = emptySet(),
+          isAuthenticated = uid != null,
+          isSavedArtistsLoading = uid != null,
+          hasSavedArtistsLoadFailed = false,
+          artistSaveErrorMessageResId = null,
+      )
+    }
+    uid?.let(::loadSavedArtists)
+  }
+
+  private fun loadSavedArtists(uid: UserId) {
+    artistLoadJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              if (signedInUid == uid) {
+                updateState {
+                  it.copy(
+                      isSavedArtistsLoading = false,
+                      hasSavedArtistsLoadFailed = true,
+                      artistSaveErrorMessageResId = error.toMessageRes(),
+                  )
+                }
+              }
+            },
+        ) {
+          val savedArtistIds = findUser(uid)?.preference?.artists.orEmpty().toSet()
+          if (signedInUid == uid) {
+            updateState {
+              it.copy(
+                  savedArtistIds = savedArtistIds,
+                  isSavedArtistsLoading = false,
+                  hasSavedArtistsLoadFailed = false,
+              )
+            }
+          }
+        }
+  }
+
+  private suspend fun findUser(uid: UserId): User? =
+      try {
+        userRepository.getUser(uid)
+      } catch (_: AppException.NotFound) {
+        null
+      }
+
   // endregion
 
   // region Suggestions
@@ -381,15 +593,22 @@ class SearchScreenViewModel(
     val tab = state.selectedTab
     val typeValues = state.typeValues
 
+    updateState { it.copy(isRecommendationLoading = true) }
+
     suggestionSlot.track(
         viewModelScope.launchCatching(
             tag = TAG,
-            onError = { /* best effort: keep the previous suggestions */ },
+            onError = {
+              /* best effort: keep the previous suggestions */
+              if (suggestionSlot.isCurrent(requestId)) {
+                updateState { it.copy(isRecommendationLoading = false) }
+              }
+            },
         ) {
           if (debounce) delay(SUGGESTION_DEBOUNCE_MS.milliseconds)
 
           val applySuggestions = fetchSuggestions(tab, query, typeValues)
-          if (suggestionSlot.isCurrent(requestId)) updateState(applySuggestions)
+          finishSuggestions(requestId, applySuggestions)
         }
     )
   }
@@ -410,6 +629,22 @@ class SearchScreenViewModel(
             }
       }
 
+  /** Applies a finished suggestion request and clears the loading flag, unless it is stale. */
+  private fun finishSuggestions(
+      requestId: Int,
+      transform: (SearchScreenUiState) -> SearchScreenUiState,
+  ) {
+    if (!suggestionSlot.isCurrent(requestId)) return
+
+    updateState { transform(it).copy(isRecommendationLoading = false) }
+  }
+
+  /** Cancels the pending suggestion request and clears its loading flag. */
+  private fun cancelSuggestions() {
+    suggestionSlot.cancel()
+    updateState { it.copy(isRecommendationLoading = false) }
+  }
+
   // endregion
 
   // region Submitted searches
@@ -421,11 +656,14 @@ class SearchScreenViewModel(
   ): (SearchScreenUiState) -> SearchScreenUiState =
       when (tab) {
         SearchTab.ARTWORKS ->
-            wikiDataRepository.getArtworksFromQuery(query, typeValues).let { results ->
-              { state: SearchScreenUiState -> state.copy(resultArtworks = results) }
-            }
+            wikiDataRepository
+                .getArtworksFromQuery(query, typeValues, ARTWORK_SEARCH_RESULTS_LIMIT)
+                .let { results ->
+                  { state: SearchScreenUiState -> state.copy(resultArtworks = results) }
+                }
         SearchTab.ARTISTS ->
-            wikiDataRepository.getArtistsFromQuery(query).let { results ->
+            wikiDataRepository.getArtistsFromQuery(query, ARTIST_SEARCH_RESULTS_LIMIT).let { results
+              ->
               { state: SearchScreenUiState -> state.copy(resultArtist = results) }
             }
       }
@@ -477,6 +715,7 @@ class SearchScreenViewModel(
       tabs: Collection<SearchTab> = SearchTab.entries
   ): SearchScreenUiState =
       copy(
+          isRecommendationLoading = false,
           wikiDataRecommendations =
               if (SearchTab.ARTWORKS in tabs) emptyList() else wikiDataRecommendations,
           artistRecommendations =
@@ -534,6 +773,8 @@ class SearchScreenViewModel(
     private const val TAG = "SearchScreenViewModel"
     private const val SUGGESTION_DEBOUNCE_MS = 350L
     private const val MIN_SUGGESTION_LENGTH = 2
+    private const val ARTIST_SEARCH_RESULTS_LIMIT = 20
+    private const val ARTWORK_SEARCH_RESULTS_LIMIT = 20
 
     /**
      * Creates a factory for a search ViewModel with its repository dependencies.
@@ -541,6 +782,8 @@ class SearchScreenViewModel(
      * @param savedArtworksRepository provides saved artworks for recommendations
      * @param wikiDataRepository provides artwork search results
      * @param locationClient provides the user's location for nearby artworks
+     * @param authRepository provides the signed-in user
+     * @param userRepository stores user preferences
      * @return factory that creates [SearchScreenViewModel] instances
      * @author hixeum
      */
@@ -548,6 +791,8 @@ class SearchScreenViewModel(
         savedArtworksRepository: SavedArtworksRepository,
         wikiDataRepository: WikiDataRepository,
         locationClient: LocationProvider,
+        authRepository: AuthRepository,
+        userRepository: UserRepository,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -557,6 +802,8 @@ class SearchScreenViewModel(
                   savedArtworksRepository,
                   wikiDataRepository,
                   locationClient,
+                  authRepository,
+                  userRepository,
               )
                   as T
             }

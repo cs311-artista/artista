@@ -5,6 +5,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -35,15 +37,21 @@ class ArtistCardTest {
    * Displays a card for [artist] inside the app theme.
    *
    * @param selected whether the card is selected
+   * @param enabled whether the card can be toggled
    * @param onToggle called when the card is clicked
    */
-  private fun setCard(selected: Boolean, onToggle: () -> Unit = {}) {
+  private fun setCard(
+      selected: Boolean,
+      enabled: Boolean = true,
+      onToggle: () -> Unit = {},
+  ) {
     composeTestRule.setContent {
       ArtistaTheme {
         ArtistCard(
             artist = artist,
             selected = selected,
             onToggle = onToggle,
+            enabled = enabled,
             cardTestTag = CARD_TAG,
             imageTestTag = IMAGE_TAG,
             fallbackTestTag = FALLBACK_TAG,
@@ -84,6 +92,28 @@ class ArtistCardTest {
     setCard(selected = true, onToggle = { toggles++ })
 
     composeTestRule.onNodeWithTag(CARD_TAG).performClick()
+
+    assertEquals(1, toggles)
+  }
+
+  /** Checks that a disabled card stays visible but cannot be toggled. */
+  @Test
+  fun artistCard_disabled_isDisplayedAndNotEnabled() {
+    var toggles = 0
+    setCard(selected = false, enabled = false, onToggle = { toggles++ })
+
+    composeTestRule.onNodeWithTag(CARD_TAG).assertIsDisplayed().assertIsNotEnabled()
+
+    assertEquals(0, toggles)
+  }
+
+  /** Checks that an enabled card accepts clicks and invokes its toggle callback. */
+  @Test
+  fun artistCard_enabled_isEnabledAndCanBeToggled() {
+    var toggles = 0
+    setCard(selected = false, enabled = true, onToggle = { toggles++ })
+
+    composeTestRule.onNodeWithTag(CARD_TAG).assertIsEnabled().performClick()
 
     assertEquals(1, toggles)
   }

@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.location
 
@@ -63,5 +64,25 @@ class NearbyAlertsPermissionHelpersTest {
 
     shadowOf(app).grantPermissions(*all)
     assertTrue(hasNearbyAlertPermissions(app))
+  }
+
+  @Test
+  @Config(sdk = [34])
+  fun `approximate location alone is not enough for alerts`() {
+    deny(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+        Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        Manifest.permission.POST_NOTIFICATIONS,
+    )
+    shadowOf(app)
+        .grantPermissions(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS,
+        )
+
+    assertTrue(hasUserLocationPermissions(app))
+    assertFalse(hasNearbyAlertPermissions(app))
   }
 }

@@ -398,9 +398,32 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
   fun updatePhotoUrl_storesThePictureUrl() = runTest {
     repository.createUser(userWith(uid = testUserId))
 
-    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL)
+    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL, PhotoSource.PROVIDER)
 
     assertEquals(TEST_PICTURE_URL, repository.getUser(testUserId).photoUrl)
+  }
+
+  /**
+   * Checks that a picture update stores the URL and the owner in the same write.
+   *
+   * The two fields are what tell the provider sync whether the picture is still its own: stored
+   * apart, a reader could see a picture the user chose that the provider believes it may replace.
+   */
+  @Test
+  fun updatePhotoUrl_storesUrlAndOwnerTogether() = runTest {
+    repository.createUser(userWith(uid = testUserId))
+
+    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL, PhotoSource.ARTWORK)
+
+    val stored =
+        FirebaseEmulator.firestore
+            .collection(USER_COLLECTION_PATH)
+            .document(testUserId)
+            .get()
+            .await()
+
+    assertEquals(TEST_PICTURE_URL, stored.getString("photoUrl"))
+    assertEquals("ARTWORK", stored.getString("photoSource"))
   }
 
   /**
@@ -411,20 +434,145 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
   fun updatePhotoUrl_keepsTheOtherFields() = runTest {
     repository.createUser(userWith(uid = testUserId))
 
-    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL)
+    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL, PhotoSource.ARTWORK)
 
     assertEquals(
-        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL),
+        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK),
         repository.getUser(testUserId),
     )
+  }
+
+  /**
+   * Checks that an unreadable source cannot be written back as if it were a choice.
+   *
+   * `UNKNOWN` only describes what was read, so writing it would mark a picture as unreadable on
+   * purpose. The repository rejects it instead of leaving the KDoc as the only guard.
+   */
+  @Test
+  fun updatePhotoUrl_withUnknownSource_throwsIllegalArgumentException() = runTest {
+    repository.createUser(userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL))
+
+    assertRepositoryThrows(IllegalArgumentException::class) {
+      repository.updatePhotoUrl(testUserId, TEST_OTHER_PICTURE_URL, PhotoSource.UNKNOWN)
+    }
+
+    assertEquals(TEST_PICTURE_URL, repository.getUser(testUserId).photoUrl)
   }
 
   /** Checks that updating the picture of a profile that does not exist reports a missing user. */
   @Test
   fun updatePhotoUrl_withoutProfile_throwsNotFound() = runTest {
     assertRepositoryThrows(AppException.NotFound::class) {
-      repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL)
+      repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL, PhotoSource.PROVIDER)
     }
+  }
+
+  /**
+   * Checks that a created profile stores the owner of its picture as text.
+   *
+   * The whole profile is serialised on creation, so this pins how the enum reaches Firestore: as
+   * the name of the constant, which is what a document written by an older build can be read
+   * against.
+   */
+  @Test
+  fun createUser_storesThePictureOwner() = runTest {
+    repository.createUser(
+        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+
+    val stored =
+        FirebaseEmulator.firestore
+            .collection(USER_COLLECTION_PATH)
+            .document(testUserId)
+            .get()
+            .await()
+
+    assertEquals("ARTWORK", stored.getString("photoSource"))
+  }
+
+  /**
+   * Checks that a document written before the owner existed loads as provider-owned.
+   *
+   * This is every profile in production: reading the owner too strictly would fail the lookup and
+   * hide the name and the preferences of users who never touched their picture.
+   */
+  @Test
+  fun getUser_withoutAPictureOwnerField_readsProviderOwned() = runTest {
+    seedRawUserDocument(
+        mapOf(
+            "uid" to testUserId,
+            "preference" to validPreferenceData(),
+            "photoUrl" to TEST_PICTURE_URL,
+        )
+    )
+
+    assertEquals(PhotoSource.PROVIDER, repository.getUser(testUserId).photoSource)
+  }
+
+  /**
+   * Checks that an owner that is not text is read as unknown, and that the rest of the profile
+   * still loads.
+   *
+   * The owner is cosmetic while the name and the preferences are not, and no later write could
+   * repair an unreadable value: the sync that would overwrite it reads the profile first, so
+   * reading it as unknown keeps that sync from mistaking it for the provider's own.
+   */
+  @Test
+  fun getUser_withANonStringPictureOwner_readsUnknownOwned() = runTest {
+    seedRawUserDocument(
+        mapOf(
+            "uid" to testUserId,
+            "userName" to "Test User",
+            "preference" to validPreferenceData(),
+            "photoUrl" to TEST_PICTURE_URL,
+            "photoSource" to 42,
+        )
+    )
+
+    val stored = repository.getUser(testUserId)
+
+    assertEquals(PhotoSource.UNKNOWN, stored.photoSource)
+    assertEquals(TEST_PICTURE_URL, stored.photoUrl)
+    assertEquals("Test User", stored.userName)
+    assertEquals(listOf("Van Gogh"), stored.preference.artists)
+  }
+
+  /**
+   * Checks that an owner naming an unknown constant is read as unknown.
+   *
+   * A newer build, or a hand-edited document, must not make the profile unreadable for an older
+   * one, nor let a later sync replace a picture this build cannot interpret.
+   */
+  @Test
+  fun getUser_withAnUnknownPictureOwner_readsUnknownOwned() = runTest {
+    seedRawUserDocument(
+        mapOf(
+            "uid" to testUserId,
+            "preference" to validPreferenceData(),
+            "photoUrl" to TEST_PICTURE_URL,
+            "photoSource" to "SOMETHING_ELSE",
+        )
+    )
+
+    assertEquals(PhotoSource.UNKNOWN, repository.getUser(testUserId).photoSource)
+  }
+
+  /**
+   * Checks that a whole-profile save records the owner too.
+   *
+   * Every screen that saves preferences or a name writes the profile back whole, so an owner
+   * dropped by that path would be lost the first time the user touched their preferences.
+   */
+  @Test
+  fun updateUser_withAnArtworkPicture_storesTheOwner() = runTest {
+    repository.createUser(userWith(uid = testUserId))
+
+    repository.updateUser(
+        testUserId,
+        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK),
+    )
+
+    assertEquals(PhotoSource.ARTWORK, repository.getUser(testUserId).photoSource)
   }
 
   /**
@@ -460,6 +608,8 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
    * @param timePeriods the preferred time periods; defaults to a one-item list, and an empty list
    *   means no time periods are selected.
    * @param photoUrl the URL of the profile picture of the user, if any.
+   * @param photoSource what set the picture; provider-owned by default, like every profile written
+   *   before the owner existed.
    * @return a user containing the supplied values and a test display name.
    */
   private fun userWith(
@@ -468,6 +618,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
       types: List<String> = listOf("Drawing"),
       timePeriods: List<String> = listOf("19th century"),
       photoUrl: String? = null,
+      photoSource: PhotoSource = PhotoSource.PROVIDER,
   ): User =
       User(
           uid = uid,
@@ -479,6 +630,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
                   timePeriod = timePeriods,
               ),
           photoUrl = photoUrl,
+          photoSource = photoSource,
       )
 
   /**

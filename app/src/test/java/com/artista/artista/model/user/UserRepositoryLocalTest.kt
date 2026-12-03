@@ -49,12 +49,115 @@ class UserRepositoryLocalTest {
     repository.createUser(userWith("user-1", photoUrl = TEST_PICTURE_URL))
     val stored = repository.getUser("user-1")
 
-    repository.updatePhotoUrl("user-1", TEST_OTHER_PICTURE_URL)
+    repository.updatePhotoUrl("user-1", TEST_OTHER_PICTURE_URL, PhotoSource.PROVIDER)
 
     assertEquals(
         stored.copy(photoUrl = TEST_OTHER_PICTURE_URL),
         repository.getUser("user-1"),
     )
+  }
+
+  /**
+   * Checks that an artwork-owned picture and its owner survive a round trip.
+   *
+   * The local repository backs the demo and preview builds, so a field it dropped would make those
+   * builds disagree with Firestore without any other test noticing.
+   */
+  @Test
+  fun createUser_keepsAnArtworkPicture() = runTest {
+    val repository = UserRepositoryLocal()
+
+    repository.createUser(
+        userWith("user-1", photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+
+    val stored = repository.getUser("user-1")
+    assertEquals(TEST_PICTURE_URL, stored.photoUrl)
+    assertEquals(PhotoSource.ARTWORK, stored.photoSource)
+  }
+
+  /**
+   * Checks that a picture written by the picker replaces the URL and the owner in one call.
+   *
+   * The picker only has the write to say "this artwork is now my picture": a URL stored without its
+   * owner would be read as provider-owned, and the next sign-in would replace it.
+   */
+  @Test
+  fun updatePhotoUrl_withAnArtwork_replacesUrlAndOwner() = runTest {
+    val repository = UserRepositoryLocal()
+    repository.createUser(userWith("user-1", photoUrl = TEST_PICTURE_URL))
+
+    repository.updatePhotoUrl("user-1", TEST_OTHER_PICTURE_URL, PhotoSource.ARTWORK)
+
+    assertEquals(
+        userWith("user-1", photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK),
+        repository.getUser("user-1"),
+    )
+  }
+
+  /**
+   * Checks that choosing the provider picture again hands the picture back to the provider.
+   *
+   * If the owner stayed artwork-owned, the next sign-in would never refresh it, so the "use my
+   * Google picture" choice would freeze the picture instead of following the account.
+   */
+  @Test
+  fun updatePhotoUrl_withTheProvider_returnsToProviderOwnership() = runTest {
+    val repository = UserRepositoryLocal()
+    repository.createUser(
+        userWith("user-1", photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+
+    repository.updatePhotoUrl("user-1", TEST_PICTURE_URL, PhotoSource.PROVIDER)
+
+    val stored = repository.getUser("user-1")
+    assertEquals(TEST_PICTURE_URL, stored.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, stored.photoSource)
+  }
+
+  /**
+   * Checks that a rename keeps the picture owner.
+   *
+   * The provider sync is what reads the owner, so a rename resetting it would hand a picture the
+   * user chose back to the provider at the next sign-in.
+   */
+  @Test
+  fun updateUsername_keepsThePictureOwner() = runTest {
+    val repository = UserRepositoryLocal()
+    repository.createUser(
+        userWith("user-1", photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+
+    repository.updateUsername("user-1", "Renamed User")
+
+    assertEquals(PhotoSource.ARTWORK, repository.getUser("user-1").photoSource)
+  }
+
+  /**
+   * Checks that an unreadable source cannot be written back as if it were a choice.
+   *
+   * `UNKNOWN` only describes what was read, so writing it would mark a picture as unreadable on
+   * purpose. The repository rejects it instead of leaving the KDoc as the only guard.
+   */
+  @Test
+  fun updatePhotoUrl_withUnknownSource_throwsIllegalArgumentException() = runTest {
+    val repository = UserRepositoryLocal()
+    repository.createUser(userWith("user-1", photoUrl = TEST_PICTURE_URL))
+
+    assertRepositoryThrows<IllegalArgumentException> {
+      repository.updatePhotoUrl("user-1", TEST_OTHER_PICTURE_URL, PhotoSource.UNKNOWN)
+    }
+    assertEquals(TEST_PICTURE_URL, repository.getUser("user-1").photoUrl)
+  }
+
+  /** Checks that writing a picture to a profile that does not exist reports a missing user. */
+  @Test
+  fun updatePhotoUrl_forAMissingProfile_throwsNotFound() = runTest {
+    val repository = UserRepositoryLocal()
+
+    assertRepositoryThrows<AppException.NotFound> {
+      repository.updatePhotoUrl("unknown", TEST_PICTURE_URL, PhotoSource.ARTWORK)
+    }
   }
 
   @Test
@@ -184,12 +287,15 @@ class UserRepositoryLocalTest {
    * @param uid the unique identifier assigned to the user.
    * @param userName the display name assigned to the user.
    * @param photoUrl the URL of the profile picture of the user, if any.
+   * @param photoSource what set the picture; provider-owned by default, like every profile written
+   *   before the owner existed.
    * @return a user with deterministic preferences.
    */
   private fun userWith(
       uid: UserId,
       userName: String = "Test User",
       photoUrl: String? = null,
+      photoSource: PhotoSource = PhotoSource.PROVIDER,
   ): User =
       User(
           uid = uid,
@@ -201,5 +307,6 @@ class UserRepositoryLocalTest {
                   timePeriod = listOf("19th century"),
               ),
           photoUrl = photoUrl,
+          photoSource = photoSource,
       )
 }

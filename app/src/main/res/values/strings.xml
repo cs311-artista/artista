@@ -11,17 +11,21 @@
     <string name="artwork_label_description">Description</string>
     <string name="artwork_label_location">Location</string>
     <string name="artwork_label_dimensions">Dimensions</string>
+    <string name="artwork_label_distance">Distance</string>
 
     <!-- Artwork Fallback / Default Values -->
     <string name="artwork_unknown_artist">Unknown Artist</string>
     <string name="artwork_unknown_title">Untitled</string>
-    <string name="artwork_unknown_date">Unknown date</string>
-    <string name="artwork_no_museum">No information about museum</string>
+    <string name="artwork_no_date">No date available</string>
+    <string name="artwork_no_museum">No museum available</string>
     <string name="artwork_no_description">No description available</string>
-    <string name="artwork_no_location">Location not specified</string>
+    <string name="artwork_no_location">No location available</string>
     <string name="artwork_address_loading">Finding address…</string>
-    <string name="artwork_address_unavailable">Address unavailable</string>
-    <string name="artwork_no_dimensions">Dimensions unavailable</string>
+    <string name="artwork_address_unavailable">No address available</string>
+    <string name="artwork_no_dimensions">No dimensions available</string>
+    <string name="artwork_no_artist">No artist available</string>
+    <string name="artwork_distance_loading">Computing distance…</string>
+    <string name="artwork_no_distance">No distance available</string>
     <string name="artwork_card_map">Map</string>
     <string name="artwork_card_save">Save</string>
     <string name="artwork_card_saved">Saved</string>
@@ -47,6 +51,8 @@
     <string name="profile_preferences_subtitle">Shape your next discoveries</string>
     <string name="profile_saved_artwork">Saved Artwork</string>
     <string name="profile_saved_artwork_subtitle">Revisit the works you love</string>
+    <string name="profile_friends">Friends</string>
+    <string name="profile_friends_subtitle">Explore what your friends like</string>
     <string name="profile_change_photo_title">Change profile photo</string>
     <string name="profile_change_photo_subtitle">Choose where your photo comes from.</string>
     <string name="profile_change_photo_library">Choose from library</string>
@@ -84,6 +90,23 @@
     <string name="map_route_recalculate">Recalculate route</string>
     <string name="map_route_arrived">You\'ve arrived</string>
     <string name="map_route_arrived_close">Close</string>
+    <string name="map_route_long_walk_title">This is a long walk</string>
+    <string name="map_route_google_maps_fallback_title">Try Google Maps instead</string>
+    <string name="map_route_google_maps_message">Explore other travel options for this destination.</string>
+    <string name="map_route_google_maps_action">Open in Google Maps</string>
+    <string name="map_route_google_maps_unavailable">No app is available to open directions.</string>
+    <string name="map_route_google_maps_dismiss">Dismiss suggestion</string>
+    <!-- Friend list screen -->
+    <string name="friends_title">Friends</string>
+    <string name="friends_empty_message">Connect with your friends</string>
+    <string name="friends_search_placeholder">Add friend by code</string>
+    <string name="friends_search_close">Close friend search</string>
+    <string name="friends_search_clear">Clear code</string>
+    <!-- Friend card -->
+    <string name="friend_card_unnamed">Unnamed user</string>
+    <string name="friend_card_picture_description">Profile picture of %1$s</string>
+    <string name="friend_card_add">Add %1$s to friends</string>
+    <string name="friend_card_remove">Remove %1$s from friends</string>
     <!-- Saved artworks screen -->
     <string name="saved_artworks_title">Saved Artworks</string>
     <string name="saved_artworks_empty">You have no saved artworks yet.</string>
@@ -122,7 +145,7 @@
     <string name="location_permission_continue">Continue without location</string>
 
     <!-- Overview screen -->
-    <string name="overview_load_error">Unable to load nearby artworks.</string>
+    <string name="overview_load_error">Oops! We couldn\'t load artworks around you right now.</string>
     <string name="overview_saved_artworks_action">Saved artworks</string>
     <string name="overview_search_placeholder">Search artworks or artists</string>
     <string name="overview_close_saved_artworks_title">One of your favorites is close!</string>
@@ -131,7 +154,8 @@
     <string name="overview_show_as_grid">Show artworks as a grid</string>
     <string name="overview_empty_filter_results">No artwork was found.\nTry to lessen the filters.</string>
     <string name="overview_clear_filters">Clear filters</string>
-    <string name="search_placeholder">Search artworks</string>
+    <string name="search_artwork_placeholder">Search artworks</string>
+    <string name="search_artist_placeholder">Search artists</string>
     <string name="search_loading">Loading artworks</string>
     <string name="search_empty_artwork_results_title">No artworks found.</string>
     <string name="search_empty_artwork_results_message">Try another search or change the artwork type filters.</string>
@@ -148,6 +172,9 @@
     <string name="search_filter_type_oil_painting">Oil painting</string>
     <string name="search_filter_type_watercolor_painting">Watercolor painting</string>
     <string name="search_filter_type_mosaic">Mosaic</string>
+    <string name="search_empty_query_title">Your query is empty.</string>
+    <string name="search_empty_query_message">Try to look for something more specific.</string>
+    <string name="search_query_loading">Reading your mind</string>
 
     <!-- Search screen -->
     <string name="search_tab_artworks">Artworks</string>
@@ -193,4 +220,15 @@
     <string name="search_icon_description">Search</string>
     <string name="clear_icon_description">Close</string>
     <string name="map_artwork_details">See the artworks details.</string>
+    <string name="artwork_map_show_on_mapscreen">Show artwork on the Map screen.</string>
+
+    <!-- Friend screen -->
+    <string name="friend_screen_title">%1$s\'s</string>
+    <string name="friend_screen_unknown_name">Your friend</string>
+    <string name="friend_screen_load_error">Oops… Something went wrong.</string>
+    <string name="friend_screen_artists_title">Artists</string>
+    <string name="friend_screen_saved_artworks_title">Saved Artworks</string>
+    <string name="friend_screen_artist_label">Artist</string>
+    <string name="friend_screen_no_artists">%1$s has no preferred artists yet.</string>
+    <string name="friend_screen_no_saved_artworks">%1$s hasn\'t saved any artworks yet.</string>
 </resources>

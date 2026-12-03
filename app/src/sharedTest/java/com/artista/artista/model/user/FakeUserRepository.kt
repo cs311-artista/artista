@@ -1,4 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
@@ -147,15 +148,20 @@ class FakeUserRepository : UserRepository {
    *
    * @param userId the identifier of the user to update
    * @param photoUrl the URL of the picture to store
+   * @param photoSource what set the picture, stored with it as Firestore stores it
    * @throws AppException.NotFound if the user does not exist
    * @author timo-by
    */
-  override suspend fun updatePhotoUrl(userId: UserId, photoUrl: String) {
+  override suspend fun updatePhotoUrl(
+      userId: UserId,
+      photoUrl: String,
+      photoSource: PhotoSource,
+  ) {
     waitForWrite(userId)
     writeCount++
     writeFailure?.let { throw it }
     val stored = users[userId] ?: throw AppException.NotFound("No user with uid $userId")
-    users[userId] = stored.copy(photoUrl = photoUrl)
+    users[userId] = stored.copy(photoUrl = photoUrl, photoSource = photoSource)
   }
 
   override suspend fun deleteUser(userId: UserId) {

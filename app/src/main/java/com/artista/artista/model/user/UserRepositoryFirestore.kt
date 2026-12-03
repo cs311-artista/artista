@@ -141,13 +141,14 @@ class UserRepositoryFirestore(
   }
 
   /**
-   * Updates only the picture URL of an existing user profile.
+   * Updates the picture URL and its owner on an existing user profile.
    *
-   * Firestore writes the single field named, so this write cannot revert a name or a preference
-   * saved by another screen while it is in flight.
+   * Both fields are written in one update, so a reader never observes a URL whose owner still
+   * claims the provider, which the next sign-in would use to replace it. The write cannot revert a
+   * name or a preference saved by another screen while it is in flight.
    *
    * The document is read first, as [updateUser] and [deleteUser] do, because the security rule of a
-   * user compares `request.resource.data.uid`: on a document that does not exist, a one-field
+   * user compares `request.resource.data.uid`: on a document that does not exist, a field-only
    * update leaves that key out, so the rule denies the write and Firestore reports
    * PERMISSION_DENIED. The caller would then receive [AppException.Unauthorized] instead of the
    * [AppException.NotFound] it needs to tell "this user has no profile" from "this user could not
@@ -155,20 +156,36 @@ class UserRepositoryFirestore(
    *
    * @param userId the unique identifier of the user to update
    * @param photoUrl the URL of the picture to store
+   * @param photoSource what set the picture, stored next to it
+   * @throws IllegalArgumentException if [photoSource] is [PhotoSource.UNKNOWN]
    * @throws AppException.NotFound if the user does not exist
    * @throws AppException if Firestore cannot update the profile
    * @author timo-by
    */
-  override suspend fun updatePhotoUrl(userId: String, photoUrl: String): Unit =
-      translateFirestoreErrors {
-        // Check existence first because update() on a missing document is denied by the rules
-        // rather than reported as missing.
-        val document = db.collection(collectionPath).document(userId).get().await()
-        if (!document.exists()) {
-          throw AppException.NotFound("User '$userId' was not found")
-        }
-        document.reference.update("photoUrl", photoUrl).await()
+  override suspend fun updatePhotoUrl(
+      userId: String,
+      photoUrl: String,
+      photoSource: PhotoSource,
+  ): Unit {
+    require(photoSource != PhotoSource.UNKNOWN) {
+      "UNKNOWN describes what was read; it cannot be written"
+    }
+    translateFirestoreErrors {
+      // Check existence first because update() on a missing document is denied by the rules
+      // rather than reported as missing.
+      val document = db.collection(collectionPath).document(userId).get().await()
+      if (!document.exists()) {
+        throw AppException.NotFound("User '$userId' was not found")
       }
+      // Both fields in one write: a URL whose source still claims the provider owns it would be
+      // replaced at the next sign-in, which is the very bug the source exists to prevent.
+      // The name of the constant is stored rather than the enum, so that the document stays
+      // readable by anything that is not this app, and by the rules.
+      document.reference
+          .update(mapOf("photoUrl" to photoUrl, "photoSource" to photoSource.name))
+          .await()
+    }
+  }
 
   /**
    * Deletes a user profile.
@@ -255,6 +272,29 @@ class UserRepositoryFirestore(
           else -> null
         }
 
+    /**
+     * Reads what set the picture stored on the document.
+     *
+     * Read by hand for the same reason as the URL: a value that is not one of the known constants
+     * carries nothing usable, and must not reach the domain model as an exception.
+     *
+     * @return the source of the picture; provider-owned when the document names none, which is what
+     *   a profile written before the source existed means, and unknown when it names a source this
+     *   build does not recognise, so that the provider refresh leaves it alone
+     * @author timo-by
+     */
+    fun readPhotoSource(): PhotoSource =
+        when (val value = document.get("photoSource")) {
+          // Absent on every profile written before the source existed, and on Firestore's local
+          // copy of a rename queued offline: naming no source means the provider owns the picture.
+          null -> PhotoSource.PROVIDER
+          is String -> PhotoSource.entries.firstOrNull { it.name == value } ?: PhotoSource.UNKNOWN
+          // Cosmetic, like the URL: an unreadable source is read as unknown rather than as
+          // provider-owned, so that no later refresh takes a picture it cannot interpret as its
+          // own.
+          else -> PhotoSource.UNKNOWN
+        }
+
     return User(
         uid = uid,
         // A username is optional in the domain model, so a missing field remains null.
@@ -266,6 +306,7 @@ class UserRepositoryFirestore(
                 timePeriod = readStringList("timePeriod"),
             ),
         photoUrl = readPhotoUrl(),
+        photoSource = readPhotoSource(),
     )
   }
 }
