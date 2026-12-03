@@ -52,6 +52,10 @@ internal object ArtistaColors {
   val Warning = Color(0xFF8C5E00)
   val WarningDark = Color(0xFFFFC46B)
 
+  /** Green of the add button on a friend card, as in the adding mocks. */
+  val FriendAddAction = Color(0xFF2E7D32)
+  val FriendAddActionDark = Color(0xFF81C784)
+
   // Artwork tiles draw on top of arbitrary images, so these colors stay the same in both themes.
   /**
    * Light veil behind an artwork tile's title and artist: barely visible, as in the V2 mockup, but
