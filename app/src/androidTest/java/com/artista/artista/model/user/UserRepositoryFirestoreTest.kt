@@ -418,7 +418,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
 
     val stored =
         FirebaseEmulator.firestore
-            .collection(USER_COLLECTION_PATH)
+            .collection(C.Constants.USER_COLLECTION_PATH)
             .document(testUserId)
             .get()
             .await()
@@ -483,7 +483,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
 
     val stored =
         FirebaseEmulator.firestore
-            .collection(USER_COLLECTION_PATH)
+            .collection(C.Constants.USER_COLLECTION_PATH)
             .document(testUserId)
             .get()
             .await()
