@@ -140,13 +140,19 @@ class FriendScreenTest {
     )
 
     composeTestRule
-        .onNodeWithTag("${FriendScreenTestTags.artistTile(PICASSO.uid)}_title", true)
+        .onNodeWithTag(
+            FriendScreenTestTags.tileTitle(FriendScreenTestTags.artistTile(PICASSO.uid)),
+            true,
+        )
         .assertTextEquals("Pablo Picasso")
     composeTestRule
         .onNodeWithTag(FriendScreenTestTags.artistTile(PICASSO.uid))
         .assertHasNoClickAction()
     composeTestRule
-        .onNodeWithTag("${FriendScreenTestTags.artworkTile(ARTWORK.uid)}_subtitle", true)
+        .onNodeWithTag(
+            FriendScreenTestTags.tileSubtitle(FriendScreenTestTags.artworkTile(ARTWORK.uid)),
+            true,
+        )
         .assertTextEquals(context.getString(R.string.artwork_unknown_artist))
     composeTestRule.onNodeWithTag(FriendScreenTestTags.artworkTile(ARTWORK.uid)).performClick()
 

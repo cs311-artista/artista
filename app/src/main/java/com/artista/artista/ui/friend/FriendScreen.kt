@@ -83,6 +83,20 @@ object FriendScreenTestTags {
 
   /** Tag of the tile of the saved artwork with identifier [uid]; its texts use it as a prefix. */
   fun artworkTile(uid: String): String = "friend_screen_artwork_$uid"
+
+  /** Tag of the title of the tile tagged [tileTag], from [artistTile] or [artworkTile]. */
+  fun tileTitle(tileTag: String): String = "${tileTag}_title"
+
+  /** Tag of the subtitle of the tile tagged [tileTag], from [artistTile] or [artworkTile]. */
+  fun tileSubtitle(tileTag: String): String = "${tileTag}_subtitle"
+
+  /** Tag of the picture of the tile tagged [tileTag], from [artistTile] or [artworkTile]. */
+  fun tileImage(tileTag: String): String = "${tileTag}_image"
+
+  /**
+   * Tag of the picture fallback of the tile tagged [tileTag], from [artistTile] or [artworkTile].
+   */
+  fun tileFallback(tileTag: String): String = "${tileTag}_fallback"
 }
 
 /**
@@ -234,10 +248,10 @@ private fun FriendSections(
                 title = artist.name,
                 subtitle = stringResource(R.string.friend_screen_artist_label),
                 onClick = null,
-                titleTestTag = "${tileTag}_title",
-                subtitleTestTag = "${tileTag}_subtitle",
-                imageTestTag = "${tileTag}_image",
-                fallbackTestTag = "${tileTag}_fallback",
+                titleTestTag = FriendScreenTestTags.tileTitle(tileTag),
+                subtitleTestTag = FriendScreenTestTags.tileSubtitle(tileTag),
+                imageTestTag = FriendScreenTestTags.tileImage(tileTag),
+                fallbackTestTag = FriendScreenTestTags.tileFallback(tileTag),
                 modifier = Modifier.width(Dimensions.friendScreenArtistTileWidth).testTag(tileTag),
             )
           }
@@ -262,10 +276,10 @@ private fun FriendSections(
             title = title,
             subtitle = artwork.artist?.name ?: stringResource(R.string.artwork_unknown_artist),
             onClick = { onArtworkClick(artwork) },
-            titleTestTag = "${tileTag}_title",
-            subtitleTestTag = "${tileTag}_subtitle",
-            imageTestTag = "${tileTag}_image",
-            fallbackTestTag = "${tileTag}_fallback",
+            titleTestTag = FriendScreenTestTags.tileTitle(tileTag),
+            subtitleTestTag = FriendScreenTestTags.tileSubtitle(tileTag),
+            imageTestTag = FriendScreenTestTags.tileImage(tileTag),
+            fallbackTestTag = FriendScreenTestTags.tileFallback(tileTag),
             modifier = Modifier.testTag(tileTag),
         )
       }
