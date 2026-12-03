@@ -161,11 +161,11 @@ fun FriendListScreen(
  *
  * @param uiState state to display
  * @param onBackClick Callback invoked when the user taps the back arrow.
+ * @param modifier Modifier applied to the screen container.
  * @param onSubmitCode Callback invoked with the code submitted with the keyboard's search key.
  * @param onClearCode Callback invoked once the field is emptied, so the last result is forgotten.
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
  * @param onRetryFriends Callback invoked when the user asks to load the friends again.
- * @param modifier Modifier applied to the screen container.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -173,11 +173,11 @@ fun FriendListScreen(
 internal fun FriendListScreenContent(
     uiState: FriendListUiState,
     onBackClick: () -> Unit,
+    modifier: Modifier = Modifier,
     onSubmitCode: (String) -> Unit = {},
     onClearCode: () -> Unit = {},
     onAddClick: () -> Unit = {},
     onRetryFriends: () -> Unit = {},
-    modifier: Modifier = Modifier,
     onTabSelected: (Tab) -> Unit = {},
 ) {
   val focusManager = LocalFocusManager.current
