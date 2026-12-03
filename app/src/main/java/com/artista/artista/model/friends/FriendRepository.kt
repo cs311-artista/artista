@@ -29,7 +29,8 @@ interface FriendRepository {
    * repository.
    *
    * @param friendId identifier of the user to add
-   * @throws AppException.InvalidInput if [friendId] is blank or is the signed-in user's own id
+   * @throws AppException.InvalidInput if [friendId] is not a valid user id, or is the signed-in
+   *   user's own id
    * @throws AppException.Unauthorized if nobody is signed in
    */
   suspend fun addFriend(friendId: UserId)
@@ -39,7 +40,7 @@ interface FriendRepository {
    *
    * @param friendId identifier of the user to check
    * @return true if the user is a friend of the signed-in user, false otherwise
-   * @throws AppException.InvalidInput if [friendId] is blank
+   * @throws AppException.InvalidInput if [friendId] is not a valid user id
    * @throws AppException.Unauthorized if nobody is signed in
    */
   suspend fun isFriend(friendId: UserId): Boolean

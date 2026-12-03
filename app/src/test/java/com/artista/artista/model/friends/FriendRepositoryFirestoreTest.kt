@@ -46,6 +46,15 @@ class FriendRepositoryFirestoreTest {
     verify(exactly = 0) { db.collection(any()) }
   }
 
+  /** Checks that an id that would change the Firestore path is rejected, without any write. */
+  @Test
+  fun addFriend_pathInId_throwsInvalidInput() {
+    assertThrows(AppException.InvalidInput::class.java) {
+      runTest { repository.addFriend("$FRIEND/other") }
+    }
+    verify(exactly = 0) { db.collection(any()) }
+  }
+
   /** Checks that adding a friend requires a signed-in user. */
   @Test
   fun addFriend_signedOut_throwsUnauthorized() {

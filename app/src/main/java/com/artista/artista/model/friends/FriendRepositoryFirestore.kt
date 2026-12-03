@@ -4,6 +4,7 @@ package com.artista.artista.model.friends
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.error.translateFirestoreErrors
 import com.artista.artista.model.user.UserId
+import com.artista.artista.model.user.requireValidUserId
 import com.artista.artista.resources.C
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -33,12 +34,13 @@ class FriendRepositoryFirestore(
    * Adds a user to the friends of the signed-in user.
    *
    * @param friendId identifier of the user to add
-   * @throws AppException.InvalidInput if [friendId] is blank or is the signed-in user's own id
+   * @throws AppException.InvalidInput if [friendId] is not a valid user id, or is the signed-in
+   *   user's own id
    * @throws AppException.Unauthorized if no user is authenticated
    * @throws AppException if Firestore cannot complete the write
    */
   override suspend fun addFriend(friendId: UserId): Unit = translateFirestoreErrors {
-    requireFriendId(friendId)
+    requireValidUserId(friendId)
     val userId = currentUserId()
     if (friendId == userId) throw AppException.InvalidInput("Users cannot add themselves")
     friendDocument(userId, friendId)
@@ -59,12 +61,12 @@ class FriendRepositoryFirestore(
    *
    * @param friendId identifier of the user to check
    * @return whether the user is a friend of the signed-in user
-   * @throws AppException.InvalidInput if [friendId] is blank
+   * @throws AppException.InvalidInput if [friendId] is not a valid user id
    * @throws AppException.Unauthorized if no user is authenticated
    * @throws AppException if Firestore cannot complete the read
    */
   override suspend fun isFriend(friendId: UserId): Boolean = translateFirestoreErrors {
-    requireFriendId(friendId)
+    requireValidUserId(friendId)
     friendDocument(currentUserId(), friendId).get().await().exists()
   }
 
@@ -72,11 +74,6 @@ class FriendRepositoryFirestore(
   private fun currentUserId(): UserId =
       auth.currentUser?.uid?.takeIf(String::isNotBlank)
           ?: throw AppException.Unauthorized("A signed-in user is required to access friends")
-
-  /** Rejects a friend id that cannot be used as a Firestore document id. */
-  private fun requireFriendId(friendId: UserId) {
-    if (friendId.isBlank()) throw AppException.InvalidInput("Friend uid is blank")
-  }
 
   /** Returns the document of a friend in the friends subcollection of the given user. */
   private fun friendDocument(userId: UserId, friendId: UserId) =
