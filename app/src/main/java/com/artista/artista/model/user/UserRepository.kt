@@ -74,6 +74,7 @@ interface UserRepository {
    * @param userId The unique identifier of the user to edit.
    * @param photoUrl The URL of the picture to store.
    * @param photoSource What set the picture, recorded with it.
+   * @throws IllegalArgumentException if [photoSource] is [PhotoSource.UNKNOWN].
    * @throws AppException.NotFound if the user is not found.
    * @author timo-by
    */

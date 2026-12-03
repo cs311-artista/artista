@@ -53,6 +53,7 @@ class UserRepositoryLocal : UserRepository {
    * @param userId the unique identifier of the user to update
    * @param photoUrl the URL of the picture to store
    * @param photoSource what set the picture, stored with it as Firestore stores it
+   * @throws IllegalArgumentException if [photoSource] is [PhotoSource.UNKNOWN]
    * @throws AppException.NotFound if the user does not exist
    * @author timo-by
    */
@@ -61,6 +62,9 @@ class UserRepositoryLocal : UserRepository {
       photoUrl: String,
       photoSource: PhotoSource,
   ) {
+    require(photoSource != PhotoSource.UNKNOWN) {
+      "UNKNOWN describes what was read; it cannot be written"
+    }
     val prevUser = getUser(userId)
     users.replace(userId, prevUser.copy(photoUrl = photoUrl, photoSource = photoSource))
   }

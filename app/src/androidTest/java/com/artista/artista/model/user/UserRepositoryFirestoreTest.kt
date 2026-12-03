@@ -369,6 +369,23 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
     )
   }
 
+  /**
+   * Checks that an unreadable source cannot be written back as if it were a choice.
+   *
+   * `UNKNOWN` only describes what was read, so writing it would mark a picture as unreadable on
+   * purpose. The repository rejects it instead of leaving the KDoc as the only guard.
+   */
+  @Test
+  fun updatePhotoUrl_withUnknownSource_throwsIllegalArgumentException() = runTest {
+    repository.createUser(userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL))
+
+    assertRepositoryThrows(IllegalArgumentException::class) {
+      repository.updatePhotoUrl(testUserId, TEST_OTHER_PICTURE_URL, PhotoSource.UNKNOWN)
+    }
+
+    assertEquals(TEST_PICTURE_URL, repository.getUser(testUserId).photoUrl)
+  }
+
   /** Checks that updating the picture of a profile that does not exist reports a missing user. */
   @Test
   fun updatePhotoUrl_withoutProfile_throwsNotFound() = runTest {

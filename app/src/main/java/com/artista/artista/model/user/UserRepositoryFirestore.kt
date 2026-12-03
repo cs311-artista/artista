@@ -129,6 +129,7 @@ class UserRepositoryFirestore(
    * @param userId the unique identifier of the user to update
    * @param photoUrl the URL of the picture to store
    * @param photoSource what set the picture, stored next to it
+   * @throws IllegalArgumentException if [photoSource] is [PhotoSource.UNKNOWN]
    * @throws AppException.NotFound if the user does not exist
    * @throws AppException if Firestore cannot update the profile
    * @author timo-by
@@ -137,20 +138,25 @@ class UserRepositoryFirestore(
       userId: String,
       photoUrl: String,
       photoSource: PhotoSource,
-  ): Unit = translateFirestoreErrors {
-    // Check existence first because update() on a missing document is denied by the rules
-    // rather than reported as missing.
-    val document = db.collection(collectionPath).document(userId).get().await()
-    if (!document.exists()) {
-      throw AppException.NotFound("User '$userId' was not found")
+  ): Unit {
+    require(photoSource != PhotoSource.UNKNOWN) {
+      "UNKNOWN describes what was read; it cannot be written"
     }
-    // Both fields in one write: a URL whose source still claims the provider owns it would be
-    // replaced at the next sign-in, which is the very bug the source exists to prevent.
-    // The name of the constant is stored rather than the enum, so that the document stays
-    // readable by anything that is not this app, and by the rules.
-    document.reference
-        .update(mapOf("photoUrl" to photoUrl, "photoSource" to photoSource.name))
-        .await()
+    translateFirestoreErrors {
+      // Check existence first because update() on a missing document is denied by the rules
+      // rather than reported as missing.
+      val document = db.collection(collectionPath).document(userId).get().await()
+      if (!document.exists()) {
+        throw AppException.NotFound("User '$userId' was not found")
+      }
+      // Both fields in one write: a URL whose source still claims the provider owns it would be
+      // replaced at the next sign-in, which is the very bug the source exists to prevent.
+      // The name of the constant is stored rather than the enum, so that the document stays
+      // readable by anything that is not this app, and by the rules.
+      document.reference
+          .update(mapOf("photoUrl" to photoUrl, "photoSource" to photoSource.name))
+          .await()
+    }
   }
 
   /**

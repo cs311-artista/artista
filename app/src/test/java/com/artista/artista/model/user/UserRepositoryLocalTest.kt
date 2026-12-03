@@ -129,6 +129,23 @@ class UserRepositoryLocalTest {
     assertEquals(PhotoSource.ARTWORK, repository.getUser("user-1").photoSource)
   }
 
+  /**
+   * Checks that an unreadable source cannot be written back as if it were a choice.
+   *
+   * `UNKNOWN` only describes what was read, so writing it would mark a picture as unreadable on
+   * purpose. The repository rejects it instead of leaving the KDoc as the only guard.
+   */
+  @Test
+  fun updatePhotoUrl_withUnknownSource_throwsIllegalArgumentException() = runTest {
+    val repository = UserRepositoryLocal()
+    repository.createUser(userWith("user-1", photoUrl = TEST_PICTURE_URL))
+
+    assertRepositoryThrows<IllegalArgumentException> {
+      repository.updatePhotoUrl("user-1", TEST_OTHER_PICTURE_URL, PhotoSource.UNKNOWN)
+    }
+    assertEquals(TEST_PICTURE_URL, repository.getUser("user-1").photoUrl)
+  }
+
   /** Checks that writing a picture to a profile that does not exist reports a missing user. */
   @Test
   fun updatePhotoUrl_forAMissingProfile_throwsNotFound() = runTest {
