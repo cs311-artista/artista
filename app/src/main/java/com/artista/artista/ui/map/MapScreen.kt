@@ -260,6 +260,11 @@ fun MapScreen(
       requestOnStart = false,
   )
 
+  LifecycleStartEffect(mapViewModel) {
+    mapViewModel.loadSavedArtworks()
+    onStopOrDispose {}
+  }
+
   // Keyed on route and permission, so tracking runs only while a route is shown and the screen is
   // started, and is stopped on route close, backgrounding or leaving composition.
   LifecycleStartEffect(isRouteActive, hasLocationPermissions) {

@@ -166,6 +166,7 @@ class MapViewModelTest {
   @Test
   fun unauthenticatedSavedArtworkRead_keepsMapUsable() = runTest {
     val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.loadSavedArtworks()
 
     advanceUntilIdle()
 

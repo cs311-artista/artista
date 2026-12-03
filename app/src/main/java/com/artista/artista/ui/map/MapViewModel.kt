@@ -252,20 +252,6 @@ class MapViewModel(
   val routeProgressUiState: RouteProgressUiState?
     get() = _routeProgressUiState.value
 
-  init {
-    viewModelScope.launchCatching(
-        tag = TAG,
-        onError = ::setSavedArtworksError,
-    ) {
-      val savedArtworks = savedArtworksRepository.getSavedArtworks()
-      _uiState.update { state ->
-        state.copy(
-            savedArtworks = savedArtworks,
-        )
-      }
-    }
-  }
-
   /**
    * Trims the active route to the user's location, without calling the routing API again.
    *
@@ -506,6 +492,25 @@ class MapViewModel(
               )
           _uiState.update { it.copy(remoteArtworks = artworks) }
         }
+  }
+
+  /**
+   * Loads the artworks saved by the user and updates the map state.
+   *
+   * @author 5kyPhy
+   */
+  fun loadSavedArtworks() {
+    viewModelScope.launchCatching(
+        tag = TAG,
+        onError = ::setSavedArtworksError,
+    ) {
+      val savedArtworks = savedArtworksRepository.getSavedArtworks()
+      _uiState.update { state ->
+        state.copy(
+            savedArtworks = savedArtworks,
+        )
+      }
+    }
   }
 
   private fun setRepositoryError(error: AppException) {
