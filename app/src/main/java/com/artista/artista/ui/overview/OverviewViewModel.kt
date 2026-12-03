@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.overview
@@ -16,11 +17,11 @@ import com.artista.artista.model.artwork.applyFilter
 import com.artista.artista.model.artwork.artistOptions
 import com.artista.artista.model.artwork.locationOptions
 import com.artista.artista.model.artwork.museumOptions
-import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.walking.distanceMeters
+import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlinx.coroutines.Job
@@ -47,6 +48,8 @@ enum class OverviewDisplayMode {
  *
  * @property artworks artwork entries currently available to display
  * @property savedArtworkIds identifiers of artworks saved by the user
+ * @property remoteArtworkSearchRadiusKm the search radius used in which artworks should be fetched
+ *   from the remote repository.
  * @property closeSavedArtworks saved artworks within
  *   [OverviewViewModel.CLOSE_SAVED_ARTWORK_RADIUS_METERS] of the user, closest first and matching
  *   [activeFilter]
@@ -60,11 +63,13 @@ enum class OverviewDisplayMode {
  * @property errorMessageRes localized error resource, or null when there is no error
  * @property saveErrorMessageRes localized save-operation error resource, or null when there is no
  *   error
- * @author patrickmcdan, hixeum
+ * @property isLoading whether the nearby artworks are being loaded while none is loaded yet
+ * @author patrickmcdan, hixeum, Timz3rr
  */
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
     val savedArtworkIds: Set<ArtworkId> = emptySet(),
+    val remoteArtworkSearchRadiusKm: Double? = null,
     val closeSavedArtworks: List<Artwork> = emptyList(),
     val displayMode: OverviewDisplayMode = OverviewDisplayMode.GRID,
     val activeFilter: ArtworkFilter = ArtworkFilter(),
@@ -75,6 +80,7 @@ data class OverviewUiState(
     val userLocation: UserLocation? = null,
     @param:StringRes val errorMessageRes: Int? = null,
     @param:StringRes val saveErrorMessageRes: Int? = null,
+    val isLoading: Boolean = false,
 )
 
 /**
@@ -100,6 +106,8 @@ class OverviewViewModel(
 
   private val pendingSavedArtworkIds = mutableSetOf<ArtworkId>()
 
+  private var loadJob: Job? = null
+
   init {
     refreshUiState()
     refreshSavedArtworkIds()
@@ -108,30 +116,53 @@ class OverviewViewModel(
   /**
    * Refreshes the Overview state by loading artworks from the repository.
    *
-   * @author patrickmcdan
+   * The state is loading until the load succeeds or fails, but only when no artworks are loaded
+   * yet. A call while a load is still running is ignored, so only one load updates the state at a
+   * time.
+   *
+   * @author patrickmcdan, Timz3rr
    */
   fun refreshUiState() {
-    viewModelScope.launchCatching(
-        tag = TAG,
-        onError = { error -> _uiState.update { it.copy(errorMessageRes = error.toMessageRes()) } },
-    ) {
-      val userLocation = locationProvider.getUserLocation()
-      val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, 50.0)
+    // Refreshes from init, the permission callback and resumes would otherwise start an identical
+    // load: ignoring them keeps the running load's progress and a single load at a time, so an
+    // older result can never overwrite a newer one. A failed load (e.g. quickly, without
+    // permission) is no longer active, so the next refresh starts again.
+    if (loadJob?.isActive == true) return
+    // Overview refreshes twice at startup (init and the permission callback): a refresh must not
+    // replace artworks already on screen with a spinner.
+    _uiState.update { it.copy(isLoading = allArtworks.isEmpty()) }
+    loadJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              _uiState.update { it.copy(errorMessageRes = error.toMessageRes(), isLoading = false) }
+            },
+        ) {
+          val userLocation = locationProvider.getUserLocation()
+          val radiusKm =
+              _uiState.value.remoteArtworkSearchRadiusKm
+                  ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
+          val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, radiusKm)
 
-      allArtworks = artworkRepository.getArtworksNearLocation(searchArea, limit = 100)
-      _uiState.update { current ->
-        val activeFilter = current.activeFilter
-        current.copy(
-            artworks = allArtworks.applyFilter(activeFilter),
-            userLocation = userLocation,
-            closeSavedArtworks = closeSavedArtworks(userLocation, activeFilter),
-            artistOptions = artistOptions(allArtworks),
-            museumOptions = museumOptions(allArtworks),
-            locationOptions = locationOptions(allArtworks),
-            errorMessageRes = null,
-        )
-      }
-    }
+          allArtworks =
+              artworkRepository.getArtworksNearLocation(
+                  searchArea,
+                  limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
+              )
+          _uiState.update { current ->
+            val activeFilter = current.activeFilter
+            current.copy(
+                artworks = allArtworks.applyFilter(activeFilter),
+                userLocation = userLocation,
+                closeSavedArtworks = closeSavedArtworks(userLocation, activeFilter),
+                artistOptions = artistOptions(allArtworks),
+                museumOptions = museumOptions(allArtworks),
+                locationOptions = locationOptions(allArtworks),
+                errorMessageRes = null,
+                isLoading = false,
+            )
+          }
+        }
   }
 
   /**
@@ -205,16 +236,6 @@ class OverviewViewModel(
           }
         }
     toggleJob.invokeOnCompletion { pendingSavedArtworkIds.remove(artwork.uid) }
-  }
-
-  /**
-   * Sets an error message to be displayed in the Overview screen.
-   *
-   * @param error the [AppException] that contains the error message resource
-   * @author 5kyPhy
-   */
-  fun setErrorMessage(error: AppException) {
-    _uiState.update { it.copy(errorMessageRes = error.toMessageRes()) }
   }
 
   /**
