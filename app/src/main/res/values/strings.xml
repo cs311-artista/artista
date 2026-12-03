@@ -11,6 +11,7 @@
     <string name="artwork_label_description">Description</string>
     <string name="artwork_label_location">Location</string>
     <string name="artwork_label_dimensions">Dimensions</string>
+    <string name="artwork_label_distance">Distance</string>
 
     <!-- Artwork Fallback / Default Values -->
     <string name="artwork_unknown_artist">Unknown Artist</string>
