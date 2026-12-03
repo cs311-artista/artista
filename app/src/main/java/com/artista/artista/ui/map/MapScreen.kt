@@ -253,10 +253,11 @@ fun MapScreen(
           locationAcquisitionRequested = true
           mapViewModel.acquireLocation()
         } else if (!granted) {
-          mapViewModel.setLocationPermissionError(AppException.UserLocationError())
+          mapViewModel.setLocationPermissionError(AppException.PermissionsError())
         }
       },
       hasPermissions = hasLocationPermissions,
+      requestOnStart = false,
   )
 
   // Keyed on route and permission, so tracking runs only while a route is shown and the screen is

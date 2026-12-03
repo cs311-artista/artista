@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.map
 
@@ -20,8 +21,10 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Verifies that [MapScreen] exposes the appropriate location error when the user denies every
- * requested location permission.
+ * Verifies that [MapScreen] reports the missing permission instead of launching the system dialog.
+ *
+ * The explanation before the request belongs to the app-start onboarding, so Map only observes the
+ * resulting state.
  *
  * @author 5kyPhy
  */
@@ -29,9 +32,11 @@ class MapScreenPermissionDeniedTest {
 
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
-  /** Activity-result registry that answers every location permission request with a denial. */
+  /** Activity-result registry that would answer every location request with a denial. */
   private val denyingOwner =
       object : ActivityResultRegistryOwner {
+        val launches = mutableListOf<Any?>()
+
         override val activityResultRegistry =
             object : ActivityResultRegistry() {
               override fun <I : Any?, O : Any?> onLaunch(
@@ -40,6 +45,7 @@ class MapScreenPermissionDeniedTest {
                   input: I,
                   options: ActivityOptionsCompat?,
               ) {
+                launches += input
                 @Suppress("UNCHECKED_CAST")
                 dispatchResult(
                     requestCode,
@@ -49,9 +55,9 @@ class MapScreenPermissionDeniedTest {
             }
       }
 
-  /** Verifies that denying location access updates the map screen state with the expected error. */
+  /** Verifies that a missing grant reports the permission error without launching a request. */
   @Test
-  fun deniedPermission_setsLocationPermissionError() {
+  fun mapScreen_whenLocationIsMissing_thenReportsWithoutLaunching() {
     val viewModel =
         MapViewModel(
             wikiDataRepository = ArtworkRepositoryProvider.mockRepository,
@@ -68,6 +74,7 @@ class MapScreenPermissionDeniedTest {
     composeTestRule.waitForIdle()
 
     Assert.assertFalse(viewModel.uiState.hasLocationPermission)
-    Assert.assertEquals(AppException.UserLocationError().toMessageRes(), viewModel.uiState.errorMsg)
+    Assert.assertEquals(AppException.PermissionsError().toMessageRes(), viewModel.uiState.errorMsg)
+    Assert.assertTrue(denyingOwner.launches.isEmpty())
   }
 }

@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.location
 
@@ -53,6 +54,20 @@ internal fun hasNotificationPermission(context: Context): Boolean =
     notificationPermission()?.let { context.granted(it) } ?: true
 
 /**
+ * Reports whether precise location is granted.
+ *
+ * Nearby alerts need it: the geofences are 100 m wide, so an approximate fix would fire them in the
+ * wrong place. The map and Overview accept approximate location; alerts do not.
+ *
+ * @param context The context to check the permission against.
+ * @return True if fine and coarse location are granted, false otherwise.
+ */
+private fun hasPreciseLocationPermission(context: Context): Boolean =
+    USER_LOCATION_PERMISSIONS.all {
+      context.granted(it)
+    }
+
+/**
  * Reports whether all necessary runtime permissions are granted in order to serve location based
  * notifications to the user.
  *
@@ -61,7 +76,7 @@ internal fun hasNotificationPermission(context: Context): Boolean =
  * @author 5kyPhy
  */
 internal fun hasNearbyAlertPermissions(context: Context): Boolean =
-    hasUserLocationPermissions(context) &&
+    hasPreciseLocationPermission(context) &&
         hasBackgroundLocationPermission(context) &&
         hasNotificationPermission(context)
 
@@ -130,7 +145,7 @@ fun NearbyAlertsPermission(requested: Boolean, onPermissionResult: (Boolean) -> 
 
     val next =
         when {
-          !hasUserLocationPermissions(context) -> Step.Foreground
+          !hasPreciseLocationPermission(context) -> Step.Foreground
           !hasBackgroundLocationPermission(context) -> Step.Background
           !hasNotificationPermission(context) -> Step.Notifications
           else -> null
