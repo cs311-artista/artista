@@ -102,7 +102,7 @@ class OverviewScreenErrorTest {
             useUnmergedTree = true,
         )
         .assertIsDisplayed()
-    assertEquals("Oops! We couldn't find artworks around you right now.", loadError)
+    assertEquals("Oops! We couldn't load artworks around you right now.", loadError)
   }
 
   /**
