@@ -1,6 +1,8 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.friends
 
+import kotlinx.coroutines.runBlocking
+import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.MainDispatcherRule
 import com.artista.artista.R
 import com.artista.artista.model.authentication.FakeAuthRepository
@@ -84,6 +86,29 @@ class FriendListViewModelTest {
   fun init_withDeletedFriend_leavesThemOut() {
     friendRepository.friends += listOf(OTHER_ID, "deleted-user")
     createViewModel()
+
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(OTHER_USER)), friendsList())
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
+   * Checks that a stored friend id that cannot be a user id is left out like a deleted friend,
+   * rather than failing the whole list.
+   */
+  @Test
+  fun init_withInvalidFriendId_leavesItOut() {
+    // The local repository checks ids like Firestore does, unlike the fake.
+    val validatingUserRepository = UserRepositoryLocal()
+    runBlocking { validatingUserRepository.createUser(OTHER_USER) }
+    friendRepository.friends += listOf(OTHER_ID, "not/a/user/id")
+    viewModel =
+        FriendListViewModel(
+            FakeAuthRepository(FakeAuthUser(OWN_ID)),
+            validatingUserRepository,
+            friendRepository,
+        )
 
     runPendingCoroutines()
 
