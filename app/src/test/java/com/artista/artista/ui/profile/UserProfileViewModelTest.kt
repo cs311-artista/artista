@@ -246,6 +246,21 @@ class UserProfileViewModelTest {
     assertEquals(cacheModificationCount, usernameCache.modificationCount)
   }
 
+  /** Checks that a pending rename does not stop the profile picture from loading. */
+  @Test
+  fun signIn_withPendingRename_stillLoadsProfilePicture() {
+    userRepository.store(userNamed("Bob").copy(photoUrl = TEST_PICTURE_URL))
+    usernameCache.seedPending(UID, "Alice", "Bob")
+    userRepository.publishUsernameSnapshot(
+        UID,
+        UsernameSyncSnapshot(userName = "Bob", isFromCache = false, hasPendingWrites = false),
+    )
+
+    signIn()
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+  }
+
   /** Checks that saving the username keeps the other stored fields, such as the preferences. */
   @Test
   fun updateUsername_keepsStoredPreferences() {

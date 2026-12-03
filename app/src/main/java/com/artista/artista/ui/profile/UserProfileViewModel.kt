@@ -222,6 +222,15 @@ class UserProfileViewModel(
     if (pendingRename != null) {
       lastSavedUsername = pendingRename.previousUsername
       _uiState.update { it.copy(username = pendingRename.requestedUsername) }
+      // The rest of the profile (the picture) must load too, but offline this read can fail, and
+      // that must not stop the verdict below. Its name is Firestore's local view, which still
+      // holds the queued write, so it is shown but not cached: the reconcile writes the
+      // confirmed name.
+      try {
+        findUser(uid)?.let { setUser(it) }
+      } catch (_: AppException) {
+        // Expected offline; the picture loads on the next profile load.
+      }
       reconcilePendingRename(uid, pendingRename)
       return
     }
