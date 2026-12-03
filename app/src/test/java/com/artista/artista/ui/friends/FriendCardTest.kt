@@ -4,6 +4,9 @@ package com.artista.artista.ui.friends
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -128,6 +131,27 @@ class FriendCardTest {
     val action = composeTestRule.onNodeWithTag(FriendCardTestTags.ACTION).getUnclippedBoundsInRoot()
     assertEquals(Dimensions.friendCardActionSize, action.width)
     assertEquals(Dimensions.friendCardActionSize, action.height)
+  }
+
+  /**
+   * Checks that removing the action makes its slot go away smoothly, e.g. when edit mode ends:
+   * still there right after, gone once the animation is over.
+   */
+  @Test
+  fun friendCard_actionRemoved_slotFadesAway() {
+    var action: FriendCardAction? by mutableStateOf({ Text("+") })
+    composeTestRule.setContent {
+      ArtistaTheme { FriendCard(name = "Claude Monet", photoUrl = null, action = action) }
+    }
+    composeTestRule.mainClock.autoAdvance = false
+
+    action = null
+    composeTestRule.mainClock.advanceTimeByFrame()
+    composeTestRule.mainClock.advanceTimeBy(50)
+    composeTestRule.onNodeWithTag(FriendCardTestTags.ACTION).assertExists()
+
+    composeTestRule.mainClock.advanceTimeBy(1_000)
+    composeTestRule.onNodeWithTag(FriendCardTestTags.ACTION).assertDoesNotExist()
   }
 
   /** Checks that the card keeps the same size whether or not it carries an action. */
