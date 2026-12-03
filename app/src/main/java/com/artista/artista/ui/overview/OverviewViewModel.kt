@@ -48,6 +48,8 @@ enum class OverviewDisplayMode {
  *
  * @property artworks artwork entries currently available to display
  * @property savedArtworkIds identifiers of artworks saved by the user
+ * @property remoteArtworkSearchRadiusKm the search radius used in which artworks should be fetched
+ *   from the remote repository.
  * @property closeSavedArtworks saved artworks within
  *   [OverviewViewModel.CLOSE_SAVED_ARTWORK_RADIUS_METERS] of the user, closest first and matching
  *   [activeFilter]
@@ -61,7 +63,8 @@ enum class OverviewDisplayMode {
  * @property errorMessageRes localized error resource, or null when there is no error
  * @property saveErrorMessageRes localized save-operation error resource, or null when there is no
  *   error
- * @author patrickmcdan, hixeum
+ * @property isLoading whether the nearby artworks are being loaded while none is loaded yet
+ * @author patrickmcdan, hixeum, Timz3rr
  */
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
@@ -77,6 +80,7 @@ data class OverviewUiState(
     val userLocation: UserLocation? = null,
     @param:StringRes val errorMessageRes: Int? = null,
     @param:StringRes val saveErrorMessageRes: Int? = null,
+    val isLoading: Boolean = false,
 )
 
 /**
@@ -102,6 +106,8 @@ class OverviewViewModel(
 
   private val pendingSavedArtworkIds = mutableSetOf<ArtworkId>()
 
+  private var loadJob: Job? = null
+
   init {
     refreshUiState()
     refreshSavedArtworkIds()
@@ -110,42 +116,53 @@ class OverviewViewModel(
   /**
    * Refreshes the Overview state by loading artworks from the repository.
    *
-   * @author patrickmcdan
+   * The state is loading until the load succeeds or fails, but only when no artworks are loaded
+   * yet. A call while a load is still running is ignored, so only one load updates the state at a
+   * time.
+   *
+   * @author patrickmcdan, Timz3rr
    */
   fun refreshUiState() {
-    viewModelScope.launchCatching(
-        tag = TAG,
-        onError = { error -> _uiState.update { it.copy(errorMessageRes = error.toMessageRes()) } },
-    ) {
-      val userLocation = locationProvider.getUserLocation()
-      val radiusKm =
-          _uiState.value.remoteArtworkSearchRadiusKm
-              ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
-      val searchArea =
-          SearchArea(
-              userLocation.latitude,
-              userLocation.longitude,
-              radiusKm,
-          )
+    // Refreshes from init, the permission callback and resumes would otherwise start an identical
+    // load: ignoring them keeps the running load's progress and a single load at a time, so an
+    // older result can never overwrite a newer one. A failed load (e.g. quickly, without
+    // permission) is no longer active, so the next refresh starts again.
+    if (loadJob?.isActive == true) return
+    // Overview refreshes twice at startup (init and the permission callback): a refresh must not
+    // replace artworks already on screen with a spinner.
+    _uiState.update { it.copy(isLoading = allArtworks.isEmpty()) }
+    loadJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              _uiState.update { it.copy(errorMessageRes = error.toMessageRes(), isLoading = false) }
+            },
+        ) {
+          val userLocation = locationProvider.getUserLocation()
+          val radiusKm =
+              _uiState.value.remoteArtworkSearchRadiusKm
+                  ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
+          val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, radiusKm)
 
-      allArtworks =
-          artworkRepository.getArtworksNearLocation(
-              searchArea,
-              limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
-          )
-      _uiState.update { current ->
-        val activeFilter = current.activeFilter
-        current.copy(
-            artworks = allArtworks.applyFilter(activeFilter),
-            userLocation = userLocation,
-            closeSavedArtworks = closeSavedArtworks(userLocation, activeFilter),
-            artistOptions = artistOptions(allArtworks),
-            museumOptions = museumOptions(allArtworks),
-            locationOptions = locationOptions(allArtworks),
-            errorMessageRes = null,
-        )
-      }
-    }
+          allArtworks =
+              artworkRepository.getArtworksNearLocation(
+                  searchArea,
+                  limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
+              )
+          _uiState.update { current ->
+            val activeFilter = current.activeFilter
+            current.copy(
+                artworks = allArtworks.applyFilter(activeFilter),
+                userLocation = userLocation,
+                closeSavedArtworks = closeSavedArtworks(userLocation, activeFilter),
+                artistOptions = artistOptions(allArtworks),
+                museumOptions = museumOptions(allArtworks),
+                locationOptions = locationOptions(allArtworks),
+                errorMessageRes = null,
+                isLoading = false,
+            )
+          }
+        }
   }
 
   /**

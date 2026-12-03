@@ -7,6 +7,9 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
@@ -72,6 +75,34 @@ class OverviewScreenErrorTest {
 
     val context = ApplicationProvider.getApplicationContext<Context>()
     assertEquals(context.getString(R.string.error_network), ShadowToast.getTextOfLatestToast())
+  }
+
+  /**
+   * Checks that a failure while loading shows the friendly load error message on screen.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewScreen_whenLoadFails_showsFriendlyLoadErrorMessage() {
+    val viewModel =
+        OverviewViewModel(
+            failingWikiDataRepository(AppException.Network()),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+
+    composeTestRule.setContent { MaterialTheme { OverviewScreen(viewModel = viewModel) } }
+    composeTestRule.waitForIdle()
+
+    val loadError =
+        ApplicationProvider.getApplicationContext<Context>().getString(R.string.overview_load_error)
+    composeTestRule
+        .onNode(
+            hasText(loadError) and hasAnyAncestor(hasTestTag(OverviewTestTags.ERROR_MESSAGE)),
+            useUnmergedTree = true,
+        )
+        .assertIsDisplayed()
+    assertEquals("Oops! We couldn't load artworks around you right now.", loadError)
   }
 
   /**
