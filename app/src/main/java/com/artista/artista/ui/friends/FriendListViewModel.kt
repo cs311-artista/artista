@@ -169,8 +169,18 @@ class FriendListViewModel(
   /**
    * Finds the user a code belongs to, and whether they can be added.
    *
+   * A code that no user has, or that cannot be a user id, is not a failure: it returns
+   * [FriendCodeResult.NotFound]. Every other failure is thrown, so callers must handle it, e.g. by
+   * calling this inside [launchCatching], as [submitCode] does.
+   *
    * @param code the trimmed code
    * @return the result to display
+   * @throws AppException.Unauthorized if nobody is signed in or the session expired, when reading
+   *   the user or checking whether they are a friend
+   * @throws AppException.InvalidInput if the id of the user found is not a valid user id, when
+   *   checking whether they are a friend
+   * @throws AppException if reading the user or checking whether they are a friend fails otherwise,
+   *   e.g. [AppException.Network] when the backend cannot be reached
    */
   private suspend fun lookUp(code: String): FriendCodeResult {
     val user =
