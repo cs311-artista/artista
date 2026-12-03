@@ -21,6 +21,7 @@ import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.walking.distanceMeters
+import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlinx.coroutines.Job
@@ -116,9 +117,18 @@ class OverviewViewModel(
         onError = { error -> _uiState.update { it.copy(errorMessageRes = error.toMessageRes()) } },
     ) {
       val userLocation = locationProvider.getUserLocation()
-      val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, 50.0)
+      val searchArea =
+          SearchArea(
+              userLocation.latitude,
+              userLocation.longitude,
+              C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
+          )
 
-      allArtworks = artworkRepository.getArtworksNearLocation(searchArea, limit = 100)
+      allArtworks =
+          artworkRepository.getArtworksNearLocation(
+              searchArea,
+              limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
+          )
       _uiState.update { current ->
         val activeFilter = current.activeFilter
         current.copy(

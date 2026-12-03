@@ -24,6 +24,11 @@ object C {
     const val profile_initialization_warning = "profile_initialization_warning"
   }
 
+  object LocationBasedArtworkDefaults {
+    const val SEARCH_RADIUS_KM = 15.0
+    const val SEARCH_LIMIT = 100
+  }
+
   object Constants {
     /**
      * Route of the nested graph holding the Overview tab and the screens opened from it.

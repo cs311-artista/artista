@@ -489,8 +489,9 @@ class MapViewModel(
                       SearchArea(
                           latitude = location.latitude,
                           longitude = location.longitude,
-                          radiusKm = ARTWORK_SEARCH_RADIUS_KM,
-                      )
+                          radiusKm = C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
+                      ),
+                  limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
               )
           _uiState.update { it.copy(remoteArtworks = artworks) }
         }
@@ -817,7 +818,6 @@ class MapViewModel(
   }
 
   companion object {
-    private const val ARTWORK_SEARCH_RADIUS_KM = 50.0
     private var TAG = MapViewModel::class.java.simpleName
 
     /**
