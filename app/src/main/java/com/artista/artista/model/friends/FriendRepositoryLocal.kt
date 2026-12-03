@@ -25,7 +25,7 @@ class FriendRepositoryLocal(private val currentUserId: () -> UserId?) : FriendRe
     requireValidUserId(friendId)
     val userId = signedInUserId()
     if (friendId == userId) throw AppException.InvalidInput("Users cannot add themselves")
-    val added = friendsByUser.getOrPut(userId) { mutableSetOf() }.add(friendId)
+    val added = friendsByUser.getOrPut(userId) { LinkedHashSet() }.add(friendId)
     if (!added) throw AppException.AlreadyExists("This user already is a friend")
   }
 
