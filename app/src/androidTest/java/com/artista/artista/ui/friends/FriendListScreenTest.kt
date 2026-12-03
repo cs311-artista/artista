@@ -1,6 +1,7 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.friends
 
+import androidx.compose.ui.geometry.Offset
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -473,6 +474,29 @@ class FriendListScreenTest {
 
     composeTestRule.mainClock.advanceTimeBy(SEARCH_REVEAL_ANIMATION_MS * 2L)
     composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertDoesNotExist()
+  }
+
+  /**
+   * Verifies that pushing a partly revealed bar back up over the list, without lifting the finger,
+   * hides the bar again instead of scrolling the list.
+   */
+  @Test
+  fun friendsLoaded_pullDownThenUpOverTheList_hidesTheBarAgain() {
+    uiState = NO_FRIENDS.copy(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).performTouchInput {
+      val pull = Dimensions.friendSearchRevealHeight.toPx()
+      down(Offset(centerX, top + 1f))
+      // Pulled down past the touch slop, so part of the bar shows above the list.
+      moveBy(Offset(0f, viewConfiguration.touchSlop + pull))
+      // Pushed back up in the same gesture: the bar hides before the list would scroll.
+      moveBy(Offset(0f, -2 * pull))
+      up()
+    }
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertIsDisplayed()
   }
 
   /** Verifies that a short pull over the list lets the bar slide back up. */
