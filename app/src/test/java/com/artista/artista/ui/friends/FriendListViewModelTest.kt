@@ -481,6 +481,10 @@ class FriendListViewModelTest {
       return friendId in friends
     }
 
+    override suspend fun removeFriend(friendId: UserId) {
+      friends -= friendId
+    }
+
     // Newest first, as the real repositories: the last one added comes first.
     override suspend fun getFriends(): List<UserId> {
       getFailure?.let { throw it }

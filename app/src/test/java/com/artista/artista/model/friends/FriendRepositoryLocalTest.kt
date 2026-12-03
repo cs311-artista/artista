@@ -84,6 +84,60 @@ class FriendRepositoryLocalTest {
     assertThrows(AppException.Unauthorized::class.java) { runTest { repository.getFriends() } }
   }
 
+  /** Checks that a removed friend is no longer a friend nor listed. */
+  @Test
+  fun removeFriend_removesTheFriend() = runTest {
+    repository.addFriend(FRIEND)
+    repository.addFriend(OTHER_FRIEND)
+
+    repository.removeFriend(FRIEND)
+
+    assertFalse(repository.isFriend(FRIEND))
+    assertEquals(listOf(OTHER_FRIEND), repository.getFriends())
+  }
+
+  /** Checks that removing someone who is not a friend changes nothing and does not fail. */
+  @Test
+  fun removeFriend_notAFriend_changesNothing() = runTest {
+    repository.addFriend(FRIEND)
+
+    repository.removeFriend(OTHER_FRIEND)
+
+    assertEquals(listOf(FRIEND), repository.getFriends())
+  }
+
+  /** Checks that removing is one-way: the removed user keeps their own friends. */
+  @Test
+  fun removeFriend_isOneWay() = runTest {
+    signedInUser = FRIEND
+    repository.addFriend(USER)
+    signedInUser = USER
+    repository.addFriend(FRIEND)
+
+    repository.removeFriend(FRIEND)
+
+    signedInUser = FRIEND
+    assertTrue(repository.isFriend(USER))
+  }
+
+  /** Checks that an id that would change a Firestore path is rejected when removing. */
+  @Test
+  fun removeFriend_pathInId_throwsInvalidInput() {
+    assertThrows(AppException.InvalidInput::class.java) {
+      runTest { repository.removeFriend("$FRIEND/other") }
+    }
+  }
+
+  /** Checks that removing a friend requires a signed-in user. */
+  @Test
+  fun removeFriend_signedOut_throwsUnauthorized() {
+    signedInUser = null
+
+    assertThrows(AppException.Unauthorized::class.java) {
+      runTest { repository.removeFriend(FRIEND) }
+    }
+  }
+
   /** Checks that a user cannot add themselves. */
   @Test
   fun addFriend_self_throwsInvalidInput() {
