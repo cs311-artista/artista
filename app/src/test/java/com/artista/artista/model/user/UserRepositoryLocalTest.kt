@@ -6,9 +6,13 @@ package com.artista.artista.model.user
 import com.artista.artista.model.error.AppException
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -232,6 +236,29 @@ class UserRepositoryLocalTest {
     val repository = UserRepositoryLocal()
 
     assertRepositoryThrows<AppException.NotFound> { repository.deleteUser("unknown") }
+  }
+
+  /** Checks that observing an unknown user emits one confirmed snapshot without a name. */
+  @Test
+  fun observeUsername_withoutUser_emitsConfirmedSnapshotWithoutName() = runBlocking {
+    val snapshot = UserRepositoryLocal().observeUsername("uid-1").first()
+
+    assertNull(snapshot.userName)
+    assertFalse(snapshot.isFromCache)
+    assertFalse(snapshot.hasPendingWrites)
+  }
+
+  /** Checks that observing a stored user emits its name as a confirmed snapshot. */
+  @Test
+  fun observeUsername_withStoredUser_emitsItsName() = runBlocking {
+    val repository = UserRepositoryLocal()
+    repository.updateUsername("uid-1", "Alice")
+
+    val snapshot = repository.observeUsername("uid-1").first()
+
+    assertEquals("Alice", snapshot.userName)
+    assertFalse(snapshot.isFromCache)
+    assertFalse(snapshot.hasPendingWrites)
   }
 
   /**

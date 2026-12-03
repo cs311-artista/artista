@@ -10,13 +10,21 @@ import com.artista.artista.utils.FirebaseEmulator
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
 import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private const val OBSERVE_TIMEOUT_MS = 10_000L
 
 /**
  * Verifies the observable behavior of the Firestore-backed user repository.
@@ -24,13 +32,78 @@ import org.junit.runner.RunWith
  * The tests use the local Firestore emulator so they exercise serialization, persistence, and error
  * handling without depending on the production database.
  *
- * Network and permission failures are not tested here because the emulator cannot reliably simulate
+ * Server-side network failures are not tested here because the emulator cannot reliably simulate
  * them; their translation into `AppException` is covered by `FirestoreExceptionsTest`.
  *
- * @author krfpn
+ * @author krfpn, patrickmcdan
  */
 @RunWith(AndroidJUnit4::class)
 class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
+
+  // runBlocking, not runTest: virtual time would make the timeout meaningless
+
+  /** Checks that observing a stored user emits its name once the server has confirmed it. */
+  @Test
+  fun observeUsername_withStoredUser_emitsConfirmedName() = runBlocking {
+    repository.updateUsername(testUserId, "Alice")
+
+    val snapshot =
+        withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
+          repository.observeUsername(testUserId).first { !it.isFromCache && !it.hasPendingWrites }
+        }
+
+    assertEquals("Alice", snapshot.userName)
+  }
+
+  /** Checks that a document without a username emits a null name instead of failing. */
+  @Test
+  fun observeUsername_withoutNameField_emitsNullName() = runBlocking {
+    seedRawUserDocument(mapOf("uid" to testUserId))
+
+    val snapshot =
+        withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
+          repository.observeUsername(testUserId).first { !it.isFromCache && !it.hasPendingWrites }
+        }
+
+    assertNull(snapshot.userName)
+  }
+
+  /**
+   * Checks that a rename written offline is first emitted as pending, then as confirmed once the
+   * connection returns.
+   */
+  @Test
+  fun observeUsername_withOfflineRename_emitsPendingThenConfirmedSnapshot() = runBlocking {
+    repository.updateUsername(testUserId, "Alice")
+    val firestore = FirebaseEmulator.firestore
+    firestore.disableNetwork().await()
+
+    try {
+      // Offline, the write does not complete until the connection returns, so it is not awaited
+      // yet.
+      val write = async { repository.updateUsername(testUserId, "Bob") }
+
+      val pending =
+          withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
+            repository.observeUsername(testUserId).first { it.hasPendingWrites }
+          }
+      assertEquals("Bob", pending.userName)
+      assertTrue(pending.isFromCache)
+
+      // Re-enabled before the confirmed snapshot is awaited; the finally below also covers
+      // failures.
+      firestore.enableNetwork().await()
+      withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) { write.await() }
+
+      val confirmed =
+          withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
+            repository.observeUsername(testUserId).first { !it.isFromCache && !it.hasPendingWrites }
+          }
+      assertEquals("Bob", confirmed.userName)
+    } finally {
+      firestore.enableNetwork().await()
+    }
+  }
 
   /** Checks that a created user can be read back with all preference fields intact. */
   @Test

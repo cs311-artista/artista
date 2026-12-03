@@ -1,12 +1,20 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.model.user
 
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.error.toAppException
 import com.artista.artista.model.error.translateFirestoreErrors
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.channels.SendChannel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 /** The Firestore collection containing application user profiles. */
@@ -111,6 +119,26 @@ class UserRepositoryFirestore(
             .set(mapOf("uid" to userId, "userName" to userName), SetOptions.merge())
             .await()
       }
+
+  /**
+   * Observes Firestore snapshots so a pending rename can be reconciled after process recreation.
+   *
+   * Metadata changes are included because a write can be accepted without changing the displayed
+   * document fields; the pending-write flag is what distinguishes that acknowledgement.
+   *
+   * @param userId the unique identifier of the user
+   * @return snapshots with their local-cache and pending-write status
+   */
+  override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> = callbackFlow {
+    val registration =
+        db.collection(collectionPath).document(userId).addSnapshotListener(
+            MetadataChanges.INCLUDE
+        ) { snapshot, exception ->
+          toUsernameSnapshot(snapshot, exception).sendTo(this)
+        }
+
+    awaitClose { registration.remove() }
+  }
 
   /**
    * Updates the picture URL and its owner on an existing user profile.
@@ -281,4 +309,43 @@ class UserRepositoryFirestore(
         photoSource = readPhotoSource(),
     )
   }
+}
+
+/**
+ * Converts one Firestore listener callback into the snapshot to emit or the error to close with.
+ *
+ * Firestore documents that exactly one of the two arguments is non-null. The case where both are
+ * null is handled anyway, so a broken contract ends the flow instead of waiting forever.
+ *
+ * @param snapshot the document snapshot delivered by the listener, if any
+ * @param exception the error delivered by the listener, if any
+ * @return the username snapshot, or a failure holding the [AppException] to close the flow with
+ * @author patrickmcdan
+ */
+internal fun toUsernameSnapshot(
+    snapshot: DocumentSnapshot?,
+    exception: FirebaseFirestoreException?,
+): Result<UsernameSyncSnapshot> =
+    when {
+      exception != null -> Result.failure(exception.toAppException())
+      snapshot == null ->
+          Result.failure(AppException.Unknown("Firestore returned an empty username snapshot"))
+      else ->
+          Result.success(
+              UsernameSyncSnapshot(
+                  userName = snapshot.getString("userName"),
+                  isFromCache = snapshot.metadata.isFromCache,
+                  hasPendingWrites = snapshot.metadata.hasPendingWrites(),
+              )
+          )
+    }
+
+/**
+ * Sends a successful username snapshot to a channel or closes it with the failure.
+ *
+ * @param channel the channel receiving the snapshot or failure
+ * @author patrickmcdan, Copilot
+ */
+internal fun Result<UsernameSyncSnapshot>.sendTo(channel: SendChannel<UsernameSyncSnapshot>) {
+  onSuccess { channel.trySend(it) }.onFailure { channel.close(it) }
 }

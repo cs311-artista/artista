@@ -201,6 +201,7 @@
     <string name="error_invalid_input">Some information is invalid. Please check it and try again.</string>
     <string name="error_network">Couldn\'t reach the server. Check your connection and try again.</string>
     <string name="error_unauthorized">Your session has expired. Please sign in again.</string>
+    <string name="error_username_sync_failed">Your username could not be saved. Your last saved name has been restored.</string>
     <string name="error_invalid_data">Received unexpected data. Please try again later.</string>
     <string name="error_rate_limited_minute">You\'ve reached the usage limit. Please wait a moment and try again.</string>
     <string name="error_rate_limited_daily">You\'ve reached the usage limit. Please try again tomorrow.</string>

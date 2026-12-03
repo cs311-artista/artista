@@ -1,8 +1,11 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
 import com.artista.artista.model.error.AppException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 
 /**
  * In-memory repository for user data used for local app development, demoing, and testing.
@@ -45,6 +48,16 @@ class UserRepositoryLocal : UserRepository {
         users[userId]?.copy(userName = userName)
             // Like the Firestore merge on a missing document: the profile is created.
             ?: User(uid = userId, userName = userName, preference = UserPreference())
+  }
+
+  override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> = flow {
+    emit(
+        UsernameSyncSnapshot(
+            userName = users[userId]?.userName,
+            isFromCache = false,
+            hasPendingWrites = false,
+        )
+    )
   }
 
   /**
