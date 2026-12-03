@@ -500,12 +500,3 @@ fun ArtistaNavHost(
     }
   }
 }
-
-@Composable
-fun LocationPermissionRoute(
-    onPermissionGranted: () -> Unit,
-    onContinueWithoutLocation: () -> Unit,
-    hasPermissions: (Context) -> Boolean
-) {
-    TODO("Not yet implemented")
-}
