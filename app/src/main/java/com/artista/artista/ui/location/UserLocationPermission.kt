@@ -73,8 +73,7 @@ fun UserLocationPermission(
  *
  * Either permission is enough: on Android 12+ the user can grant approximate location only, which
  * grants `ACCESS_COARSE_LOCATION` without `ACCESS_FINE_LOCATION`. Requiring both would send a user
- * who tapped Allow back to the refused screen and would also lock Map and the nearby alerts out of
- * approximate location.
+ * who tapped Allow back to the refused screen and would also lock Map out of approximate location.
  *
  * @param context the current [Context]
  * @return true when either location permission is granted
