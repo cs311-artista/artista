@@ -129,8 +129,9 @@ class FriendListViewModel(
    * Adds the user found for the last code to the signed-in user's friends. Does nothing when no
    * user that can be added was found, or while they are already being added.
    *
-   * On success, the user stays displayed without the add button. On failure, the button stays, so
-   * the user can try again, and an error message is exposed.
+   * On success, the user stays displayed without the add button, as when they turn out to be a
+   * friend already. On failure, the button stays, so the user can try again, and an error message
+   * is exposed.
    */
   fun addFoundUser() {
     val state = _uiState.value
@@ -143,7 +144,11 @@ class FriendListViewModel(
           _uiState.update { it.copy(isAdding = false, errorMessageResId = error.toMessageRes()) }
         },
     ) {
-      friendRepository.addFriend(found.user.uid)
+      try {
+        friendRepository.addFriend(found.user.uid)
+      } catch (_: AppException.AlreadyExists) {
+        // Added meanwhile, e.g. from another device: what the user asked for is already done.
+      }
       _uiState.update { current ->
         // Only updates the card if it still shows this user: the user may have submitted another
         // code while the friend was being added.

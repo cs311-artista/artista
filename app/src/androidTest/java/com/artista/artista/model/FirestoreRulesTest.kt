@@ -218,15 +218,21 @@ class FirestoreRulesTest {
     assertFalse(friend(ownerId, OTHER_USER_ID).get().await().exists())
   }
 
-  /** Checks that adding someone who already is a friend is accepted, as the repository does. */
+  /**
+   * Checks that a friend cannot be added a second time: the write over the existing friend is
+   * refused, and the time they were first added is kept.
+   */
   @Test
-  fun ownerCanAddTheSameFriendAgain() = runTest {
+  fun ownerCannotAddTheSameFriendAgain() = runTest {
     seedOtherUserProfile()
     friend(ownerId, OTHER_USER_ID).set(friendData(OTHER_USER_ID)).await()
+    val firstAddedAt = friend(ownerId, OTHER_USER_ID).get().await().getTimestamp("addedAt")
+    assertNotNull(firstAddedAt)
 
-    friend(ownerId, OTHER_USER_ID).set(friendData(OTHER_USER_ID)).await()
+    assertPermissionDenied { friend(ownerId, OTHER_USER_ID).set(friendData(OTHER_USER_ID)).await() }
 
-    assertTrue(friend(ownerId, OTHER_USER_ID).get().await().exists())
+    val addedAt = friend(ownerId, OTHER_USER_ID).get().await().getTimestamp("addedAt")
+    assertEquals(firstAddedAt, addedAt)
   }
 
   /** Checks that a user cannot add themselves, even with an existing profile. */

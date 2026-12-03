@@ -197,6 +197,23 @@ class FriendListViewModelTest {
     assertEquals(R.string.error_unknown, viewModel.uiState.value.errorMessageResId)
   }
 
+  /**
+   * Checks that a user found to be a friend already when adding, e.g. added from another device
+   * meanwhile, is shown as added, without an error.
+   */
+  @Test
+  fun addFoundUser_whenAlreadyAFriend_hidesTheButtonWithoutError() {
+    submit(OTHER_ID)
+    friendRepository.addFailure = AppException.AlreadyExists()
+
+    viewModel.addFoundUser()
+    runPendingCoroutines()
+
+    assertEquals(FriendCodeResult.Found(OTHER_USER, canAdd = false), result())
+    assertFalse(viewModel.uiState.value.isAdding)
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
   /** Checks that the button cannot add the same user twice while the first add is running. */
   @Test
   fun addFoundUser_whileAdding_addsOnce() {
