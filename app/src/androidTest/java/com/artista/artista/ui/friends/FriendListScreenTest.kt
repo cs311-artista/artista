@@ -133,7 +133,7 @@ class FriendListScreenTest {
   fun landing_hintIsNotReplayedAfterRestore() {
     val restorationTester = StateRestorationTester(composeTestRule)
     restorationTester.setContent {
-      ArtistaTheme { FriendListScreenContent(uiState = FriendListUiState(), onBackClick = {}) }
+      ArtistaTheme { FriendListScreenContent(uiState = NO_FRIENDS, onBackClick = {}) }
     }
     // Waiting for idle does not run the hint's delays, so the first hint is played to its end
     // explicitly; otherwise it would still be pending and show the bar after the restore.
@@ -330,7 +330,7 @@ class FriendListScreenTest {
   /** Verifies that a loading indicator is shown while the code is looked up. */
   @Test
   fun searchOpen_whileLoading_showsLoadingIndicator() {
-    uiState = FriendListUiState(codeResult = FriendCodeResult.Loading)
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.Loading)
     setContent()
     pullDown()
 
@@ -340,7 +340,7 @@ class FriendListScreenTest {
   /** Verifies that a code nobody has shows the not found message. */
   @Test
   fun searchOpen_withUnknownCode_showsNotFoundMessage() {
-    uiState = FriendListUiState(codeResult = FriendCodeResult.NotFound)
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.NotFound)
     setContent()
     pullDown()
 
@@ -354,7 +354,7 @@ class FriendListScreenTest {
   @Test
   fun searchOpen_withAddableUser_showsCardWithAddButton() {
     var addClicks = 0
-    uiState = FriendListUiState(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = true))
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = true))
     setContent(onAddClick = { addClicks++ })
     pullDown()
 
@@ -370,7 +370,7 @@ class FriendListScreenTest {
   /** Verifies that a user who cannot be added, e.g. already a friend, has no add button. */
   @Test
   fun searchOpen_withUserNotAddable_showsCardWithoutButton() {
-    uiState = FriendListUiState(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = false))
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = false))
     setContent()
     pullDown()
 
@@ -381,7 +381,7 @@ class FriendListScreenTest {
   /** Verifies that the result is only shown while the bar is open, the message otherwise. */
   @Test
   fun closingSearch_hidesResultAndShowsMessage() {
-    uiState = FriendListUiState(codeResult = FriendCodeResult.NotFound)
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.NotFound)
     setContent()
     pullDown()
     composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertDoesNotExist()
@@ -626,8 +626,7 @@ class FriendListScreenTest {
 
   /** State the screen shows; set before [setContent], or changed during a test. */
   // A user without friends by default, so the message offering to open the search is shown.
-  private var uiState by
-      mutableStateOf(FriendListUiState(friendsList = FriendsList.Loaded(emptyList())))
+  private var uiState by mutableStateOf(NO_FRIENDS)
 
   private fun setContent(
       onBackClick: () -> Unit = {},
@@ -656,6 +655,13 @@ class FriendListScreenTest {
       composeTestRule.activity.getString(resId, *args)
 
   private companion object {
+    /**
+     * State of a user without friends, which every test changes from with copy(). A new
+     * FriendListUiState starts with the friends loading, which shows a spinner instead of the
+     * message the tests check for.
+     */
+    val NO_FRIENDS = FriendListUiState(friendsList = FriendsList.Loaded(emptyList()))
+
     const val OWN_ID = "own-user"
     val FOUND_USER =
         User(uid = "found-user", userName = "Claude Monet", preference = UserPreference())
