@@ -12,13 +12,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.R
-import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.FakeUserRepository
-import com.artista.artista.model.user.User
-import com.artista.artista.model.user.UserPreference
+import com.artista.artista.ui.friend.FriendTestData.ARTWORK
+import com.artista.artista.ui.friend.FriendTestData.FRIEND_NAME
+import com.artista.artista.ui.friend.FriendTestData.FRIEND_UID
+import com.artista.artista.ui.friend.FriendTestData.PICASSO
+import com.artista.artista.ui.friend.FriendTestData.friend
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
 import org.junit.Assert.assertEquals
@@ -48,7 +50,7 @@ class FriendScreenTest {
   /** Checks the frame while loading: friend's name, back arrow, placeholder and Profile tab. */
   @Test
   fun loading_showsTheFrameAndTheSpinner() {
-    setContent(FriendScreenUiState(userName = "5kyPhy", isLoading = true))
+    setContent(FriendScreenUiState(userName = FRIEND_NAME, isLoading = true))
 
     composeTestRule.onNodeWithTag(FriendScreenTestTags.TITLE).assertTextEquals("5kyPhy's")
     composeTestRule
@@ -104,7 +106,7 @@ class FriendScreenTest {
   fun withViewModel_retryAfterFailureLoadsTheFriend() {
     val userRepository = FakeUserRepository()
     userRepository.readFailure = AppException.Network()
-    userRepository.store(User(uid = FRIEND_UID, userName = "5kyPhy", preference = UserPreference()))
+    userRepository.store(friend())
     val viewModel =
         FriendScreenViewModel(
             FRIEND_UID,
@@ -164,7 +166,7 @@ class FriendScreenTest {
   /** Checks that empty sections name the friend instead of showing tiles. */
   @Test
   fun loaded_emptySections_showTheirMessages() {
-    setContent(FriendScreenUiState(userName = "5kyPhy", isLoading = false))
+    setContent(FriendScreenUiState(userName = FRIEND_NAME, isLoading = false))
 
     composeTestRule
         .onNodeWithTag(FriendScreenTestTags.NO_ARTISTS)
@@ -200,21 +202,5 @@ class FriendScreenTest {
         )
       }
     }
-  }
-
-  private companion object {
-    const val FRIEND_UID = "friend-uid"
-    val PICASSO = Artist(uid = "mock-artist-001", name = "Pablo Picasso")
-    val ARTWORK =
-        Artwork(
-            uid = "artwork-1",
-            name = "Le cri",
-            artist = null,
-            description = null,
-            conceptionDate = null,
-            museum = null,
-            location = null,
-            dimension = null,
-        )
   }
 }

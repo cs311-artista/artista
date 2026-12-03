@@ -8,8 +8,12 @@ import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.FakeUserRepository
-import com.artista.artista.model.user.User
-import com.artista.artista.model.user.UserPreference
+import com.artista.artista.ui.friend.FriendTestData.ARTWORK
+import com.artista.artista.ui.friend.FriendTestData.FRIEND_NAME
+import com.artista.artista.ui.friend.FriendTestData.FRIEND_UID
+import com.artista.artista.ui.friend.FriendTestData.MONET_ID
+import com.artista.artista.ui.friend.FriendTestData.PICASSO
+import com.artista.artista.ui.friend.FriendTestData.friend
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -56,16 +60,16 @@ class FriendScreenViewModelTest {
   @Test
   fun load_showsTheFriendsProfileArtistsAndSavedArtworks() = runTest {
     // The unknown identifier is skipped, so one bad artist does not hide the others.
-    storeFriend(listOf(PICASSO_ID, "Q404", MONET_ID), photoUrl = PHOTO_URL)
+    storeFriend(listOf(PICASSO.uid, "Q404", MONET_ID), photoUrl = PHOTO_URL)
     catalog.putSavedArtworksOfUser(FRIEND_UID, listOf(ARTWORK))
 
     val viewModel = createViewModel()
     advanceUntilIdle()
 
     val state = viewModel.uiState.value
-    assertEquals("5kyPhy", state.userName)
+    assertEquals(FRIEND_NAME, state.userName)
     assertEquals(PHOTO_URL, state.photoUrl)
-    assertEquals(listOf(PICASSO_ID, MONET_ID), state.artists.map { it.uid })
+    assertEquals(listOf(PICASSO.uid, MONET_ID), state.artists.map { it.uid })
     assertEquals(listOf(ARTWORK), state.savedArtworks)
     assertFalse(state.isLoading)
     assertNull(state.errorMessageResId)
@@ -96,7 +100,7 @@ class FriendScreenViewModelTest {
     val viewModel = createViewModel()
     advanceUntilIdle()
 
-    assertEquals("5kyPhy", viewModel.uiState.value.userName)
+    assertEquals(FRIEND_NAME, viewModel.uiState.value.userName)
     assertTrue(viewModel.uiState.value.isLoading)
 
     savedArtworksGate?.complete(Unit)
@@ -119,7 +123,7 @@ class FriendScreenViewModelTest {
   /** Verifies that failing to read the saved artworks fails the whole screen. */
   @Test
   fun load_savedArtworksFail_showsError() = runTest {
-    storeFriend(listOf(PICASSO_ID))
+    storeFriend(listOf(PICASSO.uid))
     savedArtworksFailure = AppException.Network()
 
     val viewModel = createViewModel()
@@ -133,7 +137,7 @@ class FriendScreenViewModelTest {
   /** Verifies that retrying after a failure clears the error and shows the friend's data. */
   @Test
   fun retry_afterFailure_showsTheFriendsData() = runTest {
-    storeFriend(listOf(PICASSO_ID))
+    storeFriend(listOf(PICASSO.uid))
     savedArtworksFailure = AppException.Network()
     val viewModel = createViewModel()
     advanceUntilIdle()
@@ -145,7 +149,7 @@ class FriendScreenViewModelTest {
     val state = viewModel.uiState.value
     assertNull(state.errorMessageResId)
     assertFalse(state.isLoading)
-    assertEquals(listOf(PICASSO_ID), state.artists.map { it.uid })
+    assertEquals(listOf(PICASSO.uid), state.artists.map { it.uid })
   }
 
   // Only meant for coverage: the factory is boilerplate with no behavior of its own.
@@ -193,14 +197,7 @@ class FriendScreenViewModelTest {
    * @param photoUrl link of the friend's profile picture
    */
   private fun storeFriend(artistIds: List<String>, photoUrl: String? = null) {
-    userRepository.store(
-        User(
-            uid = FRIEND_UID,
-            userName = "5kyPhy",
-            preference = UserPreference(artists = artistIds),
-            photoUrl = photoUrl,
-        )
-    )
+    userRepository.store(friend(artistIds, photoUrl))
   }
 
   /** Creates the ViewModel showing [FRIEND_UID]; it starts loading at once. */
@@ -208,22 +205,7 @@ class FriendScreenViewModelTest {
       FriendScreenViewModel(FRIEND_UID, userRepository, savedArtworksRepository, catalog)
 
   private companion object {
-    const val FRIEND_UID = "friend-uid"
-    // Identifiers of mock artists known by ArtworkRepositoryLocal.
-    const val PICASSO_ID = "mock-artist-001"
-    const val MONET_ID = "mock-artist-004"
     const val PHOTO_URL = "https://example.com/friend.png"
-    val ARTWORK =
-        Artwork(
-            uid = "artwork-1",
-            name = "Le cri",
-            artist = null,
-            description = null,
-            conceptionDate = null,
-            museum = null,
-            location = null,
-            dimension = null,
-        )
     val OLD_ARTWORK = ARTWORK.copy(uid = "artwork-old", name = "Expo 2000")
   }
 }
