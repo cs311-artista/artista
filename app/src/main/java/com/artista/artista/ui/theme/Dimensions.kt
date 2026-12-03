@@ -241,6 +241,15 @@ internal object Dimensions {
   /** Space between the loading error of the friend list and its retry button. */
   val friendListRetryButtonSpacing = 16.dp
 
+  /** Size of the check ending edit mode on the friend list, larger than the 24dp pen. */
+  val friendEditDoneIconSize = 32.dp
+
+  /**
+   * Space around the content of the friend removal dialog, also used between its two buttons, so
+   * that they sit at equal distances from each other and from the sides.
+   */
+  val friendRemoveDialogPadding = 24.dp
+
   // Friend card.
   val friendCardContentPadding = 12.dp
   val friendCardPictureSize = 56.dp

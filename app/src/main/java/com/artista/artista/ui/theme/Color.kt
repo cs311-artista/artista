@@ -56,6 +56,10 @@ internal object ArtistaColors {
   val FriendAddAction = Color(0xFF2E7D32)
   val FriendAddActionDark = Color(0xFF81C784)
 
+  /** Blue of the button ending edit mode on the friend list, as in the removal mocks. */
+  val FriendEditDone = Color(0xFF1E88E5)
+  val FriendEditDoneDark = Color(0xFF90CAF9)
+
   // Artwork tiles draw on top of arbitrary images, so these colors stay the same in both themes.
   /**
    * Light veil behind an artwork tile's title and artist: barely visible, as in the V2 mockup, but
