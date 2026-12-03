@@ -4,6 +4,7 @@ package com.artista.artista.model.friends
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.UserId
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -51,6 +52,49 @@ class FriendRepositoryLocalTest {
     assertFalse(repository.isFriend(USER))
   }
 
+  /** Checks that a user without friends gets an empty list. */
+  @Test
+  fun getFriends_withoutFriends_isEmpty() = runTest {
+    assertEquals(emptyList<UserId>(), repository.getFriends())
+  }
+
+  /** Checks that friends are listed with the most recently added first. */
+  @Test
+  fun getFriends_listsMostRecentFirst() = runTest {
+    repository.addFriend(FRIEND)
+    repository.addFriend(OTHER_FRIEND)
+
+    assertEquals(listOf(OTHER_FRIEND, FRIEND), repository.getFriends())
+  }
+
+  /** Checks that adding a friend again moves them first, as a new time of adding does. */
+  @Test
+  fun getFriends_afterAddingAgain_listsThatFriendFirst() = runTest {
+    repository.addFriend(FRIEND)
+    repository.addFriend(OTHER_FRIEND)
+
+    repository.addFriend(FRIEND)
+
+    assertEquals(listOf(FRIEND, OTHER_FRIEND), repository.getFriends())
+  }
+
+  /** Checks that each user only gets their own friends. */
+  @Test
+  fun getFriends_listsOnlyTheSignedInUsersFriends() = runTest {
+    repository.addFriend(FRIEND)
+
+    signedInUser = OTHER_FRIEND
+    assertEquals(emptyList<UserId>(), repository.getFriends())
+  }
+
+  /** Checks that listing friends requires a signed-in user. */
+  @Test
+  fun getFriends_signedOut_throwsUnauthorized() {
+    signedInUser = null
+
+    assertThrows(AppException.Unauthorized::class.java) { runTest { repository.getFriends() } }
+  }
+
   /** Checks that a user cannot add themselves. */
   @Test
   fun addFriend_self_throwsInvalidInput() {
@@ -96,5 +140,6 @@ class FriendRepositoryLocalTest {
   private companion object {
     const val USER = "user-id"
     const val FRIEND = "friend-id"
+    const val OTHER_FRIEND = "other-friend-id"
   }
 }

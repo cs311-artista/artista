@@ -46,4 +46,13 @@ interface FriendRepository {
    * @throws AppException.Unauthorized if nobody is signed in
    */
   suspend fun isFriend(friendId: UserId): Boolean
+
+  /**
+   * Lists the friends of the signed-in user, the most recently added first. Adding a friend again
+   * counts as adding them now.
+   *
+   * @return the ids of the friends, empty if the signed-in user has none
+   * @throws AppException.Unauthorized if nobody is signed in
+   */
+  suspend fun getFriends(): List<UserId>
 }
