@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -647,10 +648,9 @@ class SearchScreenTest {
   }
 
   @Test
-  fun artistSuggestionSelection_loadsArtistAndInvokesCallerCallback() = runTest {
+  fun artistSuggestionSelection_loadsSelectedArtistAndUpdatesSearchField() = runTest {
     val artist = SearchTestData.starryNight.artist!!
     val candidate = artistCandidate(artist.uid, artist.name, description = null)
-    var selectedByCaller: ArtistCandidate? = null
     val base = SearchTestData.wikiDataRepository()
     val wikiRepository =
         object : WikiDataRepository by base {
@@ -683,7 +683,7 @@ class SearchScreenTest {
         )
     advanceUntilIdle()
 
-    showSearchScreen(viewModel, onArtistRecommendationSelected = { selectedByCaller = it })
+    showSearchScreen(viewModel)
     composeTestRule.runOnIdle {
       viewModel.onSearchTabSelected(SearchTab.ARTISTS)
       viewModel.onSearchInputChanged("van", TextRange(3))
@@ -698,8 +698,10 @@ class SearchScreenTest {
     advanceUntilIdle()
     composeTestRule.waitForIdle()
 
-    assertEquals(candidate, selectedByCaller)
     assertEquals(listOf(artist), viewModel.uiState.value.resultArtist)
+    composeTestRule
+        .onNodeWithTag(SearchScreenTestTags.SEARCH_INPUT)
+        .assertTextContains(candidate.label)
     composeTestRule.onNodeWithTag(SearchScreenTestTags.artistCard(artist.uid)).assertIsDisplayed()
   }
 
@@ -938,16 +940,12 @@ class SearchScreenTest {
           userRepository,
       )
 
-  private fun showSearchScreen(
-      viewModel: SearchScreenViewModel,
-      onArtistRecommendationSelected: (ArtistCandidate) -> Unit = {},
-  ) {
+  private fun showSearchScreen(viewModel: SearchScreenViewModel) {
     composeTestRule.setContent {
       MaterialTheme {
         SearchScreen(
             onTabSelected = {},
             viewModel = viewModel,
-            onArtistRecommendationSelected = onArtistRecommendationSelected,
         )
       }
     }

@@ -234,7 +234,6 @@ internal fun buildArtworkSuggestions(
  * @param onMapClick callback invoked when the user selects the map action for a result
  * @param onArtworkRecommendationSelected callback invoked when the user selects an artwork
  *   suggestion
- * @param onArtistRecommendationSelected callback invoked when the user selects an artist suggestion
  * @author IJJA3141
  */
 @Composable
@@ -244,7 +243,6 @@ fun SearchScreen(
     onArtworkClick: (Artwork) -> Unit = {},
     onMapClick: (Artwork) -> Unit = {},
     onArtworkRecommendationSelected: (ArtworkCandidate) -> Unit = {},
-    onArtistRecommendationSelected: (ArtistCandidate) -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val context = LocalContext.current
@@ -304,10 +302,7 @@ fun SearchScreen(
       onMapClick = onMapClick,
       onSaveClick = viewModel::toggleSavedArtwork,
       onRecommendationSelected = onArtworkRecommendationSelected,
-      onArtistRecommendationSelected = { candidate ->
-        viewModel.onArtistRecommendationSelected(candidate)
-        onArtistRecommendationSelected(candidate)
-      },
+      onArtistRecommendationSelected = viewModel::onArtistRecommendationSelected,
   )
 }
 
@@ -407,6 +402,10 @@ internal fun SearchScreenContent(
                 onSuggestingChange(false)
               },
               onArtistSuggestionClick = { candidate ->
+                textFieldState.edit {
+                  replace(0, length, candidate.label)
+                  selection = TextRange(candidate.label.length)
+                }
                 onArtistRecommendationSelected(candidate)
                 onSuggestingChange(false)
               },
