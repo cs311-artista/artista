@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.width
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.R
@@ -694,31 +695,37 @@ class FriendListScreenTest {
   }
 
   /**
-   * Verifies that a removed friend does not vanish at once: their card is still there right after
-   * the removal, fading out while the cards below move up, and gone once the animation is over.
+   * Verifies that the cards below a removed friend slide up into the gap rather than jumping:
+   * during the animation, the next card is on its way, between its old and its new place.
+   *
+   * The removed card itself cannot be checked while it fades out: the list keeps drawing it, but
+   * takes it out of the semantics tree at once, so that screen readers stop announcing a friend who
+   * is gone, and tests find nodes through that same tree.
    */
   @Test
-  fun removedFriend_fadesOutWhileTheOthersMoveUp() {
+  fun removingAFriend_slidesTheCardsBelowUp() {
     uiState = NO_FRIENDS.copy(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
     setContent()
-    val otherTopBefore =
-        composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot().top
+    val topBefore = otherCardTop()
     composeTestRule.mainClock.autoAdvance = false
 
     uiState = uiState.copy(friendsList = FriendsList.Loaded(listOf(OTHER_USER)))
     composeTestRule.mainClock.advanceTimeByFrame()
     composeTestRule.mainClock.advanceTimeBy(50)
-    composeTestRule.onNodeWithText(FOUND_USER.userName!!).assertExists()
-    val otherTopMoving =
-        composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot().top
-    assertTrue(otherTopMoving < otherTopBefore)
+    val topMoving = otherCardTop()
 
     composeTestRule.mainClock.advanceTimeBy(2_000)
+    val topAfter = otherCardTop()
     composeTestRule.onNodeWithText(FOUND_USER.userName!!).assertDoesNotExist()
-    val otherTopAfter =
-        composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot().top
-    assertTrue(otherTopAfter < otherTopMoving)
+    // Moved up in the end, and only part of the way during the animation.
+    assertTrue(topAfter < topBefore)
+    assertTrue(topMoving < topBefore)
+    assertTrue(topMoving > topAfter)
   }
+
+  /** Returns the top of the card of [OTHER_USER] in the list, found by their name. */
+  private fun otherCardTop(): Dp =
+      composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot().top
 
   /** Verifies that opening the search bar ends edit mode. */
   @Test
