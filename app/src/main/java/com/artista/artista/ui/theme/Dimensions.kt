@@ -238,6 +238,9 @@ internal object Dimensions {
    */
   val friendListItemSpacing = 4.dp
 
+  /** Space between the loading error of the friend list and its retry button. */
+  val friendListRetryButtonSpacing = 16.dp
+
   // Friend card.
   val friendCardContentPadding = 12.dp
   val friendCardPictureSize = 56.dp
