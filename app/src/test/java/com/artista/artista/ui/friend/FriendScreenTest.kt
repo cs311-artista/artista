@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.R
@@ -81,6 +82,7 @@ class FriendScreenTest {
     setContent(FriendScreenUiState(isLoading = false, errorMessageResId = R.string.error_network))
 
     composeTestRule.onNodeWithTag(FriendScreenTestTags.LOAD_ERROR_STATE).assertIsDisplayed()
+    composeTestRule.onNodeWithText("Oops… Something went wrong.").assertIsDisplayed()
     composeTestRule.onNodeWithTag(FriendScreenTestTags.LOADING_STATE).assertDoesNotExist()
     composeTestRule.onNodeWithTag(FriendScreenTestTags.RETRY_BUTTON).performClick()
 
@@ -127,40 +129,69 @@ class FriendScreenTest {
 
     composeTestRule.onNodeWithTag(FriendScreenTestTags.LOAD_ERROR_STATE).assertDoesNotExist()
     composeTestRule.onNodeWithTag(FriendScreenTestTags.TITLE).assertTextEquals("5kyPhy's")
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.SECTIONS).assertIsDisplayed()
     assertNull(viewModel.uiState.value.errorMessageResId)
   }
 
-  /** Checks that both sections show their tiles, and that only artworks can be opened. */
+  /** Checks the texts of both kinds of tiles, and that only artworks can be opened. */
   @Test
   fun loaded_showsArtistsAndSavedArtworks() {
     setContent(
         FriendScreenUiState(
             artists = listOf(PICASSO),
+            savedArtworks = listOf(ARTWORK, ARTWORK_BY_PICASSO),
+            isLoading = false,
+        )
+    )
+    val artistTile = FriendScreenTestTags.artistTile(PICASSO.uid)
+    val artworkTile = FriendScreenTestTags.artworkTile(ARTWORK.uid)
+    val knownArtistTile = FriendScreenTestTags.artworkTile(ARTWORK_BY_PICASSO.uid)
+
+    assertTileTexts(artistTile, "Pablo Picasso", "Artist")
+    assertTileTexts(artworkTile, "Le cri", context.getString(R.string.artwork_unknown_artist))
+    assertTileTexts(knownArtistTile, "Guernica", "Pablo Picasso")
+    composeTestRule.onNodeWithTag(artistTile).assertHasNoClickAction()
+    composeTestRule.onNodeWithTag(artworkTile).performClick()
+
+    assertEquals(ARTWORK, clickedArtwork)
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.NO_ARTISTS).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.NO_SAVED_ARTWORKS).assertDoesNotExist()
+  }
+
+  /** Checks that a friend with saved artworks but no artists only gets the artists message. */
+  @Test
+  fun loaded_noArtistsOnly_showsOnlyTheArtistsMessage() {
+    setContent(
+        FriendScreenUiState(
+            userName = FRIEND_NAME,
             savedArtworks = listOf(ARTWORK),
             isLoading = false,
         )
     )
 
     composeTestRule
-        .onNodeWithTag(
-            FriendScreenTestTags.tileTitle(FriendScreenTestTags.artistTile(PICASSO.uid)),
-            true,
-        )
-        .assertTextEquals("Pablo Picasso")
-    composeTestRule
-        .onNodeWithTag(FriendScreenTestTags.artistTile(PICASSO.uid))
-        .assertHasNoClickAction()
-    composeTestRule
-        .onNodeWithTag(
-            FriendScreenTestTags.tileSubtitle(FriendScreenTestTags.artworkTile(ARTWORK.uid)),
-            true,
-        )
-        .assertTextEquals(context.getString(R.string.artwork_unknown_artist))
-    composeTestRule.onNodeWithTag(FriendScreenTestTags.artworkTile(ARTWORK.uid)).performClick()
-
-    assertEquals(ARTWORK, clickedArtwork)
-    composeTestRule.onNodeWithTag(FriendScreenTestTags.NO_ARTISTS).assertDoesNotExist()
+        .onNodeWithTag(FriendScreenTestTags.NO_ARTISTS)
+        .assertTextEquals("5kyPhy has no preferred artists yet.")
     composeTestRule.onNodeWithTag(FriendScreenTestTags.NO_SAVED_ARTWORKS).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.artworkTile(ARTWORK.uid)).assertIsDisplayed()
+  }
+
+  /** Checks that a friend with artists but no saved artworks only gets the artworks message. */
+  @Test
+  fun loaded_noSavedArtworksOnly_showsOnlyTheArtworksMessage() {
+    setContent(
+        FriendScreenUiState(
+            userName = FRIEND_NAME,
+            artists = listOf(PICASSO),
+            isLoading = false,
+        )
+    )
+
+    composeTestRule
+        .onNodeWithTag(FriendScreenTestTags.NO_SAVED_ARTWORKS)
+        .assertTextEquals("5kyPhy hasn't saved any artworks yet.")
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.NO_ARTISTS).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.artistTile(PICASSO.uid)).assertIsDisplayed()
   }
 
   /** Checks that empty sections name the friend instead of showing tiles. */
@@ -186,6 +217,23 @@ class FriendScreenTest {
   }
 
   /**
+   * Asserts the two lines of a tile.
+   *
+   * @param tileTag tag of the tile, from [FriendScreenTestTags.artistTile] or
+   *   [FriendScreenTestTags.artworkTile]
+   * @param title expected first line
+   * @param subtitle expected second line
+   */
+  private fun assertTileTexts(tileTag: String, title: String, subtitle: String) {
+    composeTestRule
+        .onNodeWithTag(FriendScreenTestTags.tileTitle(tileTag), useUnmergedTree = true)
+        .assertTextEquals(title)
+    composeTestRule
+        .onNodeWithTag(FriendScreenTestTags.tileSubtitle(tileTag), useUnmergedTree = true)
+        .assertTextEquals(subtitle)
+  }
+
+  /**
    * Displays [FriendScreenContent] for [uiState], with callbacks recording what they receive.
    *
    * @param uiState state to display
@@ -202,5 +250,10 @@ class FriendScreenTest {
         )
       }
     }
+  }
+
+  private companion object {
+    /** A saved artwork whose artist is known, unlike [ARTWORK]. */
+    val ARTWORK_BY_PICASSO = ARTWORK.copy(uid = "artwork-2", name = "Guernica", artist = PICASSO)
   }
 }
