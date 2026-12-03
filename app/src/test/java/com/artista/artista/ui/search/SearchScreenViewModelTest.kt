@@ -14,14 +14,20 @@ import com.artista.artista.model.artwork.ArtworkType
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -417,6 +423,64 @@ class SearchScreenViewModelTest {
   }
 
   @Test
+  fun onArtistRecommendationSelected_loadsOnlyTheSelectedArtist() = runTest {
+    val selectedArtist = SearchTestData.starryNight.artist!!
+    val candidate =
+        ArtistCandidate(
+            qid = selectedArtist.uid,
+            label = selectedArtist.name,
+            description = null,
+        )
+    val requestedIds = mutableListOf<ArtistId>()
+    val viewModel =
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onGetArtist = { qid ->
+                      requestedIds += qid
+                      selectedArtist
+                    }
+                )
+        )
+    advanceUntilIdle()
+    viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    viewModel.onArtistRecommendationSelected(candidate)
+    advanceUntilIdle()
+
+    assertEquals(SearchTab.ARTISTS, viewModel.uiState.value.selectedTab)
+    assertEquals(selectedArtist.name, viewModel.uiState.value.query)
+    assertEquals(listOf(selectedArtist), viewModel.uiState.value.resultArtist)
+    assertEquals(listOf(selectedArtist.uid), requestedIds)
+    assertTrue(viewModel.uiState.value.hasAlreadySearched)
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  @Test
+  fun onArtistRecommendationSelected_whenLookupFails_setsFetchErrorAndClearsResults() = runTest {
+    val candidate = ArtistCandidate(qid = "Q5582", label = "Vincent van Gogh", description = null)
+    val viewModel =
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onGetArtist = { throw AppException.Network("Artist lookup failed") }
+                )
+        )
+    advanceUntilIdle()
+    viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    viewModel.onSearchSubmitted("previous search")
+    advanceUntilIdle()
+    viewModel.onArtistRecommendationSelected(candidate)
+    advanceUntilIdle()
+
+    assertEquals(SearchTab.ARTISTS, viewModel.uiState.value.selectedTab)
+    assertEquals(candidate.label, viewModel.uiState.value.query)
+    assertTrue(viewModel.uiState.value.resultArtist.isEmpty())
+    assertEquals(R.string.error_network, viewModel.uiState.value.fetchErrorMessageResId)
+    assertTrue(viewModel.uiState.value.hasAlreadySearched)
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  @Test
   fun onSearchInputChanged_withTooShortQuery_clearsRemoteSuggestions() = runTest {
     val viewModel = createViewModel(wikiDataRepository = wikiRepositoryWithArtworkCandidates())
 
@@ -673,17 +737,33 @@ class SearchScreenViewModelTest {
   // region Tabs
 
   @Test
-  fun onSearchTabSelected_keepsRunningSearchOfTheOtherTab() = runTest {
+  fun onSearchTabSelected_submitsQueryOnNewTabAndKeepsOtherSearchRunning() = runTest {
     val results = CompletableDeferred<List<Artwork>>()
+    val artworkQueries = mutableListOf<String>()
+    val artistQueries = mutableListOf<String>()
     val viewModel =
-        createViewModel(wikiDataRepository = wikiRepositoryWithArtworkSearch { results.await() })
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onArtworksFromQuery = { query ->
+                      artworkQueries += query
+                      results.await()
+                    },
+                    onArtistsFromQuery = { query ->
+                      artistQueries += query
+                      emptyList()
+                    },
+                )
+        )
 
     advanceUntilIdle()
     viewModel.onSearchSubmitted("star")
     advanceUntilIdle()
     viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
 
-    // The artists tab has nothing running, but the artwork search must survive the switch.
+    assertEquals(listOf("star"), artistQueries)
+    assertTrue(SearchTab.ARTISTS in viewModel.uiState.value.searchedTabs)
     assertFalse(viewModel.uiState.value.isLoading)
     assertEquals(setOf(SearchTab.ARTWORKS), viewModel.uiState.value.loadingTabs)
 
@@ -691,12 +771,61 @@ class SearchScreenViewModelTest {
     advanceUntilIdle()
 
     assertEquals(listOf(SearchTestData.starryNight), viewModel.uiState.value.resultArtworks)
-    assertFalse(viewModel.uiState.value.hasAlreadySearched)
+    assertTrue(viewModel.uiState.value.hasAlreadySearched)
 
     viewModel.onSearchTabSelected(SearchTab.ARTWORKS)
+    advanceUntilIdle()
 
     assertFalse(viewModel.uiState.value.isLoading)
     assertTrue(viewModel.uiState.value.hasAlreadySearched)
+    assertEquals(listOf("star", "star"), artworkQueries)
+  }
+
+  @Test
+  fun onSearchTabSelected_withBlankQuery_doesNotSubmitSearch() = runTest {
+    val artistQueries = mutableListOf<String>()
+    val viewModel =
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onArtistsFromQuery = { query ->
+                      artistQueries += query
+                      emptyList()
+                    }
+                )
+        )
+
+    advanceUntilIdle()
+    viewModel.onSuggestingChange(false)
+    viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
+
+    assertTrue(artistQueries.isEmpty())
+    assertTrue(viewModel.uiState.value.searchedTabs.isEmpty())
+  }
+
+  @Test
+  fun onSearchTabSelected_withPaneOpenLoadsSuggestionsInsteadOfSubmitting() = runTest {
+    val artistQueries = mutableListOf<String>()
+    val viewModel =
+        createViewModel(
+            wikiDataRepository =
+                FakeWikiDataRepository(
+                    onArtistsFromQuery = { query ->
+                      artistQueries += query
+                      emptyList()
+                    }
+                )
+        )
+
+    advanceUntilIdle()
+    viewModel.onSearchInputChanged("star", TextRange(4))
+    advanceUntilIdle()
+    viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
+
+    assertTrue(artistQueries.isEmpty())
+    assertTrue(viewModel.uiState.value.searchedTabs.isEmpty())
   }
 
   @Test
@@ -710,6 +839,7 @@ class SearchScreenViewModelTest {
     viewModel.onSearchTabSelected(SearchTab.ARTWORKS)
     viewModel.onSearchSubmitted("star")
     viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
     assertFalse(viewModel.uiState.value.isLoading)
 
     viewModel.onSearchTabSelected(SearchTab.ARTWORKS)
@@ -756,6 +886,7 @@ class SearchScreenViewModelTest {
     assertFalse(viewModel.uiState.value.hasInvalidSearchInput)
 
     viewModel.onSearchTabSelected(SearchTab.ARTISTS)
+    advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.hasInvalidSearchInput)
   }
@@ -814,6 +945,263 @@ class SearchScreenViewModelTest {
     assertTrue(repository.savedArtworks.none { it.uid == artwork.uid })
   }
 
+  @Test
+  fun toggleSavedArtist_updatesPreferenceAndPreservesOtherProfileFields() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val authRepository = FakeAuthRepository(FakeAuthUser(uid))
+    val userRepository = FakeUserRepository()
+    userRepository.store(
+        User(
+            uid = uid,
+            userName = "Artista",
+            preference = UserPreference(artists = listOf(artist.uid), type = listOf("painting")),
+            photoUrl = "photo",
+        )
+    )
+    val viewModel =
+        createViewModel(authRepository = authRepository, userRepository = userRepository)
+
+    advanceUntilIdle()
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.savedArtistIds)
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertTrue(artist.uid !in viewModel.uiState.value.savedArtistIds)
+    val updated = userRepository.storedUser(uid)!!
+    assertTrue(updated.preference.artists.isEmpty())
+    assertEquals(listOf("painting"), updated.preference.type)
+    assertEquals("Artista", updated.userName)
+    assertEquals("photo", updated.photoUrl)
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.savedArtistIds)
+    assertEquals(listOf(artist.uid), userRepository.storedUser(uid)!!.preference.artists)
+  }
+
+  @Test
+  fun toggleSavedArtist_whenSignedOut_isIgnored() = runTest {
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository = FakeUserRepository()
+    val viewModel =
+        createViewModel(authRepository = FakeAuthRepository(), userRepository = userRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.savedArtistIds.isEmpty())
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+    assertEquals(0, userRepository.writeCount)
+  }
+
+  @Test
+  fun toggleSavedArtist_whenWriteFails_rollsBackSelection() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val authRepository = FakeAuthRepository(FakeAuthUser(uid))
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = uid, preference = UserPreference())) }
+    val viewModel =
+        createViewModel(authRepository = authRepository, userRepository = userRepository)
+    advanceUntilIdle()
+    userRepository.writeFailure = AppException.Network("Could not save artist")
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertTrue(artist.uid !in viewModel.uiState.value.savedArtistIds)
+    assertEquals(
+        R.string.error_network,
+        viewModel.uiState.value.artistSaveErrorMessageResId,
+    )
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+  }
+
+  @Test
+  fun toggleSavedArtist_whenUnsaveFails_restoresSavedSelection() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = uid, preference = UserPreference(artists = listOf(artist.uid))))
+          writeFailure = AppException.Network("Could not remove artist")
+        }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    advanceUntilIdle()
+
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.savedArtistIds)
+    assertEquals(listOf(artist.uid), userRepository.storedUser(uid)!!.preference.artists)
+    assertEquals(
+        R.string.error_network,
+        viewModel.uiState.value.artistSaveErrorMessageResId,
+    )
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+  }
+
+  @Test
+  fun toggleSavedArtist_whenUserChangesBeforeWriteFails_doesNotShowOldUsersError() = runTest {
+    val firstUid = "first-user"
+    val secondUid = "second-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val otherArtist = artist.copy(uid = "test-artist-2", name = "Other artist")
+    val authRepository = FakeAuthRepository(FakeAuthUser(firstUid))
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = firstUid, preference = UserPreference()))
+          store(
+              User(uid = secondUid, preference = UserPreference(artists = listOf(otherArtist.uid)))
+          )
+          writeDelays[firstUid] = 10_000
+          writesIgnoreCancellation = true
+          writeFailure = AppException.Network("Old user's save failed")
+        }
+    val viewModel =
+        createViewModel(authRepository = authRepository, userRepository = userRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    runCurrent()
+    authRepository.setAuthState(FakeAuthUser(secondUid))
+    runCurrent()
+    advanceUntilIdle()
+
+    assertEquals(setOf(otherArtist.uid), viewModel.uiState.value.savedArtistIds)
+    assertEquals(null, viewModel.uiState.value.artistSaveErrorMessageResId)
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+  }
+
+  @Test
+  fun toggleSavedArtist_whileSavedArtistsLoad_isIgnored() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = uid, preference = UserPreference()))
+          readDelays[uid] = 10_000
+        }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    runCurrent()
+
+    assertTrue(viewModel.uiState.value.isSavedArtistsLoading)
+    viewModel.toggleSavedArtist(artist)
+
+    assertTrue(viewModel.uiState.value.savedArtistIds.isEmpty())
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+    assertEquals(0, userRepository.writeCount)
+  }
+
+  @Test
+  fun toggleSavedArtist_afterSavedArtistsLoadFails_isIgnored() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply { readFailure = AppException.Network("Could not load artists") }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.hasSavedArtistsLoadFailed)
+    viewModel.toggleSavedArtist(artist)
+
+    assertTrue(viewModel.uiState.value.savedArtistIds.isEmpty())
+    assertTrue(viewModel.uiState.value.pendingArtistIds.isEmpty())
+    assertEquals(0, userRepository.writeCount)
+  }
+
+  @Test
+  fun toggleSavedArtist_whileSameArtistWriteIsPending_ignoresDuplicateToggle() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = uid, preference = UserPreference()))
+          writeDelays[uid] = 10_000
+        }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    runCurrent()
+    viewModel.toggleSavedArtist(artist)
+
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.savedArtistIds)
+    assertEquals(setOf(artist.uid), viewModel.uiState.value.pendingArtistIds)
+    advanceUntilIdle()
+    assertEquals(1, userRepository.writeCount)
+    assertEquals(listOf(artist.uid), userRepository.storedUser(uid)!!.preference.artists)
+  }
+
+  @Test
+  fun toggleSavedArtist_serializesWritesForDifferentArtists() = runTest {
+    val uid = "artist-search-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val otherArtist = artist.copy(uid = "test-artist-2", name = "Other artist")
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = uid, preference = UserPreference())) }
+    val viewModel =
+        createViewModel(
+            authRepository = FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository = userRepository,
+        )
+    advanceUntilIdle()
+
+    viewModel.toggleSavedArtist(artist)
+    viewModel.toggleSavedArtist(otherArtist)
+    advanceUntilIdle()
+
+    assertEquals(
+        setOf(artist.uid, otherArtist.uid),
+        userRepository.storedUser(uid)!!.preference.artists.toSet(),
+    )
+    assertEquals(setOf(artist.uid, otherArtist.uid), viewModel.uiState.value.savedArtistIds)
+  }
+
+  @Test
+  fun authStateChange_replacesSavedArtistIdsForNewUser() = runTest {
+    val firstUid = "first-user"
+    val secondUid = "second-user"
+    val artist = SearchTestData.starryNight.artist!!
+    val otherArtist = artist.copy(uid = "test-artist-2", name = "Other artist")
+    val authRepository = FakeAuthRepository(FakeAuthUser(firstUid))
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = firstUid, preference = UserPreference(artists = listOf(artist.uid))))
+          store(
+              User(uid = secondUid, preference = UserPreference(artists = listOf(otherArtist.uid)))
+          )
+        }
+    val viewModel =
+        createViewModel(authRepository = authRepository, userRepository = userRepository)
+    advanceUntilIdle()
+
+    authRepository.setAuthState(FakeAuthUser(secondUid))
+    advanceUntilIdle()
+
+    assertEquals(setOf(otherArtist.uid), viewModel.uiState.value.savedArtistIds)
+  }
+
   // endregion
 
   @Test
@@ -823,6 +1211,8 @@ class SearchScreenViewModelTest {
             SearchTestData.savedArtworksRepository(),
             SearchTestData.wikiDataRepository(),
             FakeLocationProvider(errorType = AppException.PermissionsError()),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     assertThrows(IllegalArgumentException::class.java) {
@@ -835,11 +1225,15 @@ class SearchScreenViewModelTest {
   private fun createViewModel(
       savedArtworksRepository: SavedArtworksRepository = SearchTestData.savedArtworksRepository(),
       wikiDataRepository: WikiDataRepository = FakeWikiDataRepository(),
-  ) =
+      authRepository: FakeAuthRepository = FakeAuthRepository(),
+      userRepository: FakeUserRepository = FakeUserRepository(),
+  ): SearchScreenViewModel =
       SearchScreenViewModel(
           savedArtworksRepository,
           wikiDataRepository,
           FakeLocationProvider(errorType = AppException.PermissionsError()),
+          authRepository,
+          userRepository,
       )
 
   /** Wiki repository whose artwork search is replaced by [search]. */
@@ -872,6 +1266,7 @@ class SearchScreenViewModelTest {
       private val onArtistsFromQuery: suspend (String) -> List<Artist> = { emptyList() },
       private val onArtworkCandidates: suspend (String) -> List<ArtworkCandidate> = { emptyList() },
       private val onArtistCandidates: suspend (String) -> List<ArtistCandidate> = { emptyList() },
+      private val onGetArtist: suspend (ArtistId) -> Artist? = { null },
   ) : WikiDataRepository by base {
 
     override suspend fun getArtworksNearLocation(
@@ -889,7 +1284,7 @@ class SearchScreenViewModelTest {
     override suspend fun getArtistsFromQuery(query: String, limit: Int): List<Artist> =
         onArtistsFromQuery(query)
 
-    override suspend fun getArtist(uid: ArtistId): Artist? = null
+    override suspend fun getArtist(uid: ArtistId): Artist? = onGetArtist(uid)
 
     override suspend fun getArtworksFromQuery(
         artworkTitle: String,
