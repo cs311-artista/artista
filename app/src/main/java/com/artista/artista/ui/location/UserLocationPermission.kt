@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.location
 
@@ -27,12 +28,17 @@ internal val USER_LOCATION_PERMISSIONS =
  * change made in system settings is reported without requiring the screen to be recreated.
  *
  * @param onPermissionResult called with the current permission state.
+ * @param hasPermissions checks whether the location permissions are granted.
+ * @param requestOnStart whether to launch the system request when permissions are missing, or only
+ *   report the current state. Screens that explain the request on their own screen first set this
+ *   to false so the dialog is not shown twice.
  * @author 5kyPhy
  */
 @Composable
 fun UserLocationPermission(
     onPermissionResult: (Boolean) -> Unit,
     hasPermissions: (Context) -> Boolean = ::hasUserLocationPermissions,
+    requestOnStart: Boolean = true,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -44,8 +50,8 @@ fun UserLocationPermission(
       }
 
   LaunchedEffect(Unit) {
-    if (hasAllPermissions) {
-      currentPermissionResult(true)
+    if (hasAllPermissions || !requestOnStart) {
+      currentPermissionResult(hasAllPermissions)
     } else {
       permissionLauncher.launch(USER_LOCATION_PERMISSIONS.toTypedArray())
     }
@@ -63,11 +69,16 @@ fun UserLocationPermission(
 }
 
 /**
- * Verifies whether all required permissions location are provided by the user.
+ * Checks whether the user granted location access.
  *
- * @param context the current activities [Context]
+ * Either permission is enough: on Android 12+ the user can grant approximate location only, which
+ * grants `ACCESS_COARSE_LOCATION` without `ACCESS_FINE_LOCATION`. Requiring both would send a user
+ * who tapped Allow back to the refused screen and would also lock Map out of approximate location.
+ *
+ * @param context the current [Context]
+ * @return true when either location permission is granted
  * @author 5kyPhy
  */
-internal fun hasUserLocationPermissions(context: Context): Boolean = USER_LOCATION_PERMISSIONS.all {
+internal fun hasUserLocationPermissions(context: Context): Boolean = USER_LOCATION_PERMISSIONS.any {
   ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
 }

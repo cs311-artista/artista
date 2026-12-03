@@ -46,6 +46,8 @@ class FakeSavedArtworksRepository : SavedArtworksRepository {
     return pendingLoads.removeFirstOrNull()?.await() ?: savedList
   }
 
+  override suspend fun getSavedArtworksOf(userId: String): List<Artwork> = emptyList()
+
   override suspend fun getSavedArtwork(uid: ArtworkId): Artwork? = savedList.firstOrNull {
     it.uid == uid
   }

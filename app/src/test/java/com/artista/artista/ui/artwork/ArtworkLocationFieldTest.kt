@@ -8,19 +8,18 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.artista.artista.R
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
+import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 
 /**
  * Unit tests for [ArtworkLocationField].
@@ -36,24 +35,27 @@ class ArtworkLocationFieldTest {
 
   @get:Rule val composeTestRule = createComposeRule()
 
-  /** Checks that a found address is displayed under the location label. */
+  /** Checks that a found address is displayed in a card, under the location label. */
   @Test
-  fun artworkLocationField_whenFound_displaysAddress() {
+  fun artworkLocationField_whenFound_displaysAddressInCard() {
     setField(ArtworkAddressState.Found("77 Rue de Varenne, 75007 Paris, France"))
 
     assertFieldShows(string(R.string.artwork_label_location))
     assertFieldShows("77 Rue de Varenne, 75007 Paris, France")
+    assertFieldHasCard()
   }
 
-  /** Checks that a lookup in progress is announced instead of an empty value. */
+  /** Checks that a lookup in progress is announced in a card, under the location label. */
   @Test
-  fun artworkLocationField_whenLoading_displaysLoadingMessage() {
+  fun artworkLocationField_whenLoading_displaysLoadingMessageInCard() {
     setField(ArtworkAddressState.Loading)
 
+    assertFieldShows(string(R.string.artwork_label_location))
     assertFieldShows(string(R.string.artwork_address_loading))
+    assertFieldHasCard()
   }
 
-  /** Checks that a failed lookup displays a message instead of an address. */
+  /** Checks that a failed lookup displays a single line saying no address is available. */
   @Test
   fun artworkLocationField_whenUnavailable_displaysUnavailableMessage() {
     setField(ArtworkAddressState.Unavailable)
@@ -61,12 +63,28 @@ class ArtworkLocationFieldTest {
     assertFieldShows(string(R.string.artwork_address_unavailable))
   }
 
-  /** Checks that an artwork without coordinates says that its location is not specified. */
+  /** Checks that a failed lookup is shown without a card and without the location label. */
+  @Test
+  fun artworkLocationField_whenUnavailable_hasNoCardNorLabel() {
+    setField(ArtworkAddressState.Unavailable)
+
+    assertFieldHasNoCardNorLabel()
+  }
+
+  /** Checks that an artwork without coordinates says that no location is available. */
   @Test
   fun artworkLocationField_whenNoLocation_displaysNoLocationMessage() {
     setField(ArtworkAddressState.NoLocation)
 
     assertFieldShows(string(R.string.artwork_no_location))
+  }
+
+  /** Checks that an artwork without coordinates is shown without a card and without the label. */
+  @Test
+  fun artworkLocationField_whenNoLocation_hasNoCardNorLabel() {
+    setField(ArtworkAddressState.NoLocation)
+
+    assertFieldHasNoCardNorLabel()
   }
 
   /** Checks that a modifier given by the caller is applied to the field, along with its tag. */
@@ -101,17 +119,27 @@ class ArtworkLocationFieldTest {
     val repository =
         ArtworkRepositoryLocal().apply { putArtworkInRepositoryUnsavedSection(artwork) }
     val viewModel =
-        ArtworkScreenViewModel(artwork.uid, repository, repository, FakeAddressRepository())
+        ArtworkScreenViewModel(
+            artwork.uid,
+            repository,
+            repository,
+            FakeAddressRepository(),
+            FakeLocationProvider(),
+        )
 
     composeTestRule.setContent {
-      ArtworkScreen(artworkScreenViewModel = viewModel, onBackClick = {})
+      ArtworkScreen(
+          artworkScreenViewModel = viewModel,
+          onBackClick = {},
+          onShowOnMapClick = {},
+      )
     }
     // Waits for the address itself: the field already exists while it shows the loading message.
     composeTestRule.waitUntil(SCREEN_TIMEOUT_MS) {
       composeTestRule
           .onAllNodes(
               hasTestTag(ArtworkTestTags.ARTWORK_ADDRESS) and
-                  hasAnyDescendant(hasText(FakeAddressRepository.DEFAULT_ADDRESS)),
+                  hasTextInside(FakeAddressRepository.DEFAULT_ADDRESS),
               useUnmergedTree = true,
           )
           .fetchSemanticsNodes()
@@ -126,13 +154,22 @@ class ArtworkLocationFieldTest {
   }
 
   // The unmerged tree keeps the texts as separate children of the tagged card.
+  private fun field() =
+      composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_ADDRESS, useUnmergedTree = true)
+
   private fun assertFieldShows(text: String) {
-    composeTestRule
-        .onNodeWithTag(ArtworkTestTags.ARTWORK_ADDRESS, useUnmergedTree = true)
-        .assert(hasAnyDescendant(hasText(text)))
+    field().assert(hasTextInside(text))
   }
 
-  private fun string(resId: Int): String = RuntimeEnvironment.getApplication().getString(resId)
+  private fun assertFieldHasCard() {
+    field().assert(hasAnyDescendant(hasTestTag(ArtworkTestTags.ARTWORK_FIELD_CARD)))
+  }
+
+  private fun assertFieldHasNoCardNorLabel() {
+    field().assert(!hasTestTag(ArtworkTestTags.ARTWORK_FIELD_CARD))
+    field().assert(!hasAnyDescendant(hasTestTag(ArtworkTestTags.ARTWORK_FIELD_CARD)))
+    field().assert(!hasTextInside(string(R.string.artwork_label_location)))
+  }
 
   private companion object {
     const val SCREEN_TIMEOUT_MS = 5_000L

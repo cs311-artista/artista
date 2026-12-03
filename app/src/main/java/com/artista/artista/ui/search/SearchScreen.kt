@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -53,6 +56,7 @@ import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,6 +79,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
@@ -82,7 +89,7 @@ import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkCandidate
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkType
-import com.artista.artista.ui.artwork.ArtworkCard
+import com.artista.artista.ui.artwork.ArtworkTile
 import com.artista.artista.ui.navigation.BottomNavigationMenu
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.search.SearchScreenTestTags.SEARCH_BACK_BUTTON
@@ -106,6 +113,9 @@ object SearchScreenTestTags {
   /** Tag of the suggestions list shown while the user is typing. */
   const val SUGGESTION_LIST = "search_suggestion_list"
 
+  /** Tag of the loading row shown at the top of the suggestions list while suggestions load. */
+  const val SUGGESTION_LOADING_INDICATOR = "search_suggestion_loading_indicator"
+
   /** Tag of the "Powered by Wikidata" attribution. */
   const val WIKIDATA_ATTRIBUTION = "search_wikidata_attribution"
 
@@ -120,6 +130,8 @@ object SearchScreenTestTags {
 
   /** Tag of the hint indicating that artwork types can be scrolled. */
   const val FILTER_SCROLL_HINT = "search_filter_scroll_hint"
+
+  const val ARTWORK_TILE = "artwork_tile"
 
   /**
    * Returns the stable tag of an artwork-type filter.
@@ -159,6 +171,8 @@ enum class SuggestionSource {
  * @property source list the suggestion came from
  */
 data class ArtworkSuggestion(val candidate: ArtworkCandidate, val source: SuggestionSource)
+
+private const val ARTWORK_GRID_COLUMN = 2
 
 /**
  * Merges the three suggestion lists into the single list shown under the search field.
@@ -207,6 +221,7 @@ fun SearchScreen(
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val searchErrorMessage = uiState.fetchErrorMessageResId?.let { stringResource(it) }
   val saveErrorMessage = uiState.saveErrorMessageResId?.let { stringResource(it) }
   val textFieldState =
@@ -226,6 +241,18 @@ fun SearchScreen(
       Toast.makeText(context, it, Toast.LENGTH_LONG).show()
       viewModel.clearSaveError()
     }
+  }
+
+  // Overview may stay in memory while the artwork screen changes saved-artwork storage. Reload
+  // saved IDs whenever Overview resumes so its bookmark icons reflect those external changes.
+  DisposableEffect(lifecycleOwner, viewModel) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        viewModel.loadSavedArtworks()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
   SearchScreenContent(
@@ -298,6 +325,7 @@ internal fun SearchScreenContent(
               onQueryChanged = onQueryChanged,
               onSearchSubmitted = onSearchSubmitted,
               onArtworkTypeToggle = onArtworkTypeToggle,
+              selectedTab = uiState.selectedTab,
           )
           SearchTabSwitch(
               selectedTab = uiState.selectedTab,
@@ -333,6 +361,7 @@ internal fun SearchScreenContent(
       uiState.isSuggesting ->
           SuggestionsPane(
               selectedTab = uiState.selectedTab,
+              isLoading = uiState.isRecommendationLoading,
               artworkSuggestions = artworkSuggestions,
               artistSuggestions = uiState.artistRecommendations,
               onArtworkSuggestionClick = { candidate ->
@@ -381,12 +410,16 @@ private fun ArtistSearchBody(
                   }
           )
         }
-    uiState.resultArtist.isEmpty() &&
-        uiState.hasAlreadySearched &&
-        !uiState.hasInvalidSearchInput ->
+    uiState.resultArtist.isEmpty() && !uiState.hasInvalidSearchInput ->
         EmptySearchResults(
-            stringResource(R.string.search_empty_artist_results_title),
-            stringResource(R.string.search_empty_artist_results_message),
+            stringResource(
+                if (uiState.hasAlreadySearched) R.string.search_empty_artist_results_title
+                else R.string.search_empty_query_title
+            ),
+            stringResource(
+                if (uiState.hasAlreadySearched) R.string.search_empty_artist_results_message
+                else R.string.search_empty_query_message
+            ),
             modifier = modifier,
         )
     else ->
@@ -449,12 +482,16 @@ private fun ArtworkSearchBody(
                   }
           )
         }
-    uiState.resultArtworks.isEmpty() &&
-        uiState.hasAlreadySearched &&
-        !uiState.hasInvalidSearchInput ->
+    uiState.resultArtworks.isEmpty() && !uiState.hasInvalidSearchInput ->
         EmptySearchResults(
-            stringResource(R.string.search_empty_artwork_results_title),
-            stringResource(R.string.search_empty_artwork_results_message),
+            stringResource(
+                if (uiState.hasAlreadySearched) R.string.search_empty_artwork_results_title
+                else R.string.search_empty_query_title
+            ),
+            stringResource(
+                if (uiState.hasAlreadySearched) R.string.search_empty_artwork_results_message
+                else R.string.search_empty_query_message
+            ),
             modifier = modifier,
         )
     else ->
@@ -521,6 +558,7 @@ private fun SearchInput(
     onQueryChanged: (String, TextRange) -> Unit,
     onSearchSubmitted: (String) -> Unit,
     onArtworkTypeToggle: (ArtworkType) -> Unit,
+    selectedTab: SearchTab,
 ) {
   val focusRequester = remember { FocusRequester() }
   val focusManager = LocalFocusManager.current
@@ -534,8 +572,10 @@ private fun SearchInput(
   }
 
   LaunchedEffect(Unit) {
-    focusRequester.requestFocus()
-    keyboardController?.show()
+    if (expanded) {
+      focusRequester.requestFocus()
+      keyboardController?.show()
+    }
   }
 
   LaunchedEffect(textFieldState) {
@@ -572,6 +612,7 @@ private fun SearchInput(
                   .height(Dimensions.overviewSearchBarHeight)
                   .focusRequester(focusRequester)
                   .testTag(SearchScreenTestTags.SEARCH_INPUT),
+          selectedTab = selectedTab,
       )
       ArtworkTypeFilter(
           selectedTypeValues = selectedTypeValues,
@@ -590,6 +631,7 @@ private fun SearchTextField(
     onSearch: (String) -> Unit,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    selectedTab: SearchTab,
 ) {
   // Same rounded shape and card fill as the Overview search bar.
   val containerColor =
@@ -598,7 +640,7 @@ private fun SearchTextField(
   SearchBarDefaults.InputField(
       state = textFieldState,
       onSearch = onSearch,
-      expanded = false,
+      expanded = expanded,
       onExpandedChange = onExpandedChange,
       shape = MaterialTheme.shapes.extraLarge,
       colors =
@@ -613,7 +655,14 @@ private fun SearchTextField(
                   if (hasInvalidSearchInput) SearchBarPalette.error else SearchBarPalette.content,
           ),
       modifier = modifier,
-      placeholder = { Text(stringResource(R.string.search_placeholder)) },
+      placeholder = {
+        Text(
+            stringResource(
+                if (selectedTab == SearchTab.ARTWORKS) R.string.search_artwork_placeholder
+                else R.string.search_artist_placeholder
+            )
+        )
+      },
       leadingIcon = {
         if (expanded) {
           IconButton(
@@ -767,6 +816,7 @@ private fun ArtworkTypeFilter(
  * The "Powered by Wikidata" attribution sits at the bottom of the Artworks tab, as in the design.
  *
  * @param selectedTab tab whose suggestions are shown
+ * @param isLoading if suggestions are loading
  * @param artworkSuggestions artwork suggestions in display order
  * @param artistSuggestions artist suggestions in display order
  * @param onArtworkSuggestionClick called when the user picks an artwork suggestion
@@ -776,6 +826,7 @@ private fun ArtworkTypeFilter(
 @Composable
 private fun SuggestionsPane(
     selectedTab: SearchTab,
+    isLoading: Boolean,
     artworkSuggestions: List<ArtworkSuggestion>,
     artistSuggestions: List<ArtistCandidate>,
     onArtworkSuggestionClick: (ArtworkCandidate) -> Unit,
@@ -792,6 +843,9 @@ private fun SuggestionsPane(
             ),
         verticalArrangement = Arrangement.spacedBy(Dimensions.searchResultItemSpacing),
     ) {
+      if (isLoading) {
+        item(key = "loading") { LoadingSuggestionRow() }
+      }
       when (selectedTab) {
         SearchTab.ARTWORKS ->
             items(artworkSuggestions) { suggestion ->
@@ -819,6 +873,35 @@ private fun SuggestionsPane(
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
+    )
+  }
+}
+
+@Composable
+private fun LoadingSuggestionRow(modifier: Modifier = Modifier) {
+  Surface(
+      modifier.fillMaxWidth(),
+      shape = MaterialTheme.shapes.extraLarge,
+  ) {
+    ListItem(
+        headlineContent = {
+          Text(
+              stringResource(R.string.search_query_loading),
+              style = MaterialTheme.typography.bodyLarge,
+          )
+        },
+        leadingContent = {
+          // Same footprint as the 24dp suggestion icons so the rows line up.
+          CircularProgressIndicator(
+              modifier = Modifier.size(Dimensions.iconSizeLarge),
+              strokeWidth = Dimensions.standardStrokeWidth,
+              color = MaterialTheme.colorScheme.primary,
+          )
+        },
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(horizontal = Dimensions.searchRecommendationHorizontalPadding)
+                .testTag(SearchScreenTestTags.SUGGESTION_LOADING_INDICATOR),
     )
   }
 }
@@ -938,22 +1021,25 @@ private fun ArtworkResults(
     onSaveClick: (Artwork) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-  LazyColumn(
+  LazyVerticalGrid(
+      columns = GridCells.Fixed(ARTWORK_GRID_COLUMN),
       modifier = modifier.testTag(SearchScreenTestTags.SEARCH_RESULT),
       contentPadding =
           PaddingValues(
               horizontal = Dimensions.searchResultsHorizontalPadding,
               vertical = Dimensions.searchResultsVerticalPadding,
           ),
+      horizontalArrangement = Arrangement.spacedBy(Dimensions.searchResultItemSpacing),
       verticalArrangement = Arrangement.spacedBy(Dimensions.searchResultItemSpacing),
   ) {
     items(artworks) { artwork ->
-      ArtworkCard(
+      ArtworkTile(
           artwork = artwork,
           isSaved = artwork.uid in savedArtworkIds,
-          onArtworkClick = onArtworkClick,
+          onClick = onArtworkClick,
           onMapClick = onMapClick,
           onSaveClick = onSaveClick,
+          modifier = Modifier.testTag(SearchScreenTestTags.ARTWORK_TILE),
       )
     }
   }

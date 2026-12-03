@@ -2,6 +2,8 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.artwork
 
+import android.util.Log
+import android.util.Log.d
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
 import com.artista.artista.model.artist.ArtistId
@@ -10,6 +12,7 @@ import com.artista.artista.model.artist.RemoteArtistRepository
 import com.artista.artista.model.error.AppException
 import java.text.Normalizer
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlin.collections.forEach
 import kotlin.collections.ifEmpty
 import kotlin.collections.map
@@ -87,7 +90,11 @@ enum class WikiDataItems(val qid: String) {
  */
 class WikiDataRepositoryRemote(
     private val client: OkHttpClient =
-        OkHttpClient().newBuilder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build(),
+        OkHttpClient()
+            .newBuilder()
+            .readTimeout(60, TimeUnit.SECONDS)
+            .callTimeout(60, TimeUnit.SECONDS)
+            .build(),
     private val jsonResponseParser: JsonResponseParser = JsonResponseParser(),
     private val caches: WikiDataCaches = WikiDataCaches(),
 ) : WikiDataRepository {
@@ -339,6 +346,11 @@ class WikiDataRepositoryRemote(
     const val ROW_FAN_OUT = 10 // generous: observed fan-out is ~1-2 rows per artwork
     const val MAX_ROWS = 2_000 // absolute ceiling against runaway queries
 
+    const val PEEK_BUFFER_SIZE = 8192
+    const val RETRY_AFTER = "Retry-After"
+    const val CONTENT_LENGTH = "Content-Length"
+    const val CONTENT_TYPE = "Content-Type"
+
     internal fun rowGuard(limit: Int): Int = minOf(limit * ROW_FAN_OUT, MAX_ROWS)
   }
 
@@ -452,9 +464,7 @@ class WikiDataRepositoryRemote(
       limit: Int,
   ): String {
     val wikidataTypeFilter =
-        typeValues.joinToString(separator = "|") {
-          "${com.artista.artista.model.artwork.WikiDataProperty.INSTANCE_OF}=${it.qid}"
-        }
+        typeValues.joinToString(separator = "|") { "${WikiDataProperty.INSTANCE_OF}=${it.qid}" }
 
     return """
       $ARTWORK_SELECT_LINE
@@ -477,7 +487,7 @@ class WikiDataRepositoryRemote(
         }
         $ARTWORK_DETAILS
       }
-      LIMIT ${WikiDataRepositoryRemote.rowGuard(limit)}
+      LIMIT ${rowGuard(limit)}
     """
         .trimIndent()
   }
@@ -632,16 +642,55 @@ class WikiDataRepositoryRemote(
               .build()
 
       try {
+        d("Wikidata", "Starting Wikidata GET request: ${request.url}")
+
         client.newCall(request).await().use { response ->
+          d(
+              "Wikidata",
+              """
+            Response received:
+            URL: ${request.url}
+            Status: ${response.code}
+            Message: ${response.message}
+            Successful: ${response.isSuccessful}
+            Retry-After: ${response.header(RETRY_AFTER)}
+            Content-Type: ${response.header(CONTENT_TYPE)}
+            Content-Length: ${response.header(CONTENT_LENGTH)}
+            Headers: ${response.headers}
+            """
+                  .trimIndent(),
+          )
+
           if (!response.isSuccessful) {
             guard.record(response.code, response.header("Retry-After")?.toLongOrNull())
+
+            val errorBody = response.peekBody(PEEK_BUFFER_SIZE.toLong()).string()
+
+            Log.e(
+                "Wikidata",
+                "HTTP error ${response.code}: $errorBody",
+            )
 
             throw AppException.Network(
                 "Wikidata GET request failed with status ${response.code}: ${response.message}"
             )
           }
-          response.body?.string()
-              ?: throw AppException.InvalidData("Wikidata GET response body was empty")
+          val body = response.body?.string()
+          if (body.isNullOrEmpty()) {
+            Log.e(
+                "Wikidata",
+                "Response body was empty. Status: ${response.code}, URL: ${request.url}",
+            )
+
+            throw AppException.InvalidData("Wikidata GET response body was empty")
+          }
+
+          d(
+              "Wikidata",
+              "Successfully read response body. Size: ${body.length} characters",
+          )
+
+          body
         }
       } catch (exception: AppException) {
         throw exception

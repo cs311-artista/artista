@@ -1,3 +1,4 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.overview
@@ -16,7 +17,6 @@ import com.artista.artista.model.artwork.applyFilter
 import com.artista.artista.model.artwork.artistOptions
 import com.artista.artista.model.artwork.locationOptions
 import com.artista.artista.model.artwork.museumOptions
-import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
@@ -205,16 +205,6 @@ class OverviewViewModel(
           }
         }
     toggleJob.invokeOnCompletion { pendingSavedArtworkIds.remove(artwork.uid) }
-  }
-
-  /**
-   * Sets an error message to be displayed in the Overview screen.
-   *
-   * @param error the [AppException] that contains the error message resource
-   * @author 5kyPhy
-   */
-  fun setErrorMessage(error: AppException) {
-    _uiState.update { it.copy(errorMessageRes = error.toMessageRes()) }
   }
 
   /**

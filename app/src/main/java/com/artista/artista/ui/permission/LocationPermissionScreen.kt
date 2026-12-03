@@ -45,11 +45,10 @@ import com.artista.artista.ui.theme.Dimensions
  * Stateless explanation of the location permission request.
  *
  * Carries no platform interaction so it is directly previewable and testable. [permissionDenied]
- * selects the state shown after the user refuses: the same explanation plus the consequence, a back
- * action that returns to the initial explanation, and a single continue action instead of asking
- * again.
+ * selects the refused state: the same explanation plus the consequence, a back action that returns
+ * to the initial explanation, and a single continue action instead of asking again.
  *
- * @param permissionDenied whether the system dialog has already been refused
+ * @param permissionDenied whether the user declined, through the system dialog or explicitly
  * @param onAllowClick invoked when the user asks for location access
  * @param onContinueWithoutLocation invoked when the user continues without location
  * @param onBackClick invoked when the user returns to the initial explanation to grant access
