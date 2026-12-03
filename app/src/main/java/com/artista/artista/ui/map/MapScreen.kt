@@ -204,6 +204,24 @@ internal fun remoteArtworksNotSaved(
 }
 
 /**
+ * Returns the focused artwork only when it is not already represented by another marker.
+ *
+ * @param focusedArtwork artwork requested from another screen
+ * @param savedArtworks artworks already displayed with the saved marker style
+ * @param remoteArtworks artworks already displayed with the remote marker style
+ * @return the artwork to display as a fallback marker, or null when already displayed
+ * @author 5kyPhy
+ */
+internal fun focusedArtworkNotDisplayed(
+    focusedArtwork: Artwork?,
+    savedArtworks: List<Artwork>,
+    remoteArtworks: List<Artwork>,
+): Artwork? {
+  val displayedArtworkIds = (savedArtworks + remoteArtworks).map { it.uid }.toSet()
+  return focusedArtwork?.takeUnless { it.uid in displayedArtworkIds }
+}
+
+/**
  * Displays a map centered on the user's current position.
  *
  * @param mapViewModel ViewModel containing the latest user location.
@@ -369,6 +387,15 @@ fun MapScreen(
       remoteArtworks.forEach { artwork ->
         DisplayArtworkMarker(artwork, mapViewModel::selectArtwork, MarkerType.RemoteArtwork)
       }
+      val focusedArtwork =
+          focusedArtworkNotDisplayed(
+              uiState.focusedArtwork,
+              uiState.savedArtworks,
+              remoteArtworks,
+          )
+      focusedArtwork?.let {
+        DisplayArtworkMarker(it, mapViewModel::selectArtwork, MarkerType.RemoteArtwork)
+      }
 
       val success = routeUiState as? RouteUiState.Success
       success?.let { routeState ->
@@ -382,7 +409,10 @@ fun MapScreen(
           )
         }
         // Ensure the destination artwork is displayed if it's not already shown
-        val displayedArtworkIds = (uiState.savedArtworks + remoteArtworks).map { it.uid }.toSet()
+        val displayedArtworkIds =
+            (uiState.savedArtworks + remoteArtworks + listOfNotNull(focusedArtwork))
+                .map { it.uid }
+                .toSet()
         if (
             routeState.destination.uid !in displayedArtworkIds &&
                 routeState.destination.location != null

@@ -1387,9 +1387,22 @@ class MapViewModelTest {
     viewModel.focusArtwork(artwork)
 
     assertEquals(artwork, viewModel.uiState.selectedArtwork)
+    assertEquals(artwork, viewModel.uiState.focusedArtwork)
     assertFalse(viewModel.uiState.isFollowingUser)
     assertEquals(cameraOn(artwork), viewModel.uiState.pendingCamera)
     assertEquals(RouteUiState.Idle, viewModel.routeUiState)
+  }
+
+  @Test
+  fun unselectArtwork_keepsFocusedArtworkForMapMarker() {
+    val artwork = artworkWithLocation("focused")
+    val viewModel = createViewModel(FakeLocationProvider())
+    viewModel.focusArtwork(artwork)
+
+    viewModel.unselectArtwork()
+
+    assertNull(viewModel.uiState.selectedArtwork)
+    assertEquals(artwork, viewModel.uiState.focusedArtwork)
   }
 
   @Test

@@ -60,6 +60,7 @@ data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Floa
  * @property hasLocationPermission Indicates whether the app has location permissions.
  * @property errorMsg Resource ID for the error message, or null when no error exists.
  * @property selectedArtwork Artwork whose card is currently shown, or null when no pin is selected.
+ * @property focusedArtwork Last artwork requested from another screen, retained as a map marker.
  * @property isFollowingUser Indicates whether the map is following the user's location.
  * @property lastCamera The last camera position, or null if not available.
  * @property pendingCamera The pending camera position, or null if not available.
@@ -72,6 +73,7 @@ data class MapViewUiState(
     val hasLocationPermission: Boolean = false,
     @param:StringRes val errorMsg: Int? = null,
     val selectedArtwork: Artwork? = null,
+    val focusedArtwork: Artwork? = null,
     val isFollowingUser: Boolean = true,
     val lastCamera: MapCamera? = null,
     val pendingCamera: MapCamera? = null,
@@ -582,11 +584,11 @@ class MapViewModel(
   fun focusArtwork(artwork: Artwork) {
     if (isRoutingTo(artwork)) {
       // Keep the route; just bring the artwork into view.
-      selectAndFocus(artwork)
+      selectAndFocus(artwork, retainAsMapMarker = true)
       return
     }
     if (_routeUiState.value != RouteUiState.Idle) clearRoute()
-    selectAndFocus(artwork)
+    selectAndFocus(artwork, retainAsMapMarker = true)
   }
 
   /**
@@ -800,10 +802,11 @@ class MapViewModel(
    * @param artwork artwork whose card should be shown
    * @author 5kyPhy
    */
-  private fun selectAndFocus(artwork: Artwork) {
+  private fun selectAndFocus(artwork: Artwork, retainAsMapMarker: Boolean = false) {
     _uiState.update {
       it.copy(
           selectedArtwork = artwork,
+          focusedArtwork = if (retainAsMapMarker) artwork else it.focusedArtwork,
           isFollowingUser = false,
           pendingCamera =
               artwork.location?.let { l ->
