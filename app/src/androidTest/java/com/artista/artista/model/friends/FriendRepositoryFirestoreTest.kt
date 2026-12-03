@@ -137,6 +137,28 @@ class FriendRepositoryFirestoreTest {
     assertEquals(listOf(MIDDLE_FRIEND_ID, FRIEND_ID, OTHER_FRIEND_ID), repository.getFriends())
   }
 
+  /** Checks that a removed friend is deleted from Firestore and no longer listed. */
+  @Test
+  fun removeFriend_deletesTheFriend() = runTest {
+    repository.addFriend(FRIEND_ID)
+    repository.addFriend(OTHER_FRIEND_ID)
+
+    repository.removeFriend(FRIEND_ID)
+
+    assertFalse(repository.isFriend(FRIEND_ID))
+    assertEquals(listOf(OTHER_FRIEND_ID), repository.getFriends())
+  }
+
+  /** Checks that removing someone who is not a friend succeeds without changing anything. */
+  @Test
+  fun removeFriend_notAFriend_changesNothing() = runTest {
+    repository.addFriend(FRIEND_ID)
+
+    repository.removeFriend(OTHER_FRIEND_ID)
+
+    assertEquals(listOf(FRIEND_ID), repository.getFriends())
+  }
+
   /** Returns the friends subcollection of the signed-in user. */
   private fun friendsCollection() =
       firestore

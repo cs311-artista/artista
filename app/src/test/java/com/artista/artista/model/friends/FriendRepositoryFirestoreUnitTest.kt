@@ -73,6 +73,26 @@ class FriendRepositoryFirestoreUnitTest {
     verify(exactly = 0) { db.collection(any()) }
   }
 
+  /** Checks that an id that would change the Firestore path is rejected, without any deletion. */
+  @Test
+  fun removeFriend_pathInId_throwsInvalidInput() {
+    assertThrows(AppException.InvalidInput::class.java) {
+      runTest { repository.removeFriend("$FRIEND/other") }
+    }
+    verify(exactly = 0) { db.collection(any()) }
+  }
+
+  /** Checks that removing a friend requires a signed-in user, without any deletion. */
+  @Test
+  fun removeFriend_signedOut_throwsUnauthorized() {
+    every { auth.currentUser } returns null
+
+    assertThrows(AppException.Unauthorized::class.java) {
+      runTest { repository.removeFriend(FRIEND) }
+    }
+    verify(exactly = 0) { db.collection(any()) }
+  }
+
   /** Checks that checking a friend requires a signed-in user. */
   @Test
   fun isFriend_signedOut_throwsUnauthorized() {
