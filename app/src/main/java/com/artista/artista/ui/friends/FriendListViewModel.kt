@@ -9,10 +9,14 @@ import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.friends.FriendRepository
 import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserRepository
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,8 +50,31 @@ sealed interface FriendCodeResult {
 }
 
 /**
+ * The signed-in user's friends, as shown while the search bar is hidden.
+ *
+ * @author hixeum
+ */
+sealed interface FriendsList {
+
+  /** The friends are being loaded. */
+  data object Loading : FriendsList
+
+  /**
+   * The friends were loaded.
+   *
+   * @property friends the friends' profiles, the most recently added first; empty when the user has
+   *   no friends yet
+   */
+  data class Loaded(val friends: List<User>) : FriendsList
+
+  /** The friends could not be loaded, e.g. offline; [FriendListViewModel.loadFriends] retries. */
+  data object Error : FriendsList
+}
+
+/**
  * UI state of the friend list screen.
  *
+ * @property friendsList the signed-in user's friends
  * @property codeResult result of the last friend code submitted
  * @property isAdding whether the user found is being added, so the add button cannot be tapped
  *   twice
@@ -56,15 +83,19 @@ sealed interface FriendCodeResult {
  * @author hixeum
  */
 data class FriendListUiState(
+    val friendsList: FriendsList = FriendsList.Loading,
     val codeResult: FriendCodeResult = FriendCodeResult.None,
     val isAdding: Boolean = false,
     @param:StringRes val errorMessageResId: Int? = null,
 )
 
 /**
- * Looks up the user a friend code belongs to, and adds them to the signed-in user's friends.
+ * Loads the signed-in user's friends, looks up the user a friend code belongs to, and adds them to
+ * the friends.
  *
- * Friendship is one-way: adding a user takes effect at once, without asking them.
+ * The friends are loaded when the ViewModel is created, that is each time the screen opens, so that
+ * names and pictures changed by friends since show up. Friendship is one-way: adding a user takes
+ * effect at once, without asking them.
  *
  * @param authRepository source of the signed-in user, to recognize their own code
  * @param userRepository storage of the user profiles, where codes are looked up
@@ -85,6 +116,37 @@ class FriendListViewModel(
   // Only the latest lookup is kept: a slow one for an older code must not replace the result of
   // the code the user submitted after it.
   private var lookupJob: Job? = null
+
+  // Only the latest load is kept, so a retry replaces a load still running instead of racing it.
+  private var loadJob: Job? = null
+
+  init {
+    loadFriends()
+  }
+
+  /**
+   * Loads the signed-in user's friends with their current profile, the most recently added first.
+   *
+   * Friends whose profile no longer exists, e.g. a deleted account, are left out rather than shown
+   * as empty cards. If the friends cannot be loaded, the list is in error and an error message is
+   * exposed; calling this again retries.
+   */
+  fun loadFriends() {
+    loadJob?.cancel()
+    _uiState.update { it.copy(friendsList = FriendsList.Loading) }
+    loadJob =
+        viewModelScope.launchCatching(
+            TAG,
+            onError = { error ->
+              _uiState.update {
+                it.copy(friendsList = FriendsList.Error, errorMessageResId = error.toMessageRes())
+              }
+            },
+        ) {
+          val friends = loadProfiles(friendRepository.getFriends())
+          _uiState.update { it.copy(friendsList = FriendsList.Loaded(friends)) }
+        }
+  }
 
   /**
    * Looks up the user a friend code belongs to.
@@ -156,6 +218,7 @@ class FriendListViewModel(
         current.copy(
             codeResult = if (stillShown) found.copy(canAdd = false) else current.codeResult,
             isAdding = false,
+            friendsList = current.friendsList.withNewFriend(found.user),
         )
       }
     }
@@ -165,6 +228,44 @@ class FriendListViewModel(
   fun clearErrorMessage() {
     _uiState.update { it.copy(errorMessageResId = null) }
   }
+
+  /**
+   * Reads the profiles of the given friends, all at once rather than one after the other, so the
+   * list does not take longer to appear with every friend added.
+   *
+   * @param friendIds the ids of the friends, in the order to show them
+   * @return the profiles of the friends that still have one, in the same order
+   */
+  private suspend fun loadProfiles(friendIds: List<UserId>): List<User> = coroutineScope {
+    friendIds
+        .map { id ->
+          async {
+            try {
+              userRepository.getUser(id)
+            } catch (_: AppException.NotFound) {
+              // The friend deleted their account: they are left out rather than failing the list.
+              null
+            } catch (_: AppException.InvalidInput) {
+              // An id the rules would never have let through; skipped the same way.
+              null
+            }
+          }
+        }
+        .awaitAll()
+        .filterNotNull()
+  }
+
+  /**
+   * Shows a friend just added at the top of the loaded list, as the newest friend, without loading
+   * the whole list again.
+   *
+   * @param friend the friend just added
+   * @return the list with the friend first, or the list unchanged while it is not loaded
+   */
+  private fun FriendsList.withNewFriend(friend: User): FriendsList =
+      if (this is FriendsList.Loaded) {
+        FriendsList.Loaded(listOf(friend) + friends.filterNot { it.uid == friend.uid })
+      } else this
 
   /**
    * Finds the user a code belongs to, and whether they can be added.
