@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -393,6 +394,117 @@ class FriendListScreenTest {
     composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertIsDisplayed()
   }
 
+  /** Verifies that a loading indicator is shown while the friends load. */
+  @Test
+  fun friendsLoading_showsLoadingIndicator() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loading)
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LOADING).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertDoesNotExist()
+  }
+
+  /** Verifies that the friends are shown as cards, in the order given, instead of the message. */
+  @Test
+  fun friendsLoaded_showsTheFriendsInOrder() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertDoesNotExist()
+    val first = composeTestRule.onNodeWithText(FOUND_USER.userName!!).getUnclippedBoundsInRoot()
+    val second = composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot()
+    assertTrue(first.top < second.top)
+  }
+
+  /** Verifies that friends in the list have no add or remove button. */
+  @Test
+  fun friendsLoaded_cardsHaveNoButton() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendCardTestTags.ACTION).assertDoesNotExist()
+  }
+
+  /** Verifies that screen reader users can open the search from a friend's card. */
+  @Test
+  fun friendsLoaded_cardOffersToOpenTheSearch() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER)))
+    setContent()
+
+    performCustomAction(
+        string(R.string.friends_search_placeholder),
+        onTag = FriendCardTestTags.CARD,
+    )
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsDisplayed()
+  }
+
+  /** Verifies that pulling down over the list, already at its top, opens the search bar. */
+  @Test
+  fun friendsLoaded_pullDownOverTheList_opensSearchBar() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).performTouchInput {
+      swipeDown(startY = top + 1f, endY = centerY)
+    }
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertDoesNotExist()
+  }
+
+  /** Verifies that a short pull over the list lets the bar slide back up. */
+  @Test
+  fun friendsLoaded_shortPullOverTheList_doesNotOpenSearchBar() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).performTouchInput {
+      val distance = (Dimensions.friendSearchRevealHeight / 4).toPx()
+      swipeDown(startY = centerY, endY = centerY + distance)
+    }
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertIsDisplayed()
+  }
+
+  /** Verifies that a failed load shows an error with a button retrying it. */
+  @Test
+  fun friendsError_showsErrorWithRetry() {
+    var retries = 0
+    uiState = FriendListUiState(friendsList = FriendsList.Error)
+    setContent(onRetryFriends = { retries++ })
+
+    composeTestRule.onNodeWithText(string(R.string.friends_load_error)).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_RETRY).performClick()
+
+    composeTestRule.runOnIdle { assertEquals(1, retries) }
+  }
+
+  /** Verifies that the friends of the signed-in user are loaded and shown with the ViewModel. */
+  @Test
+  fun friendsList_withViewModel_showsTheFriends() {
+    val userRepository = UserRepositoryLocal()
+    val friendRepository = FriendRepositoryLocal(currentUserId = { OWN_ID })
+    runBlocking {
+      userRepository.createUser(FOUND_USER)
+      friendRepository.addFriend(FOUND_USER.uid)
+    }
+    val viewModel =
+        FriendListViewModel(
+            FakeAuthRepository(FakeAuthUser(OWN_ID)),
+            userRepository,
+            friendRepository,
+        )
+
+    composeTestRule.setContent {
+      ArtistaTheme { FriendListScreen(onBackClick = {}, friendListViewModel = viewModel) }
+    }
+
+    composeTestRule.onNodeWithText(FOUND_USER.userName!!).assertIsDisplayed()
+  }
+
   /**
    * Verifies that a failed lookup, e.g. offline, reaches the screen: it shows the error, then
    * clears it so it is not shown again, and nothing is left below the bar.
@@ -492,7 +604,9 @@ class FriendListScreenTest {
   }
 
   /** State the screen shows; set before [setContent], or changed during a test. */
-  private var uiState by mutableStateOf(FriendListUiState())
+  // A user without friends by default, so the message offering to open the search is shown.
+  private var uiState by
+      mutableStateOf(FriendListUiState(friendsList = FriendsList.Loaded(emptyList())))
 
   private fun setContent(
       onBackClick: () -> Unit = {},
@@ -500,6 +614,7 @@ class FriendListScreenTest {
       onSubmitCode: (String) -> Unit = {},
       onClearCode: () -> Unit = {},
       onAddClick: () -> Unit = {},
+      onRetryFriends: () -> Unit = {},
   ) {
     composeTestRule.setContent {
       ArtistaTheme {
@@ -509,6 +624,7 @@ class FriendListScreenTest {
             onSubmitCode = onSubmitCode,
             onClearCode = onClearCode,
             onAddClick = onAddClick,
+            onRetryFriends = onRetryFriends,
             onTabSelected = onTabSelected,
         )
       }
@@ -522,6 +638,8 @@ class FriendListScreenTest {
     const val OWN_ID = "own-user"
     val FOUND_USER =
         User(uid = "found-user", userName = "Claude Monet", preference = UserPreference())
+    val OTHER_USER =
+        User(uid = "other-user", userName = "Berthe Morisot", preference = UserPreference())
 
     /** Time for the landing hint to play entirely, with a margin for the last frames. */
     const val FULL_HINT_DURATION_MS =
