@@ -57,11 +57,14 @@ class UserRepositoryFirestore(
    *
    * @param userId the unique identifier of the user to retrieve
    * @return the stored user profile
+   * @throws AppException.InvalidInput if [userId] is not a valid user id, see [requireValidUserId]
    * @throws AppException.NotFound if the document does not exist
    * @throws AppException.InvalidData if the document is malformed
    * @throws AppException if Firestore cannot read the document
    */
   override suspend fun getUser(userId: String): User = translateFirestoreErrors {
+    // The id can come from a friend code typed by a user, so it must not reach the path unchecked.
+    requireValidUserId(userId)
     // Awaiting the Task keeps Firestore asynchronous without blocking the calling coroutine.
     val document = db.collection(collectionPath).document(userId).get().await()
 
