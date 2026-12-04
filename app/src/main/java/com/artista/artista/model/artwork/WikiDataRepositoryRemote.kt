@@ -249,6 +249,7 @@ class WikiDataRepositoryRemote(
             $ARTIST_DETAILS
         }
         GROUP BY ?artist
+        LIMIT 1
         """
             .trimIndent()
 

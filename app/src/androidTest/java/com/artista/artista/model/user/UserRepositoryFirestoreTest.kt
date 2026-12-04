@@ -5,18 +5,27 @@ package com.artista.artista.model.user
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.error.AppException
+import com.artista.artista.resources.C
 import com.artista.artista.utils.FirebaseEmulatedTest
 import com.artista.artista.utils.FirebaseEmulator
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
 import kotlin.reflect.KClass
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private const val OBSERVE_TIMEOUT_MS = 10_000L
 
 /**
  * Verifies the observable behavior of the Firestore-backed user repository.
@@ -24,13 +33,78 @@ import org.junit.runner.RunWith
  * The tests use the local Firestore emulator so they exercise serialization, persistence, and error
  * handling without depending on the production database.
  *
- * Network and permission failures are not tested here because the emulator cannot reliably simulate
+ * Server-side network failures are not tested here because the emulator cannot reliably simulate
  * them; their translation into `AppException` is covered by `FirestoreExceptionsTest`.
  *
- * @author krfpn
+ * @author krfpn, patrickmcdan
  */
 @RunWith(AndroidJUnit4::class)
 class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
+
+  // runBlocking, not runTest: virtual time would make the timeout meaningless
+
+  /** Checks that observing a stored user emits its name once the server has confirmed it. */
+  @Test
+  fun observeUsername_withStoredUser_emitsConfirmedName() = runBlocking {
+    repository.updateUsername(testUserId, "Alice")
+
+    val snapshot =
+        withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
+          repository.observeUsername(testUserId).first { !it.isFromCache && !it.hasPendingWrites }
+        }
+
+    assertEquals("Alice", snapshot.userName)
+  }
+
+  /** Checks that a document without a username emits a null name instead of failing. */
+  @Test
+  fun observeUsername_withoutNameField_emitsNullName() = runBlocking {
+    seedRawUserDocument(mapOf("uid" to testUserId))
+
+    val snapshot =
+        withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
+          repository.observeUsername(testUserId).first { !it.isFromCache && !it.hasPendingWrites }
+        }
+
+    assertNull(snapshot.userName)
+  }
+
+  /**
+   * Checks that a rename written offline is first emitted as pending, then as confirmed once the
+   * connection returns.
+   */
+  @Test
+  fun observeUsername_withOfflineRename_emitsPendingThenConfirmedSnapshot() = runBlocking {
+    repository.updateUsername(testUserId, "Alice")
+    val firestore = FirebaseEmulator.firestore
+    firestore.disableNetwork().await()
+
+    try {
+      // Offline, the write does not complete until the connection returns, so it is not awaited
+      // yet.
+      val write = async { repository.updateUsername(testUserId, "Bob") }
+
+      val pending =
+          withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
+            repository.observeUsername(testUserId).first { it.hasPendingWrites }
+          }
+      assertEquals("Bob", pending.userName)
+      assertTrue(pending.isFromCache)
+
+      // Re-enabled before the confirmed snapshot is awaited; the finally below also covers
+      // failures.
+      firestore.enableNetwork().await()
+      withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) { write.await() }
+
+      val confirmed =
+          withTimeout(OBSERVE_TIMEOUT_MS.milliseconds) {
+            repository.observeUsername(testUserId).first { !it.isFromCache && !it.hasPendingWrites }
+          }
+      assertEquals("Bob", confirmed.userName)
+    } finally {
+      firestore.enableNetwork().await()
+    }
+  }
 
   /** Checks that a created user can be read back with all preference fields intact. */
   @Test
@@ -136,7 +210,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
   fun getUserThrowsWhenStoredUserIsMissingUid() = runTest {
     // The rules reject a profile without its uid, so it is written as an admin.
     FirebaseEmulator.createDocumentBypassingRules(
-        USER_COLLECTION_PATH,
+        C.Constants.USER_COLLECTION_PATH,
         testUserId,
         """{"userName":{"stringValue":"Malformed User"},""" +
             """"preference":{"mapValue":{"fields":{"artists":{"arrayValue":""" +
@@ -229,7 +303,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
 
     val stored =
         FirebaseEmulator.firestore
-            .collection(USER_COLLECTION_PATH)
+            .collection(C.Constants.USER_COLLECTION_PATH)
             .document(testUserId)
             .get()
             .await()
@@ -325,9 +399,32 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
   fun updatePhotoUrl_storesThePictureUrl() = runTest {
     repository.createUser(userWith(uid = testUserId))
 
-    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL)
+    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL, PhotoSource.PROVIDER)
 
     assertEquals(TEST_PICTURE_URL, repository.getUser(testUserId).photoUrl)
+  }
+
+  /**
+   * Checks that a picture update stores the URL and the owner in the same write.
+   *
+   * The two fields are what tell the provider sync whether the picture is still its own: stored
+   * apart, a reader could see a picture the user chose that the provider believes it may replace.
+   */
+  @Test
+  fun updatePhotoUrl_storesUrlAndOwnerTogether() = runTest {
+    repository.createUser(userWith(uid = testUserId))
+
+    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL, PhotoSource.ARTWORK)
+
+    val stored =
+        FirebaseEmulator.firestore
+            .collection(C.Constants.USER_COLLECTION_PATH)
+            .document(testUserId)
+            .get()
+            .await()
+
+    assertEquals(TEST_PICTURE_URL, stored.getString("photoUrl"))
+    assertEquals("ARTWORK", stored.getString("photoSource"))
   }
 
   /**
@@ -338,20 +435,145 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
   fun updatePhotoUrl_keepsTheOtherFields() = runTest {
     repository.createUser(userWith(uid = testUserId))
 
-    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL)
+    repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL, PhotoSource.ARTWORK)
 
     assertEquals(
-        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL),
+        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK),
         repository.getUser(testUserId),
     )
+  }
+
+  /**
+   * Checks that an unreadable source cannot be written back as if it were a choice.
+   *
+   * `UNKNOWN` only describes what was read, so writing it would mark a picture as unreadable on
+   * purpose. The repository rejects it instead of leaving the KDoc as the only guard.
+   */
+  @Test
+  fun updatePhotoUrl_withUnknownSource_throwsIllegalArgumentException() = runTest {
+    repository.createUser(userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL))
+
+    assertRepositoryThrows(IllegalArgumentException::class) {
+      repository.updatePhotoUrl(testUserId, TEST_OTHER_PICTURE_URL, PhotoSource.UNKNOWN)
+    }
+
+    assertEquals(TEST_PICTURE_URL, repository.getUser(testUserId).photoUrl)
   }
 
   /** Checks that updating the picture of a profile that does not exist reports a missing user. */
   @Test
   fun updatePhotoUrl_withoutProfile_throwsNotFound() = runTest {
     assertRepositoryThrows(AppException.NotFound::class) {
-      repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL)
+      repository.updatePhotoUrl(testUserId, TEST_PICTURE_URL, PhotoSource.PROVIDER)
     }
+  }
+
+  /**
+   * Checks that a created profile stores the owner of its picture as text.
+   *
+   * The whole profile is serialised on creation, so this pins how the enum reaches Firestore: as
+   * the name of the constant, which is what a document written by an older build can be read
+   * against.
+   */
+  @Test
+  fun createUser_storesThePictureOwner() = runTest {
+    repository.createUser(
+        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+
+    val stored =
+        FirebaseEmulator.firestore
+            .collection(C.Constants.USER_COLLECTION_PATH)
+            .document(testUserId)
+            .get()
+            .await()
+
+    assertEquals("ARTWORK", stored.getString("photoSource"))
+  }
+
+  /**
+   * Checks that a document written before the owner existed loads as provider-owned.
+   *
+   * This is every profile in production: reading the owner too strictly would fail the lookup and
+   * hide the name and the preferences of users who never touched their picture.
+   */
+  @Test
+  fun getUser_withoutAPictureOwnerField_readsProviderOwned() = runTest {
+    seedRawUserDocument(
+        mapOf(
+            "uid" to testUserId,
+            "preference" to validPreferenceData(),
+            "photoUrl" to TEST_PICTURE_URL,
+        )
+    )
+
+    assertEquals(PhotoSource.PROVIDER, repository.getUser(testUserId).photoSource)
+  }
+
+  /**
+   * Checks that an owner that is not text is read as unknown, and that the rest of the profile
+   * still loads.
+   *
+   * The owner is cosmetic while the name and the preferences are not, and no later write could
+   * repair an unreadable value: the sync that would overwrite it reads the profile first, so
+   * reading it as unknown keeps that sync from mistaking it for the provider's own.
+   */
+  @Test
+  fun getUser_withANonStringPictureOwner_readsUnknownOwned() = runTest {
+    seedRawUserDocument(
+        mapOf(
+            "uid" to testUserId,
+            "userName" to "Test User",
+            "preference" to validPreferenceData(),
+            "photoUrl" to TEST_PICTURE_URL,
+            "photoSource" to 42,
+        )
+    )
+
+    val stored = repository.getUser(testUserId)
+
+    assertEquals(PhotoSource.UNKNOWN, stored.photoSource)
+    assertEquals(TEST_PICTURE_URL, stored.photoUrl)
+    assertEquals("Test User", stored.userName)
+    assertEquals(listOf("Van Gogh"), stored.preference.artists)
+  }
+
+  /**
+   * Checks that an owner naming an unknown constant is read as unknown.
+   *
+   * A newer build, or a hand-edited document, must not make the profile unreadable for an older
+   * one, nor let a later sync replace a picture this build cannot interpret.
+   */
+  @Test
+  fun getUser_withAnUnknownPictureOwner_readsUnknownOwned() = runTest {
+    seedRawUserDocument(
+        mapOf(
+            "uid" to testUserId,
+            "preference" to validPreferenceData(),
+            "photoUrl" to TEST_PICTURE_URL,
+            "photoSource" to "SOMETHING_ELSE",
+        )
+    )
+
+    assertEquals(PhotoSource.UNKNOWN, repository.getUser(testUserId).photoSource)
+  }
+
+  /**
+   * Checks that a whole-profile save records the owner too.
+   *
+   * Every screen that saves preferences or a name writes the profile back whole, so an owner
+   * dropped by that path would be lost the first time the user touched their preferences.
+   */
+  @Test
+  fun updateUser_withAnArtworkPicture_storesTheOwner() = runTest {
+    repository.createUser(userWith(uid = testUserId))
+
+    repository.updateUser(
+        testUserId,
+        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL, photoSource = PhotoSource.ARTWORK),
+    )
+
+    assertEquals(PhotoSource.ARTWORK, repository.getUser(testUserId).photoSource)
   }
 
   /**
@@ -387,6 +609,8 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
    * @param timePeriods the preferred time periods; defaults to a one-item list, and an empty list
    *   means no time periods are selected.
    * @param photoUrl the URL of the profile picture of the user, if any.
+   * @param photoSource what set the picture; provider-owned by default, like every profile written
+   *   before the owner existed.
    * @return a user containing the supplied values and a test display name.
    */
   private fun userWith(
@@ -395,6 +619,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
       types: List<String> = listOf("Drawing"),
       timePeriods: List<String> = listOf("19th century"),
       photoUrl: String? = null,
+      photoSource: PhotoSource = PhotoSource.PROVIDER,
   ): User =
       User(
           uid = uid,
@@ -406,6 +631,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
                   timePeriod = timePeriods,
               ),
           photoUrl = photoUrl,
+          photoSource = photoSource,
       )
 
   /**
@@ -417,7 +643,7 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
    */
   private suspend fun seedRawUserDocument(data: Map<String, Any>) {
     FirebaseEmulator.firestore
-        .collection(USER_COLLECTION_PATH)
+        .collection(C.Constants.USER_COLLECTION_PATH)
         .document(testUserId)
         .set(data)
         .await()

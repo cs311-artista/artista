@@ -18,6 +18,7 @@ import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
+import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
 import com.artista.artista.ui.theme.ArtistaTheme
@@ -77,6 +78,7 @@ class ArtworkScreenTest {
             wikiDataRepository,
             savedRepository,
             FakeAddressRepository(),
+            FakeLocationProvider(),
         )
   }
 
@@ -223,6 +225,7 @@ class ArtworkScreenTest {
             wikiDataRepository,
             savedRepository,
             FakeAddressRepository(),
+            FakeLocationProvider(),
         )
     composeTestRule.setContent {
       ArtistaTheme {

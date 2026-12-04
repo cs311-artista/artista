@@ -1,9 +1,14 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
 import com.artista.artista.model.error.AppException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -14,11 +19,12 @@ import kotlinx.coroutines.withContext
  * preferences tests need to check what the user sees when reading or saving a profile fails. It
  * lives in the shared test sources so that both suites use this single copy.
  *
- * @author Timz3rr
+ * @author Timz3rr, patrickmcdan
  */
 class FakeUserRepository : UserRepository {
 
   private val users = mutableMapOf<UserId, User>()
+  private val usernameSnapshots = mutableMapOf<UserId, MutableSharedFlow<UsernameSyncSnapshot>>()
 
   /** When set, [getUser] throws it instead of reading. */
   var readFailure: Throwable? = null
@@ -124,19 +130,38 @@ class FakeUserRepository : UserRepository {
   }
 
   /**
+   * Publishes a username snapshot to any test observing a pending rename.
+   *
+   * @param userId identifier of the user
+   * @param snapshot snapshot to publish
+   * @author patrickmcdan
+   */
+  fun publishUsernameSnapshot(userId: UserId, snapshot: UsernameSyncSnapshot) {
+    usernameSnapshots.getOrPut(userId) { MutableSharedFlow(replay = 2) }.tryEmit(snapshot)
+  }
+
+  override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> =
+      usernameSnapshots.getOrPut(userId) { MutableSharedFlow(replay = 2) }.asSharedFlow()
+
+  /**
    * Replaces the picture of a stored user, counting the write like the other writes of the fake.
    *
    * @param userId the identifier of the user to update
    * @param photoUrl the URL of the picture to store
+   * @param photoSource what set the picture, stored with it as Firestore stores it
    * @throws AppException.NotFound if the user does not exist
    * @author timo-by
    */
-  override suspend fun updatePhotoUrl(userId: UserId, photoUrl: String) {
+  override suspend fun updatePhotoUrl(
+      userId: UserId,
+      photoUrl: String,
+      photoSource: PhotoSource,
+  ) {
     waitForWrite(userId)
     writeCount++
     writeFailure?.let { throw it }
     val stored = users[userId] ?: throw AppException.NotFound("No user with uid $userId")
-    users[userId] = stored.copy(photoUrl = photoUrl)
+    users[userId] = stored.copy(photoUrl = photoUrl, photoSource = photoSource)
   }
 
   override suspend fun deleteUser(userId: UserId) {

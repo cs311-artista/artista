@@ -1,6 +1,8 @@
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.profile
 
+import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
@@ -47,6 +49,7 @@ import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
 import com.artista.artista.utils.userNamed
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -120,6 +123,10 @@ class UserProfileScreenTest {
         .performScrollTo()
         .assertIsDisplayed()
     composeTestRule
+        .onNodeWithTag(UserProfileTestTags.FRIENDS_BUTTON)
+        .performScrollTo()
+        .assertIsDisplayed()
+    composeTestRule
         .onNodeWithTag(UserProfileTestTags.LOGOUT_BUTTON)
         .performScrollTo()
         .assertIsDisplayed()
@@ -139,7 +146,7 @@ class UserProfileScreenTest {
         .assertEditableTextEquals("Bob")
   }
 
-  /** Verifies that the preferences and saved artwork cards display their titles. */
+  /** Verifies that the preferences, saved artwork and friends cards display their titles. */
   @Test
   fun userProfileScreen_displaysButtonLabels() {
     setProfileContent()
@@ -150,6 +157,9 @@ class UserProfileScreenTest {
     composeTestRule
         .onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON)
         .assertTextContains(composeTestRule.activity.getString(R.string.profile_saved_artwork))
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.FRIENDS_BUTTON)
+        .assertTextContains(composeTestRule.activity.getString(R.string.profile_friends))
   }
 
   /** Verifies that the header shows the title and subtitle of the screen. */
@@ -186,6 +196,9 @@ class UserProfileScreenTest {
     composeTestRule
         .onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON)
         .assertTextContains(string(R.string.profile_saved_artwork_subtitle))
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.FRIENDS_BUTTON)
+        .assertTextContains(string(R.string.profile_friends_subtitle))
   }
 
   /** Verifies that the Name card shows the username as its subtitle instead of the prompt. */
@@ -355,6 +368,7 @@ class UserProfileScreenTest {
         onLogoutClick = { callbackInvoked = true },
         onPreferencesClick = { callbackInvoked = true },
         onSavedArtworkClick = { callbackInvoked = true },
+        onFriendsClick = { callbackInvoked = true },
         onTabSelected = { callbackInvoked = true },
     )
 
@@ -402,6 +416,58 @@ class UserProfileScreenTest {
         .performClick()
 
     assertTrue(savedArtworkOpened)
+  }
+
+  /** Verifies that clicking the friends button invokes the friends callback. */
+  @Test
+  fun friendsButton_click_invokesOnFriendsClick() {
+    var friendsOpened = false
+    setProfileContent(onFriendsClick = { friendsOpened = true })
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.FRIENDS_BUTTON)
+        .performScrollTo()
+        .performClick()
+
+    assertTrue(friendsOpened)
+  }
+
+  /** Verifies that the button sharing the friend code is shown, and described, for a user. */
+  @Test
+  fun shareFriendCodeButton_withUser_isDisplayed() {
+    setProfileContentFor(userNamed("Alice"))
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.SHARE_FRIEND_CODE_BUTTON)
+        .assertIsDisplayed()
+        .assertContentDescriptionEquals(string(R.string.profile_friend_code_share))
+  }
+
+  /** Verifies that the button is hidden while there is no code to share, e.g. when signed out. */
+  @Test
+  fun shareFriendCodeButton_withoutUser_isHidden() {
+    setProfileContent()
+
+    composeTestRule.onNodeWithTag(UserProfileTestTags.SHARE_FRIEND_CODE_BUTTON).assertDoesNotExist()
+  }
+
+  /** Verifies that the button copies the user's friend code, their id, to the clipboard. */
+  @Test
+  fun shareFriendCodeButton_click_copiesFriendCode() {
+    val user = userNamed("Alice")
+    setProfileContentFor(user)
+
+    composeTestRule.onNodeWithTag(UserProfileTestTags.SHARE_FRIEND_CODE_BUTTON).performClick()
+    composeTestRule.waitForIdle()
+
+    // Read on the main thread, from the focused activity: Android refuses clipboard reads to apps
+    // in the background.
+    var copied: CharSequence? = null
+    composeTestRule.runOnUiThread {
+      val clipboard = composeTestRule.activity.getSystemService(ClipboardManager::class.java)
+      copied = clipboard.primaryClip?.getItemAt(0)?.text
+    }
+    assertEquals(user.uid, copied.toString())
   }
 
   /**
@@ -938,6 +1004,7 @@ class UserProfileScreenTest {
       onLogoutClick: () -> Unit = {},
       onPreferencesClick: () -> Unit = {},
       onSavedArtworkClick: () -> Unit = {},
+      onFriendsClick: () -> Unit = {},
       onTabSelected: (Tab) -> Unit = {},
   ) {
     composeTestRule.setContent {
@@ -947,6 +1014,7 @@ class UserProfileScreenTest {
             userProfileViewModel = viewModel,
             onPreferencesClick = onPreferencesClick,
             onSavedArtworkClick = onSavedArtworkClick,
+            onFriendsClick = onFriendsClick,
             onTabSelected = onTabSelected,
         )
       }

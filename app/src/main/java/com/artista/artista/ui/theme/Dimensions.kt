@@ -53,8 +53,6 @@ internal object Dimensions {
   val artworkDetailsContentHorizontalPadding = 20.dp
   val artworkDetailsContentVerticalPadding = 20.dp
   val artworkDetailsSectionSpacing = 12.dp
-  val artworkDetailsHeaderBottomPadding = 8.dp
-  val artworkDetailsMapHeaderTopPadding = 8.dp
   val artworkFieldContentPadding = 14.dp
   val artworkFieldLabelValueSpacing = 8.dp
   val artworkMapTileHeight = 284.dp
@@ -71,6 +69,17 @@ internal object Dimensions {
 
   /** Height of the artwork image on the artwork details screen. */
   val artworkDetailsImageHeight = 220.dp
+
+  // Friend screen.
+  val friendScreenHorizontalPadding = 16.dp
+  val friendScreenPictureSize = 32.dp
+  val friendScreenPictureEndPadding = 12.dp
+  val friendScreenRetryButtonSpacing = 16.dp
+  val friendScreenRetryIconSpacing = 8.dp
+  val friendScreenItemSpacing = 12.dp
+  val friendScreenSectionSpacing = 8.dp
+  val friendScreenEmptyMessagePadding = 24.dp
+  val friendScreenArtistTileWidth = 160.dp
 
   // Saved artworks screen.
   val savedArtworksErrorHorizontalPadding = 24.dp
@@ -191,14 +200,14 @@ internal object Dimensions {
   val profileSectionLabelCardsSpacing = 12.dp
   val profileOptionCardSpacing = 10.dp
   val profileOptionCardHorizontalPadding = 14.dp
-  val profileOptionCardVerticalPadding = 14.dp
+  val profileOptionCardVerticalPadding = 12.dp
   val profileOptionIconTextSpacing = 14.dp
   val profileOptionTitleSubtitleSpacing = 2.dp
   val profileOptionIconBoxSize = 40.dp
   val profileEditPhotoPadding = 10.dp
   val profileEditPhotoHorizontalPadding = 14.dp
   val profileEditPhotoVerticalPadding = 6.dp
-  val profileLogoutTopSpacing = 64.dp
+  val profileLogoutTopSpacing = 24.dp
   val logoutButtonHorizontalPadding = 20.dp
   val logoutButtonVerticalPadding = 10.dp
   val logoutButtonIconLabelSpacing = 8.dp
@@ -207,6 +216,32 @@ internal object Dimensions {
   val profileSheetCancelTopSpacing = 16.dp
   val profileSheetCancelVerticalPadding = 14.dp
   val profileInitializationWarningPadding = 16.dp
+
+  // Friend list screen.
+  val friendSearchHorizontalPadding = 16.dp
+  val friendSearchVerticalPadding = 8.dp
+  /** Height of the area revealed above the content when the search bar is fully pulled down. */
+  val friendSearchRevealHeight = standardControlHeight + friendSearchVerticalPadding * 2
+  /** How far the landing hint pulls the content down, enough to show part of the search bar. */
+  val friendSearchHintOffset = 32.dp
+
+  /** Space between the search bar and the result of the friend code below it. */
+  val friendCodeResultTopPadding = 16.dp
+
+  /** Size of the indicator shown while a friend code is looked up. */
+  val friendCodeLoadingSize = 40.dp
+
+  // Friend card.
+  val friendCardContentPadding = 12.dp
+  val friendCardPictureSize = 56.dp
+  val friendCardPictureNameSpacing = 16.dp
+  /** Size of the slot holding the card's action button, centered on the card's top-end border. */
+  val friendCardActionSize = 40.dp
+  /**
+   * Side margin of the friend cards in a list, larger than the search bar's so that the cards are
+   * narrower than the bar above them, as in the mocks.
+   */
+  val friendCardListHorizontalPadding = friendSearchHorizontalPadding * 2
 
   // Bottom navigation.
   val navigationBarHorizontalPadding = 16.dp

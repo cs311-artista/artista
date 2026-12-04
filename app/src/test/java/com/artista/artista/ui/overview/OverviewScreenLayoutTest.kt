@@ -17,7 +17,11 @@ import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkFilter
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
+import com.artista.artista.model.artwork.ArtworkType
 import com.artista.artista.model.artwork.SavedArtworksRepository
+import com.artista.artista.model.artwork.SearchArea
+import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
@@ -229,6 +233,57 @@ class OverviewScreenLayoutTest {
   }
 
   /**
+   * Checks that a spinner replaces the artworks while the nearby artworks are loading.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewScreen_whileNearbyArtworksArePending_showsLoadingIndicator() {
+    setOverviewContent(nearby = listOf(starryNight), nearbyGate = CompletableDeferred())
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.LOADING_INDICATOR).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.ARTWORK_LIST).assertDoesNotExist()
+  }
+
+  /**
+   * Checks that the spinner gives way to the artworks once the nearby artworks are loaded.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewScreen_whenNearbyArtworksLoad_replacesLoadingIndicatorWithArtworks() {
+    val nearbyGate = CompletableDeferred<Unit>()
+    setOverviewContent(nearby = listOf(starryNight), nearbyGate = nearbyGate)
+    // Without it, the assertions below would also pass if the spinner were never shown.
+    composeTestRule.onNodeWithTag(OverviewTestTags.LOADING_INDICATOR).assertIsDisplayed()
+
+    nearbyGate.complete(Unit)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.LOADING_INDICATOR).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(OverviewTestTags.ARTWORK_LIST).assertIsDisplayed()
+  }
+
+  /**
+   * Checks that the spinner gives way to the error message when loading the nearby artworks fails.
+   *
+   * @author Timz3rr
+   */
+  @Test
+  fun overviewScreen_whenNearbyArtworksFail_replacesLoadingIndicatorWithError() {
+    val nearbyGate = CompletableDeferred<Unit>()
+    setOverviewContent(nearby = listOf(starryNight), nearbyGate = nearbyGate)
+    // Without it, the assertions below would also pass if the spinner were never shown.
+    composeTestRule.onNodeWithTag(OverviewTestTags.LOADING_INDICATOR).assertIsDisplayed()
+
+    nearbyGate.completeExceptionally(AppException.Network())
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.LOADING_INDICATOR).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(OverviewTestTags.ERROR_MESSAGE).assertIsDisplayed()
+  }
+
+  /**
    * Displays the Overview screen with a ViewModel backed by local repositories.
    *
    * @param nearby artworks returned as nearby artworks
@@ -236,6 +291,8 @@ class OverviewScreenLayoutTest {
    * @param onArtworkClick called when an artwork is opened
    * @param savedGate when given, saved artworks are only returned once it completes, to load them
    *   after the nearby artworks
+   * @param nearbyGate when given, nearby artworks are only returned once it completes, and the load
+   *   fails if it completes exceptionally
    * @return the ViewModel driving the displayed screen
    */
   private fun setOverviewContent(
@@ -243,6 +300,7 @@ class OverviewScreenLayoutTest {
       saved: List<Artwork> = emptyList(),
       onArtworkClick: (Artwork) -> Unit = {},
       savedGate: CompletableDeferred<Unit>? = null,
+      nearbyGate: CompletableDeferred<Unit>? = null,
   ): OverviewViewModel {
     val repository = ArtworkRepositoryLocal()
     nearby.forEach { repository.putArtworkInRepositoryUnsavedSection(it) }
@@ -254,9 +312,20 @@ class OverviewScreenLayoutTest {
             return repository.getSavedArtworks()
           }
         }
+    val nearbyRepository =
+        object : WikiDataRepository by repository {
+          override suspend fun getArtworksNearLocation(
+              searchArea: SearchArea,
+              typeValues: List<ArtworkType>,
+              limit: Int,
+          ): List<Artwork> {
+            nearbyGate?.await()
+            return repository.getArtworksNearLocation(searchArea, typeValues, limit)
+          }
+        }
     val viewModel =
         OverviewViewModel(
-            repository,
+            nearbyRepository,
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
         )

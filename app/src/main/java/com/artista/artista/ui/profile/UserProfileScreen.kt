@@ -2,6 +2,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.profile
 
+import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,11 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -74,13 +81,15 @@ import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 private val PillShape = RoundedCornerShape(percent = 50)
 private val CardShape = RoundedCornerShape(Dimensions.cornerRadiusMedium)
 private val IconBoxShape = RoundedCornerShape(Dimensions.cornerRadiusSmall)
 
 /**
- * Displays the profile of the current user with access to their preferences and saved artworks.
+ * Displays the profile of the current user with access to their preferences, saved artworks and
+ * friends.
  *
  * [onLogoutClick] has no default value, so that integrating the screen without wiring it fails to
  * compile instead of leaving a logout button that silently does nothing.
@@ -92,6 +101,7 @@ private val IconBoxShape = RoundedCornerShape(Dimensions.cornerRadiusSmall)
  *   [com.artista.artista.ArtistaApp].
  * @param onPreferencesClick Callback invoked when the user opens their artist preferences.
  * @param onSavedArtworkClick Callback invoked when the user opens their saved artworks.
+ * @param onFriendsClick Callback invoked when the user opens their friend list.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
  * @author Timz3rr, krfpn
  */
@@ -101,6 +111,7 @@ fun UserProfileScreen(
     userProfileViewModel: UserProfileViewModel,
     onPreferencesClick: () -> Unit = {},
     onSavedArtworkClick: () -> Unit = {},
+    onFriendsClick: () -> Unit = {},
     onTabSelected: (Tab) -> Unit = {},
 ) {
   val uiState by userProfileViewModel.uiState.collectAsStateWithLifecycle()
@@ -131,9 +142,11 @@ fun UserProfileScreen(
     ProfileContent(
         username = uiState.username,
         photoUrl = uiState.photoUrl,
+        friendCode = uiState.friendCode,
         onUsernameSave = userProfileViewModel::updateUsername,
         onPreferencesClick = onPreferencesClick,
         onSavedArtworkClick = onSavedArtworkClick,
+        onFriendsClick = onFriendsClick,
         onLogoutClick = onLogoutClick,
         modifier = Modifier.padding(innerPadding),
     )
@@ -147,9 +160,12 @@ fun UserProfileScreen(
  * @param username Name of the user, shown under the Name card title and used to prefill the edit
  *   dialog, or null when they have none.
  * @param photoUrl Link of the picture of the user, or null to display the placeholder.
+ * @param friendCode Code other users enter to add the user as a friend, or null to hide the button
+ *   sharing it.
  * @param onUsernameSave Callback invoked with the username saved from the edit dialog.
  * @param onPreferencesClick Callback invoked when the artist preferences card is clicked.
  * @param onSavedArtworkClick Callback invoked when the saved artwork card is clicked.
+ * @param onFriendsClick Callback invoked when the friends card is clicked.
  * @param onLogoutClick Callback invoked when the logout button is clicked.
  * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  */
@@ -157,9 +173,11 @@ fun UserProfileScreen(
 private fun ProfileContent(
     username: String?,
     photoUrl: String?,
+    friendCode: String?,
     onUsernameSave: (String) -> Unit,
     onPreferencesClick: () -> Unit,
     onSavedArtworkClick: () -> Unit,
+    onFriendsClick: () -> Unit,
     onLogoutClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -197,7 +215,7 @@ private fun ProfileContent(
                   bottom = Dimensions.profileContentBottomPadding,
               ),
   ) {
-    ProfileHeader()
+    ProfileHeader(friendCode = friendCode)
     Spacer(modifier = Modifier.height(Dimensions.profileHeaderBannerSpacing))
     ProfileBanner(photoUrl = photoUrl, onEditPhotoClick = { isChangingPhoto = true })
     Spacer(modifier = Modifier.height(Dimensions.profileBannerSectionSpacing))
@@ -232,6 +250,14 @@ private fun ProfileContent(
           onClick = onSavedArtworkClick,
           modifier = Modifier.testTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON),
       )
+      // Friends button
+      ProfileOptionCard(
+          title = stringResource(R.string.profile_friends),
+          subtitle = stringResource(R.string.profile_friends_subtitle),
+          icon = Icons.Outlined.People,
+          onClick = onFriendsClick,
+          modifier = Modifier.testTag(UserProfileTestTags.FRIENDS_BUTTON),
+      )
     }
     Spacer(modifier = Modifier.height(Dimensions.profileLogoutTopSpacing))
     LogoutButton(
@@ -241,21 +267,64 @@ private fun ProfileContent(
   }
 }
 
-/** Title and subtitle at the top of the profile screen. */
+/**
+ * Title and subtitle at the top of the profile screen, with the button sharing the friend code next
+ * to the title.
+ *
+ * @param friendCode Code other users enter to add the user as a friend, or null to hide the button.
+ */
 @Composable
-private fun ProfileHeader() {
-  Text(
-      text = stringResource(R.string.profile_title),
-      style = MaterialTheme.typography.headlineLarge,
-      fontWeight = FontWeight.Bold,
-      color = MaterialTheme.colorScheme.onBackground,
-  )
+private fun ProfileHeader(friendCode: String?) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(
+        text = stringResource(R.string.profile_title),
+        style = MaterialTheme.typography.headlineLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.weight(1f),
+    )
+    // Hidden rather than disabled without a code: there is nothing the user could do to enable it.
+    friendCode?.let { ShareFriendCodeButton(friendCode = it) }
+  }
   Spacer(modifier = Modifier.height(Dimensions.profileTitleSubtitleSpacing))
   Text(
       text = stringResource(R.string.profile_subtitle),
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
+}
+
+/**
+ * Button copying the friend code to the clipboard, so that the user can paste it in any other app
+ * to send it to a friend, who then enters it on their Friends screen. A toast confirms the copy.
+ *
+ * @param friendCode the code to copy
+ */
+@Composable
+private fun ShareFriendCodeButton(friendCode: String) {
+  val clipboard = LocalClipboard.current
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val clipLabel = stringResource(R.string.profile_friend_code_clip_label)
+  val copiedMessage = stringResource(R.string.profile_friend_code_copied)
+
+  IconButton(
+      onClick = {
+        scope.launch {
+          clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(clipLabel, friendCode)))
+          // Shown on every Android version, as the friend code story asks, even though Android 13
+          // and later also show a small preview of what was copied.
+          Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+        }
+      },
+      modifier = Modifier.testTag(UserProfileTestTags.SHARE_FRIEND_CODE_BUTTON),
+  ) {
+    Icon(
+        imageVector = Icons.Outlined.Share,
+        contentDescription = stringResource(R.string.profile_friend_code_share),
+        tint = MaterialTheme.colorScheme.onBackground,
+    )
+  }
 }
 
 /**
