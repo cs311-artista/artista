@@ -4,11 +4,11 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.artwork
 
-import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -56,9 +59,9 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import com.artista.artista.BuildConfig
 import com.artista.artista.R
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
@@ -144,9 +147,9 @@ fun ArtworkScreen(
   val uiState by artworkScreenViewModel.uiState.collectAsState()
   val isSaved = uiState.isSaved
   val artwork = uiState.artwork
+  val hasLoadFailed = uiState.hasLoadFailed
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
-  val loadErrorMessage = uiState.loadErrorMessageResId?.let { stringResource(it) }
   var mapTileRecenterClicked by remember { mutableStateOf(false) }
 
   LaunchedEffect(errorMessage) {
@@ -191,19 +194,21 @@ fun ArtworkScreen(
               )
             },
             actions = {
-              IconButton(
-                  onClick = { artworkScreenViewModel.toggleSaveArtwork() },
-                  enabled = !uiState.isSaveInProgress && (artwork != null),
-                  modifier = Modifier.testTag(ArtworkTestTags.SAVE_BUTTON),
-              ) {
-                Icon(
-                    imageVector =
-                        if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = null,
-                    tint =
-                        if (isSaved) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurface,
-                )
+              if (!hasLoadFailed) {
+                IconButton(
+                    onClick = { artworkScreenViewModel.toggleSaveArtwork() },
+                    enabled = !uiState.isSaveInProgress && (artwork != null),
+                    modifier = Modifier.testTag(ArtworkTestTags.SAVE_BUTTON),
+                ) {
+                  Icon(
+                      imageVector =
+                          if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                      contentDescription = null,
+                      tint =
+                          if (isSaved) MaterialTheme.colorScheme.primary
+                          else MaterialTheme.colorScheme.onSurface,
+                  )
+                }
               }
             },
             colors =
@@ -213,6 +218,14 @@ fun ArtworkScreen(
         )
       },
   ) { innerPadding ->
+    if (hasLoadFailed) {
+      ArtworkLoadErrorState(
+          onRetry = artworkScreenViewModel::retryArtwork,
+          modifier = Modifier.fillMaxSize().padding(innerPadding),
+      )
+      return@Scaffold
+    }
+
     Column(
         modifier =
             Modifier.fillMaxSize()
@@ -230,37 +243,8 @@ fun ArtworkScreen(
         return@Column
       }
 
-      if (artwork == null) {
-        // A null artwork after loading means the repository request failed.
-        if (BuildConfig.DEBUG && loadErrorMessage == null) {
-          Log.w("ArtworkScreen", "Artwork is null but no error message is provided.")
-        }
-
-        Column(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .padding(
-                        horizontal = Dimensions.artworkDetailsContentHorizontalPadding,
-                        vertical = Dimensions.artworkDetailsContentVerticalPadding,
-                    ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          Text(
-              text = loadErrorMessage ?: stringResource(R.string.error_unknown),
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.error,
-              modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_ERROR_MESSAGE),
-          )
-          Spacer(modifier = Modifier.height(Dimensions.artworkDetailsSectionSpacing))
-          Button(
-              onClick = artworkScreenViewModel::retryArtwork,
-              modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_RETRY_BUTTON),
-          ) {
-            Text(text = stringResource(R.string.try_again))
-          }
-        }
-        return@Column
-      }
+      // Never true here (the error state returned above); it only lets artwork smart-cast.
+      if (artwork == null) return@Column
 
       val title = artwork.name ?: stringResource(R.string.artwork_unknown_title)
 
@@ -379,6 +363,58 @@ fun ArtworkScreen(
             unavailableText = stringResource(R.string.artwork_no_description),
             modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_DESCRIPTION),
         )
+      }
+    }
+  }
+}
+
+/**
+ * Displays that the artwork could not be loaded, centered in the screen, with a Try again pill.
+ *
+ * @param onRetry called when the user taps Try again
+ * @param modifier optional layout modifier for the error state container
+ * @author krfpn
+ */
+@Composable
+private fun ArtworkLoadErrorState(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  Column(
+      modifier = modifier.padding(horizontal = Dimensions.artworkDetailsContentHorizontalPadding),
+      verticalArrangement = Arrangement.Center,
+      horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+        // Generic on purpose: the toast shown on failure already gives the specific reason.
+        text = stringResource(R.string.artwork_load_error),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.error,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_ERROR_MESSAGE),
+    )
+    Spacer(modifier = Modifier.height(Dimensions.artworkErrorRetryButtonSpacing))
+    Button(
+        onClick = onRetry,
+        modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_RETRY_BUTTON),
+        shape = CircleShape,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+    ) {
+      Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(Dimensions.artworkErrorRetryIconSpacing),
+      ) {
+        // The text already says what the button does, so the icon is decorative.
+        Icon(
+            imageVector = Icons.Filled.Refresh,
+            contentDescription = null,
+            modifier = Modifier.size(Dimensions.iconSizeMedium),
+        )
+        Text(text = stringResource(R.string.try_again))
       }
     }
   }
