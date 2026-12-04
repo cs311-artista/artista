@@ -30,6 +30,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowToast
 
 /**
  * Unit tests for the load error state rendered by [ArtworkScreen].
@@ -63,14 +64,14 @@ class ArtworkScreenErrorTest {
   @Test
   fun artworkScreen_whenLoadFails_displaysErrorStateWithoutSaveButton() {
     setScreenContent(FailingWikiDataRepository(sampleArtwork, failures = 1))
+    val context = ApplicationProvider.getApplicationContext<Context>()
 
     composeTestRule
         .onNodeWithTag(ArtworkTestTags.ARTWORK_ERROR_MESSAGE)
         .assertIsDisplayed()
-        .assertTextEquals(
-            ApplicationProvider.getApplicationContext<Context>()
-                .getString(R.string.artwork_load_error)
-        )
+        .assertTextEquals(context.getString(R.string.artwork_load_error))
+    // The screen only says something went wrong: the toast is the one place giving the reason.
+    assertEquals(context.getString(R.string.error_network), ShadowToast.getTextOfLatestToast())
     composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_RETRY_BUTTON).assertIsDisplayed()
     composeTestRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON).assertDoesNotExist()
   }
