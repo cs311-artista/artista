@@ -19,10 +19,14 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Artista"
         tools:targetApi="31">
+        <!-- The screens are designed for portrait only: in landscape the browse photos were too
+             wide and the search bar took half the screen, so the app is locked in portrait
+             instead of adapting every screen to landscape. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:screenOrientation="portrait"
             android:theme="@style/Theme.Artista">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
