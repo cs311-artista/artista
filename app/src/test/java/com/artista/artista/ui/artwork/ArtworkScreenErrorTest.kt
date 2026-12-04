@@ -21,6 +21,7 @@ import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -106,7 +107,11 @@ class ArtworkScreenErrorTest {
     composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_RETRY_BUTTON).performClick()
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_TITLE).assertIsDisplayed()
+    // The top bar title is shown on the error screen too, so only the artwork name proves the load.
+    composeTestRule
+        .onNodeWithTag(ArtworkTestTags.ARTWORK_TITLE)
+        .assertTextEquals(sampleArtwork.name!!)
+    composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_ERROR_MESSAGE).assertDoesNotExist()
     composeTestRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON).assertIsDisplayed()
   }
 
@@ -117,6 +122,7 @@ class ArtworkScreenErrorTest {
             repository,
             savedRepository,
             FakeAddressRepository(),
+            FakeLocationProvider(),
         )
     composeTestRule.setContent {
       MaterialTheme {
