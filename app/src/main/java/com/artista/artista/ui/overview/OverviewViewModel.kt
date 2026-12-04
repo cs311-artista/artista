@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.artista.artista.model.artist.ArtistId
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkFilter
 import com.artista.artista.model.artwork.ArtworkId
@@ -17,9 +18,15 @@ import com.artista.artista.model.artwork.applyFilter
 import com.artista.artista.model.artwork.artistOptions
 import com.artista.artista.model.artwork.locationOptions
 import com.artista.artista.model.artwork.museumOptions
+import com.artista.artista.model.authentication.AuthRepository
+import com.artista.artista.model.authentication.AuthUser
+import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserId
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
@@ -29,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * How the Overview screen lays out nearby artworks.
@@ -48,6 +56,7 @@ enum class OverviewDisplayMode {
  *
  * @property artworks artwork entries currently available to display
  * @property savedArtworkIds identifiers of artworks saved by the user
+ * @property savedArtistIds identifiers of artists saved by the user
  * @property remoteArtworkSearchRadiusKm the search radius used in which artworks should be fetched
  *   from the remote repository.
  * @property closeSavedArtworks saved artworks within
@@ -63,12 +72,15 @@ enum class OverviewDisplayMode {
  * @property errorMessageRes localized error resource, or null when there is no error
  * @property saveErrorMessageRes localized save-operation error resource, or null when there is no
  *   error
+ * @property artistPreferenceErrorMessageRes localized saved-artist load error, or null when there
+ *   is no error
  * @property isLoading whether the nearby artworks are being loaded while none is loaded yet
  * @author patrickmcdan, hixeum, Timz3rr
  */
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
     val savedArtworkIds: Set<ArtworkId> = emptySet(),
+    val savedArtistIds: Set<ArtistId> = emptySet(),
     val remoteArtworkSearchRadiusKm: Double? = null,
     val closeSavedArtworks: List<Artwork> = emptyList(),
     val displayMode: OverviewDisplayMode = OverviewDisplayMode.GRID,
@@ -80,6 +92,7 @@ data class OverviewUiState(
     val userLocation: UserLocation? = null,
     @param:StringRes val errorMessageRes: Int? = null,
     @param:StringRes val saveErrorMessageRes: Int? = null,
+    @param:StringRes val artistPreferenceErrorMessageRes: Int? = null,
     val isLoading: Boolean = false,
 )
 
@@ -90,17 +103,24 @@ data class OverviewUiState(
  *
  * @param artworkRepository repository used to load the artwork entries
  * @param savedArtworksRepository repository used to load and update saved artworks
+ * @param locationProvider provider used to obtain the user's location
+ * @param authRepository repository used to observe the current user
+ * @param userRepository repository used to load saved artist preferences
  * @author patrickmcdan, hixeum
  */
 class OverviewViewModel(
     private val artworkRepository: WikiDataRepository,
     private val savedArtworksRepository: SavedArtworksRepository,
     private val locationProvider: LocationProvider,
+    private val authRepository: AuthRepository,
+    private val userRepository: UserRepository,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(OverviewUiState())
   private var allArtworks: List<Artwork> = emptyList()
   private var savedArtworks: List<Artwork> = emptyList()
+  private var signedInUid: UserId? = null
+  private var savedArtistLoadJob: Job? = null
 
   val uiState: StateFlow<OverviewUiState> = _uiState.asStateFlow()
 
@@ -111,6 +131,65 @@ class OverviewViewModel(
   init {
     refreshUiState()
     refreshSavedArtworkIds()
+    viewModelScope.launch { authRepository.authState.collect(::onAuthStateChanged) }
+  }
+
+  private fun onAuthStateChanged(authUser: AuthUser?) {
+    val uid = authUser?.uid
+    if (signedInUid == uid) return
+
+    savedArtistLoadJob?.cancel()
+    signedInUid = uid
+    _uiState.update { it.copy(savedArtistIds = emptySet(), artistPreferenceErrorMessageRes = null) }
+    uid?.let(::loadSavedArtistIds)
+  }
+
+  private fun loadSavedArtistIds(uid: UserId) {
+    savedArtistLoadJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              if (signedInUid == uid) {
+                _uiState.update { it.copy(artistPreferenceErrorMessageRes = error.toMessageRes()) }
+              }
+            },
+        ) {
+          val savedArtistIds = findUser(userRepository, uid)?.preference?.artists.orEmpty().toSet()
+          if (signedInUid == uid) {
+            _uiState.update {
+              it.copy(savedArtistIds = savedArtistIds, artistPreferenceErrorMessageRes = null)
+            }
+          }
+        }
+  }
+
+  private suspend fun findUser(repository: UserRepository, uid: UserId): User? =
+      try {
+        repository.getUser(uid)
+      } catch (_: AppException.NotFound) {
+        null
+      }
+
+  /**
+   * Reloads the signed-in user's saved artists so Overview reflects preference changes made on
+   * another screen.
+   *
+   * @author IJJA3141
+   */
+  fun refreshSavedArtistIds() {
+    signedInUid?.let { uid ->
+      savedArtistLoadJob?.cancel()
+      loadSavedArtistIds(uid)
+    }
+  }
+
+  /**
+   * Clears the saved-artist preference error after the UI has shown it.
+   *
+   * @author IJJA3141
+   */
+  fun clearArtistPreferenceError() {
+    _uiState.update { it.copy(artistPreferenceErrorMessageRes = null) }
   }
 
   /**
@@ -346,6 +425,9 @@ class OverviewViewModel(
      *
      * @param repository repository used to load nearby artworks
      * @param savedArtworksRepository repository used to access saved artworks
+     * @param locationClient provider used to obtain the user's location
+     * @param authRepository repository used to observe the current user
+     * @param userRepository repository used to load saved artist preferences
      * @return factory that creates [OverviewViewModel] instances
      * @author patrickmcdan
      */
@@ -353,12 +435,21 @@ class OverviewViewModel(
         repository: WikiDataRepository,
         savedArtworksRepository: SavedArtworksRepository,
         locationClient: LocationProvider,
+        authRepository: AuthRepository,
+        userRepository: UserRepository,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
           override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(OverviewViewModel::class.java)) {
-              return OverviewViewModel(repository, savedArtworksRepository, locationClient) as T
+              return OverviewViewModel(
+                  repository,
+                  savedArtworksRepository,
+                  locationClient,
+                  authRepository,
+                  userRepository,
+              )
+                  as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
           }
