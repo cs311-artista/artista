@@ -11,6 +11,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.tasks.await
 
@@ -59,7 +60,7 @@ class FriendRepositoryFirestore(
                         // as the saved artworks do.
                         "uid" to friendId,
                         // Lets the friend list show the most recent friends first.
-                        "addedAt" to FieldValue.serverTimestamp(),
+                        ADDED_AT_FIELD to FieldValue.serverTimestamp(),
                     ),
                 )
                 true
@@ -83,15 +84,40 @@ class FriendRepositoryFirestore(
     friendDocument(currentUserId(), friendId).get().await().exists()
   }
 
+  /**
+   * Lists the friends of the signed-in user, the most recently added first.
+   *
+   * @return the ids of the friends, empty if the signed-in user has none
+   * @throws AppException.Unauthorized if no user is authenticated
+   * @throws AppException if Firestore cannot complete the query
+   */
+  override suspend fun getFriends(): List<UserId> = translateFirestoreErrors {
+    friendsCollection(currentUserId())
+        .orderBy(ADDED_AT_FIELD, Query.Direction.DESCENDING)
+        .get()
+        .await()
+        .documents
+        // The document id is the friend's id, so the data does not even need to be read.
+        .map { it.id }
+  }
+
   /** Returns the authenticated user's id, or rejects access when signed out. */
   private fun currentUserId(): UserId =
       auth.currentUser?.uid?.takeIf(String::isNotBlank)
           ?: throw AppException.Unauthorized("A signed-in user is required to access friends")
 
-  /** Returns the document of a friend in the friends subcollection of the given user. */
-  private fun friendDocument(userId: UserId, friendId: UserId) =
+  /** Returns the friends subcollection of the given user. */
+  private fun friendsCollection(userId: UserId) =
       db.collection(C.Constants.USER_COLLECTION_PATH)
           .document(userId)
           .collection(C.Constants.FRIENDS_COLLECTION_PATH)
-          .document(friendId)
+
+  /** Returns the document of a friend in the friends subcollection of the given user. */
+  private fun friendDocument(userId: UserId, friendId: UserId) =
+      friendsCollection(userId).document(friendId)
+
+  private companion object {
+    /** Field holding the server time a friend was added, by which the friends are sorted. */
+    const val ADDED_AT_FIELD = "addedAt"
+  }
 }

@@ -3,14 +3,18 @@ package com.artista.artista.ui.friends
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,12 +23,16 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +59,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -63,8 +75,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Velocity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.artista.artista.R
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.navigation.BottomNavigationMenu
 import com.artista.artista.ui.navigation.Tab
@@ -134,6 +149,7 @@ fun FriendListScreen(
       onSubmitCode = friendListViewModel::submitCode,
       onClearCode = friendListViewModel::clearCode,
       onAddClick = friendListViewModel::addFoundUser,
+      onRetryFriends = friendListViewModel::loadFriends,
       modifier = modifier,
       onTabSelected = onTabSelected,
   )
@@ -145,10 +161,11 @@ fun FriendListScreen(
  *
  * @param uiState state to display
  * @param onBackClick Callback invoked when the user taps the back arrow.
+ * @param modifier Modifier applied to the screen container.
  * @param onSubmitCode Callback invoked with the code submitted with the keyboard's search key.
  * @param onClearCode Callback invoked once the field is emptied, so the last result is forgotten.
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
- * @param modifier Modifier applied to the screen container.
+ * @param onRetryFriends Callback invoked when the user asks to load the friends again.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -156,10 +173,11 @@ fun FriendListScreen(
 internal fun FriendListScreenContent(
     uiState: FriendListUiState,
     onBackClick: () -> Unit,
+    modifier: Modifier = Modifier,
     onSubmitCode: (String) -> Unit = {},
     onClearCode: () -> Unit = {},
     onAddClick: () -> Unit = {},
-    modifier: Modifier = Modifier,
+    onRetryFriends: () -> Unit = {},
     onTabSelected: (Tab) -> Unit = {},
 ) {
   val focusManager = LocalFocusManager.current
@@ -221,6 +239,7 @@ internal fun FriendListScreenContent(
         onSubmitCode = onSubmitCode,
         onClearCode = onClearCode,
         onAddClick = onAddClick,
+        onRetryFriends = onRetryFriends,
         modifier = Modifier.padding(innerPadding),
     )
   }
@@ -238,6 +257,7 @@ internal fun FriendListScreenContent(
  * @param onSubmitCode Callback invoked with the code submitted with the keyboard's search key.
  * @param onClearCode Callback invoked once the field is emptied.
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
+ * @param onRetryFriends Callback invoked when the user asks to load the friends again.
  * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  */
 @Composable
@@ -246,6 +266,7 @@ private fun FriendListContent(
     onSubmitCode: (String) -> Unit,
     onClearCode: () -> Unit,
     onAddClick: () -> Unit,
+    onRetryFriends: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -285,6 +306,14 @@ private fun FriendListContent(
   // previous settle, and a drag starting (see onDragStarted) cancels it in turn.
   suspend fun animateRevealTo(target: Float) = animationMutex.mutate {
     animateRevealUnlocked(target)
+  }
+
+  // Moves the bar by a pull of delta pixels, within its range, and returns the part of the pull
+  // used, so a list handing over a pull knows how much is left for itself.
+  fun moveReveal(delta: Float): Float {
+    val before = revealPx
+    revealPx = (revealPx + delta).coerceIn(0f, revealHeightPx)
+    return revealPx - before
   }
 
   // Single entry point to open or close the search, shared by the end of a drag, the back press
@@ -329,12 +358,56 @@ private fun FriendListContent(
 
   val openLabel = stringResource(R.string.friends_search_placeholder)
   val closeLabel = stringResource(R.string.friends_search_close)
+  // Offered on every item shown while the bar is hidden, since screen reader users cannot pull.
+  val openAction =
+      CustomAccessibilityAction(openLabel) {
+        setSearchOpen(true)
+        true
+      }
+
+  // The friend list scrolls by itself, so it takes the drags that would otherwise reach draggable
+  // below. Through this connection, it hands back the pull it cannot use: once the list is at its
+  // top, pulling further down reveals the bar, exactly as draggable does elsewhere.
+  val listPullConnection = remember {
+    object : NestedScrollConnection {
+      // Before the list scrolls: pulling back up a partly revealed bar hides the bar first, so the
+      // list only scrolls once the bar is gone.
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || available.y >= 0f || revealPx <= 0f) {
+          return Offset.Zero
+        }
+        return Offset(0f, moveReveal(available.y))
+      }
+
+      // After the list scrolls: a downward pull left over means the list is at its top, so it
+      // reveals the bar instead.
+      override fun onPostScroll(
+          consumed: Offset,
+          available: Offset,
+          source: NestedScrollSource,
+      ): Offset {
+        if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+        // Cancels the hint or a settle still running, as a drag starting on draggable does.
+        scope.launch { animationMutex.mutate {} }
+        return Offset(0f, moveReveal(available.y))
+      }
+
+      // On release, a partly revealed bar snaps open or closed, as on draggable, and the list does
+      // not fling meanwhile.
+      override suspend fun onPreFling(available: Velocity): Velocity {
+        if (revealPx <= 0f) return Velocity.Zero
+        setSearchOpen(revealPx >= revealHeightPx / 2)
+        return available
+      }
+    }
+  }
 
   Column(
       modifier =
           modifier
               .fillMaxSize()
               .testTag(FriendListTestTags.CONTENT)
+              .nestedScroll(listPullConnection)
               // Placed on the whole content, not only on the bar, because the bar is hidden at
               // first: the user starts the pull anywhere below the top bar.
               .draggable(
@@ -343,7 +416,7 @@ private fun FriendListContent(
                       rememberDraggableState { delta ->
                         // delta is positive when the finger moves down. Clamped so the bar
                         // neither goes above hidden nor stretches the strip past its full height.
-                        revealPx = (revealPx + delta).coerceIn(0f, revealHeightPx)
+                        moveReveal(delta)
                       },
                   // An empty mutation only cancels the hint or settle animation still running.
                   onDragStarted = { animationMutex.mutate {} },
@@ -394,41 +467,134 @@ private fun FriendListContent(
         )
       }
     }
-    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-      // The result replaces the friend list while the bar is open, and only then: closing the bar
-      // brings the list back.
-      if (isSearchOpen) {
-        FriendCodeResultContent(
-            codeResult = uiState.codeResult,
-            onAddClick = onAddClick,
-        )
-      } else {
-        Box(
-            modifier =
-                Modifier.fillMaxSize()
-                    .testTag(FriendListTestTags.EMPTY_MESSAGE)
-                    // Screen reader users cannot pull the content down, so they get an action
-                    // instead.
-                    .semantics(mergeDescendants = true) {
-                      customActions =
-                          listOf(
-                              CustomAccessibilityAction(openLabel) {
-                                setSearchOpen(true)
-                                true
-                              }
-                          )
-                    },
-            contentAlignment = Alignment.Center,
-        ) {
-          Text(
-              text = stringResource(R.string.friends_empty_message),
-              style = MaterialTheme.typography.titleMedium,
-              textAlign = TextAlign.Center,
-              color = MaterialTheme.colorScheme.onBackground,
+    // The result replaces the friend list while the bar is open, and only then: closing the bar
+    // brings the list back. The two fade into each other while the bar slides, rather than the list
+    // vanishing at once.
+    Crossfade(
+        targetState = isSearchOpen,
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        animationSpec = tween(SEARCH_REVEAL_ANIMATION_MS),
+        label = "friendListContent",
+    ) { searchOpen ->
+      Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (searchOpen) {
+          FriendCodeResultContent(
+              codeResult = uiState.codeResult,
+              onAddClick = onAddClick,
+          )
+        } else {
+          FriendsListContent(
+              friendsList = uiState.friendsList,
+              openSearchAction = openAction,
+              onRetry = onRetryFriends,
           )
         }
       }
     }
+  }
+}
+
+/**
+ * The signed-in user's friends, shown while the search bar is hidden: a loading indicator, the list
+ * of friends, a message inviting the user to connect when they have none, or an error with a retry
+ * button.
+ *
+ * Every item carries [openSearchAction], so that screen reader users, who cannot pull the content
+ * down, can open the search bar from whichever item they are on.
+ *
+ * @param friendsList the friends to display
+ * @param openSearchAction accessibility action opening the search bar
+ * @param onRetry Callback invoked when the user asks to load the friends again.
+ */
+@Composable
+private fun FriendsListContent(
+    friendsList: FriendsList,
+    openSearchAction: CustomAccessibilityAction,
+    onRetry: () -> Unit,
+) {
+  when (friendsList) {
+    FriendsList.Loading ->
+        Box(
+            modifier =
+                Modifier.fillMaxSize().semantics(mergeDescendants = true) {
+                  customActions = listOf(openSearchAction)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+          CircularProgressIndicator(
+              modifier =
+                  Modifier.size(Dimensions.friendCodeLoadingSize)
+                      .testTag(FriendListTestTags.FRIENDS_LOADING)
+          )
+        }
+    FriendsList.Error ->
+        Column(
+            modifier = Modifier.fillMaxSize().testTag(FriendListTestTags.FRIENDS_ERROR),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+          Text(
+              text = stringResource(R.string.friends_load_error),
+              style = MaterialTheme.typography.titleMedium,
+              textAlign = TextAlign.Center,
+              color = MaterialTheme.colorScheme.onBackground,
+              modifier =
+                  Modifier.padding(horizontal = Dimensions.friendCardListHorizontalPadding)
+                      .semantics { customActions = listOf(openSearchAction) },
+          )
+          Spacer(modifier = Modifier.height(Dimensions.friendListRetryButtonSpacing))
+          // Styled like the retry button of the saved artworks, the other list under the profile.
+          Button(
+              onClick = onRetry,
+              modifier = Modifier.testTag(FriendListTestTags.FRIENDS_RETRY),
+              colors =
+                  ButtonDefaults.buttonColors(
+                      containerColor = MaterialTheme.colorScheme.surface,
+                      contentColor = MaterialTheme.colorScheme.primary,
+                  ),
+          ) {
+            Text(text = stringResource(R.string.try_again))
+          }
+        }
+    is FriendsList.Loaded ->
+        if (friendsList.friends.isEmpty()) {
+          Box(
+              modifier =
+                  Modifier.fillMaxSize().testTag(FriendListTestTags.EMPTY_MESSAGE).semantics(
+                      mergeDescendants = true
+                  ) {
+                    customActions = listOf(openSearchAction)
+                  },
+              contentAlignment = Alignment.Center,
+          ) {
+            Text(
+                text = stringResource(R.string.friends_empty_message),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+          }
+        } else {
+          LazyColumn(
+              modifier = Modifier.fillMaxSize().testTag(FriendListTestTags.FRIENDS_LIST),
+              contentPadding =
+                  PaddingValues(
+                      horizontal = Dimensions.friendCardListHorizontalPadding,
+                      vertical = Dimensions.friendListVerticalPadding,
+                  ),
+              verticalArrangement = Arrangement.spacedBy(Dimensions.friendListItemSpacing),
+          ) {
+            // Keyed by user, so a friend added at the top does not make the others recompose as
+            // if they had all changed.
+            items(friendsList.friends, key = { it.uid }) { friend ->
+              FriendCard(
+                  name = friend.userName,
+                  photoUrl = friend.photoUrl,
+                  cardSemantics = { customActions = listOf(openSearchAction) },
+              )
+            }
+          }
+        }
   }
 }
 
@@ -554,11 +720,24 @@ object FriendListTestTags {
   const val CODE_LOADING = "friend_list_code_loading"
   const val CODE_NOT_FOUND = "friend_list_code_not_found"
   const val CODE_RESULT_CARD = "friend_list_code_result_card"
+  const val FRIENDS_LOADING = "friend_list_friends_loading"
+  const val FRIENDS_LIST = "friend_list_friends_list"
+  const val FRIENDS_ERROR = "friend_list_friends_error"
+  const val FRIENDS_RETRY = "friend_list_friends_retry"
 }
 
-/** Previews the friend list screen in Android Studio. */
+/** Previews the friend list screen with a few friends in Android Studio. */
 @Preview(showBackground = true)
 @Composable
 internal fun FriendListScreenPreview() {
-  ArtistaTheme { FriendListScreenContent(uiState = FriendListUiState(), onBackClick = {}) }
+  val friends =
+      listOf("Ivan Shishkin", "Claude Monet", "Berthe Morisot").mapIndexed { index, name ->
+        User(uid = "preview-$index", userName = name, preference = UserPreference())
+      }
+  ArtistaTheme {
+    FriendListScreenContent(
+        uiState = FriendListUiState(friendsList = FriendsList.Error),
+        onBackClick = {},
+    )
+  }
 }

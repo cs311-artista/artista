@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -132,7 +134,7 @@ class FriendListScreenTest {
   fun landing_hintIsNotReplayedAfterRestore() {
     val restorationTester = StateRestorationTester(composeTestRule)
     restorationTester.setContent {
-      ArtistaTheme { FriendListScreenContent(uiState = FriendListUiState(), onBackClick = {}) }
+      ArtistaTheme { FriendListScreenContent(uiState = NO_FRIENDS, onBackClick = {}) }
     }
     // Waiting for idle does not run the hint's delays, so the first hint is played to its end
     // explicitly; otherwise it would still be pending and show the bar after the restore.
@@ -329,7 +331,7 @@ class FriendListScreenTest {
   /** Verifies that a loading indicator is shown while the code is looked up. */
   @Test
   fun searchOpen_whileLoading_showsLoadingIndicator() {
-    uiState = FriendListUiState(codeResult = FriendCodeResult.Loading)
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.Loading)
     setContent()
     pullDown()
 
@@ -339,7 +341,7 @@ class FriendListScreenTest {
   /** Verifies that a code nobody has shows the not found message. */
   @Test
   fun searchOpen_withUnknownCode_showsNotFoundMessage() {
-    uiState = FriendListUiState(codeResult = FriendCodeResult.NotFound)
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.NotFound)
     setContent()
     pullDown()
 
@@ -353,7 +355,7 @@ class FriendListScreenTest {
   @Test
   fun searchOpen_withAddableUser_showsCardWithAddButton() {
     var addClicks = 0
-    uiState = FriendListUiState(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = true))
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = true))
     setContent(onAddClick = { addClicks++ })
     pullDown()
 
@@ -369,7 +371,7 @@ class FriendListScreenTest {
   /** Verifies that a user who cannot be added, e.g. already a friend, has no add button. */
   @Test
   fun searchOpen_withUserNotAddable_showsCardWithoutButton() {
-    uiState = FriendListUiState(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = false))
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.Found(FOUND_USER, canAdd = false))
     setContent()
     pullDown()
 
@@ -380,7 +382,7 @@ class FriendListScreenTest {
   /** Verifies that the result is only shown while the bar is open, the message otherwise. */
   @Test
   fun closingSearch_hidesResultAndShowsMessage() {
-    uiState = FriendListUiState(codeResult = FriendCodeResult.NotFound)
+    uiState = NO_FRIENDS.copy(codeResult = FriendCodeResult.NotFound)
     setContent()
     pullDown()
     composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertDoesNotExist()
@@ -391,6 +393,161 @@ class FriendListScreenTest {
 
     composeTestRule.onNodeWithTag(FriendListTestTags.CODE_NOT_FOUND).assertDoesNotExist()
     composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertIsDisplayed()
+  }
+
+  /** Verifies that a loading indicator is shown while the friends load. */
+  @Test
+  fun friendsLoading_showsLoadingIndicator() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loading)
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LOADING).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertDoesNotExist()
+  }
+
+  /** Verifies that the friends are shown as cards, in the order given, instead of the message. */
+  @Test
+  fun friendsLoaded_showsTheFriendsInOrder() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.EMPTY_MESSAGE).assertDoesNotExist()
+    val first = composeTestRule.onNodeWithText(FOUND_USER.userName!!).getUnclippedBoundsInRoot()
+    val second = composeTestRule.onNodeWithText(OTHER_USER.userName!!).getUnclippedBoundsInRoot()
+    assertTrue(first.top < second.top)
+  }
+
+  /** Verifies that friends in the list have no add or remove button. */
+  @Test
+  fun friendsLoaded_cardsHaveNoButton() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendCardTestTags.ACTION).assertDoesNotExist()
+  }
+
+  /** Verifies that screen reader users can open the search from a friend's card. */
+  @Test
+  fun friendsLoaded_cardOffersToOpenTheSearch() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER)))
+    setContent()
+
+    performCustomAction(
+        string(R.string.friends_search_placeholder),
+        onTag = FriendCardTestTags.CARD,
+    )
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsDisplayed()
+  }
+
+  /** Verifies that pulling down over the list, already at its top, opens the search bar. */
+  @Test
+  fun friendsLoaded_pullDownOverTheList_opensSearchBar() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).performTouchInput {
+      swipeDown(startY = top + 1f, endY = centerY)
+    }
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertDoesNotExist()
+  }
+
+  /**
+   * Verifies that opening the search fades the list out rather than removing it at once: it is
+   * still there halfway through the fade, and gone once the fade is over.
+   */
+  @Test
+  fun openingSearch_fadesTheListOut() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER)))
+    setContent()
+    composeTestRule.mainClock.autoAdvance = false
+
+    performCustomAction(
+        string(R.string.friends_search_placeholder),
+        onTag = FriendCardTestTags.CARD,
+    )
+    composeTestRule.mainClock.advanceTimeBy(SEARCH_REVEAL_ANIMATION_MS / 2L)
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertExists()
+
+    composeTestRule.mainClock.advanceTimeBy(SEARCH_REVEAL_ANIMATION_MS * 2L)
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertDoesNotExist()
+  }
+
+  /**
+   * Verifies that pushing a partly revealed bar back up over the list, without lifting the finger,
+   * hides the bar again instead of scrolling the list.
+   */
+  @Test
+  fun friendsLoaded_pullDownThenUpOverTheList_hidesTheBarAgain() {
+    uiState = NO_FRIENDS.copy(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).performTouchInput {
+      val pull = Dimensions.friendSearchRevealHeight.toPx()
+      down(Offset(centerX, top + 1f))
+      // Pulled down past the touch slop, so part of the bar shows above the list.
+      moveBy(Offset(0f, viewConfiguration.touchSlop + pull))
+      // Pushed back up in the same gesture: the bar hides before the list would scroll.
+      moveBy(Offset(0f, -2 * pull))
+      up()
+    }
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertIsDisplayed()
+  }
+
+  /** Verifies that a short pull over the list lets the bar slide back up. */
+  @Test
+  fun friendsLoaded_shortPullOverTheList_doesNotOpenSearchBar() {
+    uiState = FriendListUiState(friendsList = FriendsList.Loaded(listOf(FOUND_USER, OTHER_USER)))
+    setContent()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).performTouchInput {
+      val distance = (Dimensions.friendSearchRevealHeight / 4).toPx()
+      swipeDown(startY = centerY, endY = centerY + distance)
+    }
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SEARCH_FIELD).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_LIST).assertIsDisplayed()
+  }
+
+  /** Verifies that a failed load shows an error with a button retrying it. */
+  @Test
+  fun friendsError_showsErrorWithRetry() {
+    var retries = 0
+    uiState = FriendListUiState(friendsList = FriendsList.Error)
+    setContent(onRetryFriends = { retries++ })
+
+    composeTestRule.onNodeWithText(string(R.string.friends_load_error)).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(FriendListTestTags.FRIENDS_RETRY).performClick()
+
+    composeTestRule.runOnIdle { assertEquals(1, retries) }
+  }
+
+  /** Verifies that the friends of the signed-in user are loaded and shown with the ViewModel. */
+  @Test
+  fun friendsList_withViewModel_showsTheFriends() {
+    val userRepository = UserRepositoryLocal()
+    val friendRepository = FriendRepositoryLocal(currentUserId = { OWN_ID })
+    runBlocking {
+      userRepository.createUser(FOUND_USER)
+      friendRepository.addFriend(FOUND_USER.uid)
+    }
+    val viewModel =
+        FriendListViewModel(
+            FakeAuthRepository(FakeAuthUser(OWN_ID)),
+            userRepository,
+            friendRepository,
+        )
+
+    composeTestRule.setContent {
+      ArtistaTheme { FriendListScreen(onBackClick = {}, friendListViewModel = viewModel) }
+    }
+
+    composeTestRule.onNodeWithText(FOUND_USER.userName!!).assertIsDisplayed()
   }
 
   /**
@@ -492,7 +649,8 @@ class FriendListScreenTest {
   }
 
   /** State the screen shows; set before [setContent], or changed during a test. */
-  private var uiState by mutableStateOf(FriendListUiState())
+  // A user without friends by default, so the message offering to open the search is shown.
+  private var uiState by mutableStateOf(NO_FRIENDS)
 
   private fun setContent(
       onBackClick: () -> Unit = {},
@@ -500,6 +658,7 @@ class FriendListScreenTest {
       onSubmitCode: (String) -> Unit = {},
       onClearCode: () -> Unit = {},
       onAddClick: () -> Unit = {},
+      onRetryFriends: () -> Unit = {},
   ) {
     composeTestRule.setContent {
       ArtistaTheme {
@@ -509,6 +668,7 @@ class FriendListScreenTest {
             onSubmitCode = onSubmitCode,
             onClearCode = onClearCode,
             onAddClick = onAddClick,
+            onRetryFriends = onRetryFriends,
             onTabSelected = onTabSelected,
         )
       }
@@ -519,9 +679,18 @@ class FriendListScreenTest {
       composeTestRule.activity.getString(resId, *args)
 
   private companion object {
+    /**
+     * State of a user without friends, which every test changes from with copy(). A new
+     * FriendListUiState starts with the friends loading, which shows a spinner instead of the
+     * message the tests check for.
+     */
+    val NO_FRIENDS = FriendListUiState(friendsList = FriendsList.Loaded(emptyList()))
+
     const val OWN_ID = "own-user"
     val FOUND_USER =
         User(uid = "found-user", userName = "Claude Monet", preference = UserPreference())
+    val OTHER_USER =
+        User(uid = "other-user", userName = "Berthe Morisot", preference = UserPreference())
 
     /** Time for the landing hint to play entirely, with a margin for the last frames. */
     const val FULL_HINT_DURATION_MS =

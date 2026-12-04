@@ -64,6 +64,15 @@ class FriendRepositoryFirestoreUnitTest {
     verify(exactly = 0) { db.collection(any()) }
   }
 
+  /** Checks that listing friends requires a signed-in user, without any read. */
+  @Test
+  fun getFriends_signedOut_throwsUnauthorized() {
+    every { auth.currentUser } returns null
+
+    assertThrows(AppException.Unauthorized::class.java) { runTest { repository.getFriends() } }
+    verify(exactly = 0) { db.collection(any()) }
+  }
+
   /** Checks that checking a friend requires a signed-in user. */
   @Test
   fun isFriend_signedOut_throwsUnauthorized() {

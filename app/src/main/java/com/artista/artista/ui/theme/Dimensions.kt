@@ -231,6 +231,18 @@ internal object Dimensions {
   /** Size of the indicator shown while a friend code is looked up. */
   val friendCodeLoadingSize = 40.dp
 
+  /** Space above the first and below the last card of the friend list. */
+  val friendListVerticalPadding = 16.dp
+
+  /**
+   * Space between two cards of the friend list. Small, because every card already keeps room above
+   * itself for its button sticking out of the top corner, about 13dp, which adds to this space.
+   */
+  val friendListItemSpacing = 4.dp
+
+  /** Space between the loading error of the friend list and its retry button. */
+  val friendListRetryButtonSpacing = 16.dp
+
   // Friend card.
   val friendCardContentPadding = 12.dp
   val friendCardPictureSize = 56.dp
