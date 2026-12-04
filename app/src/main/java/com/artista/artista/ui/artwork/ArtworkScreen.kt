@@ -147,7 +147,7 @@ fun ArtworkScreen(
   val uiState by artworkScreenViewModel.uiState.collectAsState()
   val isSaved = uiState.isSaved
   val artwork = uiState.artwork
-  val hasLoadFailed = !uiState.isLoading && artwork == null
+  val hasLoadFailed = uiState.hasLoadFailed
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
   var mapTileRecenterClicked by remember { mutableStateOf(false) }
