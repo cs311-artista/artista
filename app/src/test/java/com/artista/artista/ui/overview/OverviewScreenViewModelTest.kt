@@ -120,6 +120,61 @@ class OverviewScreenViewModelTest {
     assertEquals(setOf(refreshedArtistId), viewModel.uiState.value.savedArtistIds)
   }
 
+  /** Verifies saved-artist matches lead the Overview list and both groups sort by distance. */
+  @Test
+  fun overviewViewModel_sortsArtworksBySavedArtistThenDistance() = runTest {
+    val savedFar = artworkAt("Saved Far", latitudeOffset = 0.01, artistName = "Saved Artist")
+    val otherNear = artworkAt("Other Near", latitudeOffset = 0.001, artistName = "Other Artist")
+    val otherFar = artworkAt("Other Far", latitudeOffset = 0.02, artistName = "Other Artist")
+    val savedNear = artworkAt("Saved Near", latitudeOffset = 0.002, artistName = "Saved Artist")
+    val savedUnlocated = artwork(name = "Saved Unlocated", artistName = "Saved Artist")
+    val inputArtworks = listOf(otherNear, savedFar, otherFar, savedUnlocated, savedNear)
+    val uid = "saved-artist-sort-user"
+    val userRepository =
+        FakeUserRepository().apply {
+          store(
+              User(
+                  uid = uid,
+                  preference = UserPreference(artists = listOf(savedNear.artist!!.uid)),
+              )
+          )
+        }
+    val viewModel =
+        OverviewViewModel(
+            nearbyRepository(inputArtworks),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository,
+        )
+
+    advanceUntilIdle()
+
+    assertEquals(
+        listOf(savedNear, savedFar, savedUnlocated, otherNear, otherFar),
+        viewModel.uiState.value.artworks,
+    )
+
+    viewModel.applyFilter(ArtworkFilter(artists = setOf("Other Artist")))
+
+    assertEquals(listOf(otherNear, otherFar), viewModel.uiState.value.artworks)
+
+    viewModel.clearFilter()
+    userRepository.store(
+        User(
+            uid = uid,
+            preference = UserPreference(artists = listOf(otherNear.artist!!.uid)),
+        )
+    )
+    viewModel.refreshSavedArtistIds()
+    advanceUntilIdle()
+
+    assertEquals(
+        listOf(otherNear, otherFar, savedNear, savedFar, savedUnlocated),
+        viewModel.uiState.value.artworks,
+    )
+  }
+
   /**
    * Checks that an unexpected provider failure exposes the unknown error and no artworks.
    *

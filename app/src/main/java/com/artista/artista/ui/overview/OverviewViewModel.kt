@@ -140,7 +140,18 @@ class OverviewViewModel(
 
     savedArtistLoadJob?.cancel()
     signedInUid = uid
-    _uiState.update { it.copy(savedArtistIds = emptySet(), artistPreferenceErrorMessageRes = null) }
+    _uiState.update { state ->
+      state.copy(
+          savedArtistIds = emptySet(),
+          artworks =
+              sortedArtworks(
+                  allArtworks.applyFilter(state.activeFilter),
+                  state.userLocation,
+                  emptySet(),
+              ),
+          artistPreferenceErrorMessageRes = null,
+      )
+    }
     uid?.let(::loadSavedArtistIds)
   }
 
@@ -156,8 +167,17 @@ class OverviewViewModel(
         ) {
           val savedArtistIds = findUser(userRepository, uid)?.preference?.artists.orEmpty().toSet()
           if (signedInUid == uid) {
-            _uiState.update {
-              it.copy(savedArtistIds = savedArtistIds, artistPreferenceErrorMessageRes = null)
+            _uiState.update { state ->
+              state.copy(
+                  savedArtistIds = savedArtistIds,
+                  artworks =
+                      sortedArtworks(
+                          allArtworks.applyFilter(state.activeFilter),
+                          state.userLocation,
+                          savedArtistIds,
+                      ),
+                  artistPreferenceErrorMessageRes = null,
+              )
             }
           }
         }
@@ -231,7 +251,12 @@ class OverviewViewModel(
           _uiState.update { current ->
             val activeFilter = current.activeFilter
             current.copy(
-                artworks = allArtworks.applyFilter(activeFilter),
+                artworks =
+                    sortedArtworks(
+                        allArtworks.applyFilter(activeFilter),
+                        userLocation,
+                        current.savedArtistIds,
+                    ),
                 userLocation = userLocation,
                 closeSavedArtworks = closeSavedArtworks(userLocation, activeFilter),
                 artistOptions = artistOptions(allArtworks),
@@ -341,7 +366,7 @@ class OverviewViewModel(
     _uiState.update { state ->
       state.copy(
           activeFilter = filter,
-          artworks = allArtworks.applyFilter(filter),
+          artworks = sortedArtworks(allArtworks.applyFilter(filter), state.userLocation),
           closeSavedArtworks = closeSavedArtworks(state.userLocation, filter),
       )
     }
@@ -394,6 +419,34 @@ class OverviewViewModel(
         .sortedBy { (_, distance) -> distance }
         .map { (artwork, _) -> artwork }
         .applyFilter(filter)
+  }
+
+  /**
+   * Orders saved-artist matches before other artworks, then orders each group by distance.
+   *
+   * @param artworks artworks to order
+   * @param userLocation location used to calculate distances, or null when it is unknown
+   * @param artistIds artist IDs to prioritize; defaults to the current saved preferences
+   * @return artworks with saved-artist matches first and nearest located artworks first
+   * @author IJJA3141
+   */
+  private fun sortedArtworks(
+      artworks: List<Artwork>,
+      userLocation: UserLocation?,
+      artistIds: Set<ArtistId> = _uiState.value.savedArtistIds,
+  ): List<Artwork> {
+    val user = userLocation?.let { Coordinate(latitude = it.latitude, longitude = it.longitude) }
+    return artworks.sortedWith(
+        compareBy<Artwork> { if (it.artist?.uid in artistIds) 0 else 1 }
+            .thenBy { artwork ->
+              val location = artwork.location ?: return@thenBy Double.POSITIVE_INFINITY
+              val userCoordinate = user ?: return@thenBy Double.POSITIVE_INFINITY
+              distanceMeters(
+                  userCoordinate,
+                  Coordinate(latitude = location.latitude, longitude = location.longitude),
+              )
+            }
+    )
   }
 
   /**
