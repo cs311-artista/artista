@@ -366,7 +366,12 @@ class OverviewViewModel(
     _uiState.update { state ->
       state.copy(
           activeFilter = filter,
-          artworks = sortedArtworks(allArtworks.applyFilter(filter), state.userLocation),
+          artworks =
+              sortedArtworks(
+                  allArtworks.applyFilter(filter),
+                  state.userLocation,
+                  state.savedArtistIds,
+              ),
           closeSavedArtworks = closeSavedArtworks(state.userLocation, filter),
       )
     }
