@@ -14,11 +14,16 @@ import com.artista.artista.model.artwork.ArtworkType
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,11 +66,58 @@ class OverviewScreenViewModelTest {
               limit: Int,
           ): List<Artwork> = expectedArtworks
         }
-    val viewModel = OverviewViewModel(repository, ArtworkRepositoryLocal(), FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
 
     assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that saved artist preferences load for the signed-in user and refresh on request.
+   *
+   * @author Copilot
+   */
+  @Test
+  fun overviewViewModel_loadsAndRefreshesSavedArtistIds() = runTest {
+    val uid = "saved-artist-user"
+    val savedArtistId = "artist-1"
+    val refreshedArtistId = "artist-2"
+    val userRepository =
+        FakeUserRepository().apply {
+          store(
+              User(
+                  uid = uid,
+                  preference = UserPreference(artists = listOf(savedArtistId)),
+              )
+          )
+        }
+    val viewModel =
+        OverviewViewModel(
+            ArtworkRepositoryLocal(),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(FakeAuthUser(uid)),
+            userRepository,
+        )
+
+    advanceUntilIdle()
+    assertEquals(setOf(savedArtistId), viewModel.uiState.value.savedArtistIds)
+
+    userRepository.store(
+        User(uid = uid, preference = UserPreference(artists = listOf(refreshedArtistId)))
+    )
+    viewModel.refreshSavedArtistIds()
+    advanceUntilIdle()
+
+    assertEquals(setOf(refreshedArtistId), viewModel.uiState.value.savedArtistIds)
   }
 
   /**
@@ -80,6 +132,8 @@ class OverviewScreenViewModelTest {
             failingWikiDataRepository(IllegalStateException("Artwork provider failure")),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -100,6 +154,8 @@ class OverviewScreenViewModelTest {
             failingWikiDataRepository(AppException.Network()),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -121,6 +177,8 @@ class OverviewScreenViewModelTest {
             failingWikiDataRepository(CancellationException("Load cancelled")),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -150,7 +208,14 @@ class OverviewScreenViewModelTest {
             return expectedArtworks
           }
         }
-    val viewModel = OverviewViewModel(repository, ArtworkRepositoryLocal(), FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
 
@@ -176,6 +241,8 @@ class OverviewScreenViewModelTest {
             pendingNearbyRepository(pendingLoad),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -198,6 +265,8 @@ class OverviewScreenViewModelTest {
             pendingNearbyRepository(pendingLoad),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
     advanceUntilIdle()
     // Without it, the assertion below would also pass if the state never started loading.
@@ -223,6 +292,8 @@ class OverviewScreenViewModelTest {
             pendingNearbyRepository(pendingLoad),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
     advanceUntilIdle()
     // Without it, the assertion below would also pass if the state never started loading.
@@ -256,7 +327,14 @@ class OverviewScreenViewModelTest {
             return if (loadCount == 1) loadedArtworks else pendingRefresh.await()
           }
         }
-    val viewModel = OverviewViewModel(repository, ArtworkRepositoryLocal(), FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
     advanceUntilIdle()
 
     viewModel.refreshUiState()
@@ -289,7 +367,14 @@ class OverviewScreenViewModelTest {
             return pendingLoad.await()
           }
         }
-    val viewModel = OverviewViewModel(repository, ArtworkRepositoryLocal(), FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
     // The load from init must reach the repository first, otherwise a refresh replacing it before
     // it asked would also make a single request.
     advanceUntilIdle()
@@ -318,6 +403,8 @@ class OverviewScreenViewModelTest {
             sequentialNearbyRepository(runningLoad, unansweredLoad),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
     // The load from init must reach the repository first, otherwise a refresh replacing it before
     // it asked would be the first request and wait on runningLoad itself.
@@ -348,6 +435,8 @@ class OverviewScreenViewModelTest {
             nearbyRepository(expectedArtworks),
             ArtworkRepositoryLocal(),
             PermissionGrantedLaterLocationProvider(USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
     advanceUntilIdle()
     assertEquals(R.string.error_permissions, viewModel.uiState.value.errorMessageRes)
@@ -365,7 +454,14 @@ class OverviewScreenViewModelTest {
     val artwork = artwork(name = "The Starry Night", artistName = "Vincent van Gogh")
     val repository = ArtworkRepositoryLocal()
     repository.putArtworkInRepositoryUnsavedSection(artwork)
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
     viewModel.toggleSavedArtwork(artwork)
@@ -386,7 +482,14 @@ class OverviewScreenViewModelTest {
   fun overviewViewModel_whenToggledAgainWhilePending_keepsFirstToggle() = runTest {
     val artwork = artwork(name = "The Starry Night", artistName = "Vincent van Gogh")
     val repository = ArtworkRepositoryLocal()
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
     viewModel.toggleSavedArtwork(artwork)
@@ -402,7 +505,14 @@ class OverviewScreenViewModelTest {
   fun overviewViewModel_refreshSavedArtworkIds_includesArtworkSavedElsewhere() = runTest {
     val artwork = artwork(name = "The Starry Night", artistName = "Vincent van Gogh")
     val repository = ArtworkRepositoryLocal()
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
     repository.saveArtwork(artwork)
@@ -420,7 +530,13 @@ class OverviewScreenViewModelTest {
           override suspend fun getSavedArtworks(): List<Artwork> = throw AppException.Network()
         }
     val viewModel =
-        OverviewViewModel(ArtworkRepositoryLocal(), savedRepository, FakeLocationProvider())
+        OverviewViewModel(
+            ArtworkRepositoryLocal(),
+            savedRepository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
 
@@ -437,7 +553,14 @@ class OverviewScreenViewModelTest {
     val artwork = artwork(name = "The Starry Night", artistName = "Vincent van Gogh").copy(uid = "")
     val repository = ArtworkRepositoryLocal()
     repository.putArtworkInRepositoryUnsavedSection(artwork)
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
     viewModel.toggleSavedArtwork(artwork)
@@ -457,7 +580,14 @@ class OverviewScreenViewModelTest {
     val artwork = artwork(name = "The Starry Night", artistName = "Vincent van Gogh")
     val repository = ArtworkRepositoryLocal()
     repository.saveArtwork(artwork)
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
     repository.removeArtworkFromSaved(artwork.uid)
@@ -480,6 +610,8 @@ class OverviewScreenViewModelTest {
             failingWikiDataRepository(),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -500,7 +632,14 @@ class OverviewScreenViewModelTest {
               limit: Int,
           ): List<Artwork> = listOf(first, second)
         }
-    val viewModel = OverviewViewModel(repository, ArtworkRepositoryLocal(), FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
     viewModel.applyFilter(ArtworkFilter(artists = setOf("Johannes Vermeer")))
@@ -526,6 +665,8 @@ class OverviewScreenViewModelTest {
             nearbyRepository(listOf(first, second)),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -542,7 +683,14 @@ class OverviewScreenViewModelTest {
   @Test
   fun toggleDisplayMode_alternatesBetweenGridAndList() = runTest {
     val repository = ArtworkRepositoryLocal()
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     assertEquals(OverviewDisplayMode.GRID, viewModel.uiState.value.displayMode)
 
@@ -558,7 +706,13 @@ class OverviewScreenViewModelTest {
   fun overviewViewModel_afterLoading_exposesUserLocation() = runTest {
     val repository = ArtworkRepositoryLocal()
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
 
@@ -579,6 +733,8 @@ class OverviewScreenViewModelTest {
             ArtworkRepositoryLocal(),
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -596,6 +752,8 @@ class OverviewScreenViewModelTest {
             ArtworkRepositoryLocal(),
             savedRepository,
             FakeLocationProvider(errorType = AppException.Network()),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -616,6 +774,8 @@ class OverviewScreenViewModelTest {
             ArtworkRepositoryLocal(),
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     advanceUntilIdle()
@@ -634,7 +794,13 @@ class OverviewScreenViewModelTest {
     val close = artworkAt("Near", latitudeOffset = 0.001)
     val repository = ArtworkRepositoryLocal()
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     advanceUntilIdle()
     assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
@@ -652,7 +818,13 @@ class OverviewScreenViewModelTest {
     val close = artworkAt("Near", latitudeOffset = 0.001)
     val repository = ArtworkRepositoryLocal()
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
     advanceUntilIdle()
 
     viewModel.toggleSavedArtwork(close)
@@ -669,7 +841,13 @@ class OverviewScreenViewModelTest {
     val far = artworkAt("Far", latitudeOffset = FAR_LATITUDE_OFFSET)
     val repository = ArtworkRepositoryLocal()
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
     advanceUntilIdle()
 
     viewModel.toggleSavedArtwork(far)
@@ -685,7 +863,13 @@ class OverviewScreenViewModelTest {
     val repository = ArtworkRepositoryLocal()
     repository.saveArtwork(close)
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
     advanceUntilIdle()
     assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
 
@@ -704,7 +888,13 @@ class OverviewScreenViewModelTest {
           override suspend fun saveArtwork(artwork: Artwork) = throw AppException.Network()
         }
     val viewModel =
-        OverviewViewModel(repository, failingSaves, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            repository,
+            failingSaves,
+            FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
     advanceUntilIdle()
 
     viewModel.toggleSavedArtwork(close)
@@ -720,7 +910,13 @@ class OverviewScreenViewModelTest {
     val repository = ArtworkRepositoryLocal()
     val savedRepository = ArtworkRepositoryLocal()
     val factory =
-        OverviewViewModel.provideFactory(repository, savedRepository, FakeLocationProvider())
+        OverviewViewModel.provideFactory(
+            repository,
+            savedRepository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     assertThrows(IllegalArgumentException::class.java) {
       factory.create(OtherViewModel::class.java)
