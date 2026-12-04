@@ -3,9 +3,23 @@ package com.artista.artista.ui.friends
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -14,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,13 +39,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -40,12 +60,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +83,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -83,6 +108,7 @@ import com.artista.artista.model.user.UserPreference
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.navigation.BottomNavigationMenu
 import com.artista.artista.ui.navigation.Tab
+import com.artista.artista.ui.theme.ArtistaColors
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import com.artista.artista.ui.theme.SearchBarPalette
@@ -99,6 +125,30 @@ internal const val SEARCH_HINT_HOLD_MS = 500L
 
 /** Duration of every reveal animation: the hint, and settling after a drag. */
 internal const val SEARCH_REVEAL_ANIMATION_MS = 300
+
+/** Scale a found user's card shrinks to for a moment once they are added. */
+internal const val ADDED_PULSE_SCALE = 0.94f
+
+/** Time the card takes to shrink once the user is added, before springing back. */
+internal const val ADDED_PULSE_SHRINK_MS = 120
+
+/** Shape of the removal dialog's buttons: fully rounded at both ends. */
+private val DialogButtonShape = RoundedCornerShape(percent = 50)
+
+/** Opacity of a disabled button's outline and label, as Material fades disabled content. */
+internal const val DISABLED_CONTENT_ALPHA = 0.38f
+
+/** Largest angle a friend card tilts to while it wiggles in edit mode, in degrees. */
+internal const val WIGGLE_DEGREES = 1.5f
+
+/** Time a wiggling card takes to swing from one side to the other. */
+internal const val WIGGLE_PERIOD_MS = 250
+
+/** Added to the swing of every second and third card, so that cards do not wiggle in step. */
+internal const val WIGGLE_PERIOD_STEP_MS = 30
+
+/** Time the wiggle takes to grow when edit mode starts, and to settle down when it ends. */
+internal const val WIGGLE_SETTLE_MS = 250
 
 /**
  * Longest wait for the keyboard to close before the back arrow leaves anyway, so that the arrow
@@ -150,6 +200,11 @@ fun FriendListScreen(
       onClearCode = friendListViewModel::clearCode,
       onAddClick = friendListViewModel::addFoundUser,
       onRetryFriends = friendListViewModel::loadFriends,
+      onStartEditing = friendListViewModel::startEditing,
+      onStopEditing = friendListViewModel::stopEditing,
+      onRequestRemoval = friendListViewModel::requestRemoval,
+      onCancelRemoval = friendListViewModel::cancelRemoval,
+      onConfirmRemoval = friendListViewModel::confirmRemoval,
       modifier = modifier,
       onTabSelected = onTabSelected,
   )
@@ -166,6 +221,11 @@ fun FriendListScreen(
  * @param onClearCode Callback invoked once the field is emptied, so the last result is forgotten.
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
  * @param onRetryFriends Callback invoked when the user asks to load the friends again.
+ * @param onStartEditing Callback invoked when the user taps the edit button.
+ * @param onStopEditing Callback invoked when edit mode ends: the done button, or the bar opening.
+ * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
+ * @param onCancelRemoval Callback invoked when the user keeps the friend in the confirmation.
+ * @param onConfirmRemoval Callback invoked when the user confirms the removal.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -178,8 +238,31 @@ internal fun FriendListScreenContent(
     onClearCode: () -> Unit = {},
     onAddClick: () -> Unit = {},
     onRetryFriends: () -> Unit = {},
+    onStartEditing: () -> Unit = {},
+    onStopEditing: () -> Unit = {},
+    onRequestRemoval: (User) -> Unit = {},
+    onCancelRemoval: () -> Unit = {},
+    onConfirmRemoval: () -> Unit = {},
     onTabSelected: (Tab) -> Unit = {},
 ) {
+  // Whether the search bar is open, kept here rather than next to the bar, because the top bar
+  // needs it too: its edit button is only offered while the friend list is shown. Saveable so that
+  // a rotation does not close the search.
+  var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+  val hasFriends = (uiState.friendsList as? FriendsList.Loaded)?.friends?.isNotEmpty() == true
+
+  // The friend list is hidden behind the code result while the bar is open, so editing it ends.
+  LaunchedEffect(isSearchOpen) { if (isSearchOpen) onStopEditing() }
+
+  uiState.pendingRemoval?.let { friend ->
+    RemoveFriendDialog(
+        friend = friend,
+        isRemoving = uiState.isRemoving,
+        onConfirm = onConfirmRemoval,
+        onCancel = onCancelRemoval,
+    )
+  }
+
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
   val density = LocalDensity.current
@@ -222,6 +305,14 @@ internal fun FriendListScreenContent(
                   modifier = Modifier.testTag(FriendListTestTags.BACK_BUTTON),
               )
             },
+            actions = {
+              EditFriendsButton(
+                  visible = uiState.isEditing || (hasFriends && !isSearchOpen),
+                  isEditing = uiState.isEditing,
+                  onStartEditing = onStartEditing,
+                  onStopEditing = onStopEditing,
+              )
+            },
             // Blends the bar with the screen background, as on the other profile sub-screens.
             colors =
                 TopAppBarDefaults.topAppBarColors(
@@ -240,6 +331,9 @@ internal fun FriendListScreenContent(
         onClearCode = onClearCode,
         onAddClick = onAddClick,
         onRetryFriends = onRetryFriends,
+        isSearchOpen = isSearchOpen,
+        onSearchOpenChange = { isSearchOpen = it },
+        onRequestRemoval = onRequestRemoval,
         modifier = Modifier.padding(innerPadding),
     )
   }
@@ -258,6 +352,9 @@ internal fun FriendListScreenContent(
  * @param onClearCode Callback invoked once the field is emptied.
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
  * @param onRetryFriends Callback invoked when the user asks to load the friends again.
+ * @param isSearchOpen whether the search bar is open, once settled
+ * @param onSearchOpenChange Callback invoked when the search bar settles open or closed.
+ * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
  * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  */
 @Composable
@@ -267,6 +364,9 @@ private fun FriendListContent(
     onClearCode: () -> Unit,
     onAddClick: () -> Unit,
     onRetryFriends: () -> Unit,
+    isSearchOpen: Boolean,
+    onSearchOpenChange: (Boolean) -> Unit,
+    onRequestRemoval: (User) -> Unit,
     modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -285,8 +385,8 @@ private fun FriendListContent(
   // offered. While a drag or an animation runs, revealPx is between the two and isSearchOpen keeps
   // the last settled value.
   //
-  // Saveable so that a rotation neither closes the search nor replays the hint.
-  var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+  // isSearchOpen is kept by the screen, see FriendListScreenContent. hasShownHint is saveable so
+  // that a rotation does not replay the hint.
   var hasShownHint by rememberSaveable { mutableStateOf(false) }
   // Not saveable: it is rebuilt from isSearchOpen, so a rotation mid-drag lands on a settled state.
   var revealPx by remember { mutableFloatStateOf(if (isSearchOpen) revealHeightPx else 0f) }
@@ -319,7 +419,7 @@ private fun FriendListContent(
   // Single entry point to open or close the search, shared by the end of a drag, the back press
   // and the accessibility actions, so they all behave the same way.
   fun setSearchOpen(open: Boolean) {
-    isSearchOpen = open
+    onSearchOpenChange(open)
     // Cleared before the field leaves the composition, so the keyboard does not stay up.
     if (!open) focusManager.clearFocus()
     scope.launch {
@@ -485,8 +585,10 @@ private fun FriendListContent(
         } else {
           FriendsListContent(
               friendsList = uiState.friendsList,
+              isEditing = uiState.isEditing,
               openSearchAction = openAction,
               onRetry = onRetryFriends,
+              onRequestRemoval = onRequestRemoval,
           )
         }
       }
@@ -502,15 +604,21 @@ private fun FriendListContent(
  * Every item carries [openSearchAction], so that screen reader users, who cannot pull the content
  * down, can open the search bar from whichever item they are on.
  *
+ * In edit mode, every card wiggles and shows a remove button.
+ *
  * @param friendsList the friends to display
+ * @param isEditing whether the list is in edit mode
  * @param openSearchAction accessibility action opening the search bar
  * @param onRetry Callback invoked when the user asks to load the friends again.
+ * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
  */
 @Composable
 private fun FriendsListContent(
     friendsList: FriendsList,
+    isEditing: Boolean,
     openSearchAction: CustomAccessibilityAction,
     onRetry: () -> Unit,
+    onRequestRemoval: (User) -> Unit,
 ) {
   when (friendsList) {
     FriendsList.Loading ->
@@ -586,15 +694,221 @@ private fun FriendsListContent(
           ) {
             // Keyed by user, so a friend added at the top does not make the others recompose as
             // if they had all changed.
-            items(friendsList.friends, key = { it.uid }) { friend ->
-              FriendCard(
-                  name = friend.userName,
-                  photoUrl = friend.photoUrl,
-                  cardSemantics = { customActions = listOf(openSearchAction) },
-              )
+            itemsIndexed(friendsList.friends, key = { _, friend -> friend.uid }) { index, friend ->
+              Wiggling(
+                  active = isEditing,
+                  index = index,
+                  // A removed friend fades out while the cards below slide up into the gap, and a
+                  // friend added at the top pushes the others down, instead of the list jumping.
+                  // This relies on the items being keyed by user above.
+                  modifier = Modifier.animateItem(),
+              ) {
+                FriendCard(
+                    name = friend.userName,
+                    photoUrl = friend.photoUrl,
+                    action =
+                        if (isEditing)
+                            FriendCardActions.remove(name = friend.userName) {
+                              onRequestRemoval(friend)
+                            }
+                        else null,
+                    cardSemantics = { customActions = listOf(openSearchAction) },
+                )
+              }
             }
           }
         }
+  }
+}
+
+/**
+ * Makes its content wiggle like a home screen icon about to be moved, while [active]: it tilts a
+ * little to one side and the other, quickly. The wiggle grows when it starts and settles back to
+ * straight when it stops, rather than starting or stopping at once.
+ *
+ * @param active whether the content wiggles
+ * @param index position of the content in its list: neighbours swing in opposite directions and at
+ *   slightly different paces, so that a list does not wiggle as one block
+ * @param modifier Modifier applied to the wiggling container, e.g. the list's item animation.
+ * @param content the content to wiggle
+ */
+@Composable
+private fun Wiggling(
+    active: Boolean,
+    index: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+  // How strong the wiggle is, from 0 (straight) to 1, so that it eases in and out.
+  val strength by
+      animateFloatAsState(
+          targetValue = if (active) 1f else 0f,
+          animationSpec = tween(WIGGLE_SETTLE_MS),
+          label = "wiggleStrength",
+      )
+  // The swing only runs while there is a wiggle to show, so a list at rest animates nothing.
+  val swing =
+      if (strength > 0f) {
+        val period = WIGGLE_PERIOD_MS + (index % 3) * WIGGLE_PERIOD_STEP_MS
+        rememberInfiniteTransition(label = "wiggle")
+            .animateFloat(
+                initialValue = -1f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(period), RepeatMode.Reverse),
+                label = "wiggleSwing",
+            )
+      } else null
+  val direction = if (index % 2 == 0) 1f else -1f
+  Box(
+      modifier =
+          modifier.graphicsLayer {
+            // Read here rather than above, so that each frame only redraws the card instead of
+            // recomposing it.
+            rotationZ = WIGGLE_DEGREES * strength * (swing?.value ?: 0f) * direction
+          }
+  ) {
+    content()
+  }
+}
+
+/**
+ * Button of the top bar switching edit mode: a pen to start editing the friends, and a check to
+ * stop. It fades in and out with the friend list it edits, and the pen and the check fade into each
+ * other.
+ *
+ * @param visible whether the button is offered
+ * @param isEditing whether edit mode is on, which shows the check instead of the pen
+ * @param onStartEditing Callback invoked when the user taps the pen.
+ * @param onStopEditing Callback invoked when the user taps the check.
+ */
+@Composable
+private fun EditFriendsButton(
+    visible: Boolean,
+    isEditing: Boolean,
+    onStartEditing: () -> Unit,
+    onStopEditing: () -> Unit,
+) {
+  AnimatedVisibility(
+      visible = visible,
+      enter = fadeIn() + scaleIn(),
+      exit = fadeOut() + scaleOut(),
+  ) {
+    Crossfade(targetState = isEditing, label = "editFriendsButton") { editing ->
+      if (editing) {
+        IconButton(
+            onClick = onStopEditing,
+            modifier = Modifier.testTag(FriendListTestTags.EDIT_DONE_BUTTON),
+        ) {
+          Icon(
+              imageVector = Icons.Filled.CheckCircle,
+              contentDescription = stringResource(R.string.friends_edit_done),
+              // Larger than the pen, as in the mocks, so the way out of edit mode stands out.
+              modifier = Modifier.size(Dimensions.friendEditDoneIconSize),
+              tint =
+                  if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+                      ArtistaColors.FriendEditDoneDark
+                  else ArtistaColors.FriendEditDone,
+          )
+        }
+      } else {
+        IconButton(
+            onClick = onStartEditing,
+            modifier = Modifier.testTag(FriendListTestTags.EDIT_BUTTON),
+        ) {
+          Icon(
+              imageVector = Icons.Outlined.Edit,
+              contentDescription = stringResource(R.string.friends_edit),
+              tint = MaterialTheme.colorScheme.onBackground,
+          )
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Asks the user to confirm the removal of a friend, so that a friend is never removed by a tap on
+ * the wrong card.
+ *
+ * Laid out as in the removal mocks: the question centered, then Cancel and Remove side by side as
+ * rounded buttons of equal width, Remove filled in red. The space between the buttons equals the
+ * space on their sides, which Material's AlertDialog cannot do, as it pushes its buttons to the
+ * end; so it is built on BasicAlertDialog, with the look of a Material dialog.
+ *
+ * @param friend the friend to remove
+ * @param isRemoving whether the removal is running, which disables both buttons
+ * @param onConfirm Callback invoked when the user confirms.
+ * @param onCancel Callback invoked when the user keeps the friend, or dismisses the dialog.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RemoveFriendDialog(
+    friend: User,
+    isRemoving: Boolean,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+  BasicAlertDialog(
+      onDismissRequest = onCancel,
+      modifier = Modifier.testTag(FriendListTestTags.REMOVE_DIALOG),
+  ) {
+    Surface(
+        shape = AlertDialogDefaults.shape,
+        color = AlertDialogDefaults.containerColor,
+        tonalElevation = AlertDialogDefaults.TonalElevation,
+    ) {
+      Column(
+          modifier = Modifier.padding(Dimensions.friendRemoveDialogPadding),
+          horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Text(
+            text = stringResource(R.string.friends_remove_title, displayedName(friend.userName)),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+            color = AlertDialogDefaults.titleContentColor,
+        )
+        Spacer(modifier = Modifier.height(Dimensions.friendRemoveDialogPadding))
+        Row(
+            // The same space as on the sides, so both buttons sit evenly in the dialog.
+            horizontalArrangement = Arrangement.spacedBy(Dimensions.friendRemoveDialogPadding),
+        ) {
+          // Faded like Material's disabled buttons, which an outline set by hand would not do by
+          // itself.
+          val cancelColor =
+              if (isRemoving)
+                  MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+              else MaterialTheme.colorScheme.onSurface
+          OutlinedButton(
+              onClick = onCancel,
+              enabled = !isRemoving,
+              modifier = Modifier.weight(1f).testTag(FriendListTestTags.REMOVE_CANCEL),
+              shape = DialogButtonShape,
+              border = BorderStroke(Dimensions.standardStrokeWidth, cancelColor),
+              colors =
+                  ButtonDefaults.outlinedButtonColors(
+                      contentColor = cancelColor,
+                      disabledContentColor = cancelColor,
+                  ),
+          ) {
+            Text(text = stringResource(R.string.friends_remove_cancel), maxLines = 1)
+          }
+          // Filled in red, as it is the action that cannot be undone, so it stands out from Cancel.
+          Button(
+              onClick = onConfirm,
+              enabled = !isRemoving,
+              modifier = Modifier.weight(1f).testTag(FriendListTestTags.REMOVE_CONFIRM),
+              shape = DialogButtonShape,
+              colors =
+                  ButtonDefaults.buttonColors(
+                      containerColor = MaterialTheme.colorScheme.error,
+                      contentColor = MaterialTheme.colorScheme.onError,
+                  ),
+          ) {
+            Text(text = stringResource(R.string.friends_remove_confirm), maxLines = 1)
+          }
+        }
+      }
+    }
   }
 }
 
@@ -630,24 +944,56 @@ private fun FriendCodeResultContent(codeResult: FriendCodeResult, onAddClick: ()
                     )
                     .testTag(FriendListTestTags.CODE_NOT_FOUND),
         )
-    is FriendCodeResult.Found ->
-        FriendCard(
-            name = codeResult.user.userName,
-            photoUrl = codeResult.user.photoUrl,
-            modifier =
-                Modifier.padding(
-                        top = Dimensions.friendCodeResultTopPadding,
-                        start = Dimensions.friendCardListHorizontalPadding,
-                        end = Dimensions.friendCardListHorizontalPadding,
-                    )
-                    .testTag(FriendListTestTags.CODE_RESULT_CARD),
-            action =
-                // No button for the user's own code or someone already a friend.
-                if (codeResult.canAdd)
-                    FriendCardActions.add(name = codeResult.user.userName, onClick = onAddClick)
-                else null,
-        )
+    is FriendCodeResult.Found -> {
+      val scale = rememberAddedPulse(user = codeResult.user, canAdd = codeResult.canAdd)
+      FriendCard(
+          name = codeResult.user.userName,
+          photoUrl = codeResult.user.photoUrl,
+          modifier =
+              Modifier.padding(
+                      top = Dimensions.friendCodeResultTopPadding,
+                      start = Dimensions.friendCardListHorizontalPadding,
+                      end = Dimensions.friendCardListHorizontalPadding,
+                  )
+                  // After the padding, so that only the card itself shrinks and grows back.
+                  .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                  }
+                  .testTag(FriendListTestTags.CODE_RESULT_CARD),
+          action =
+              // No button for the user's own code or someone already a friend.
+              if (codeResult.canAdd)
+                  FriendCardActions.add(name = codeResult.user.userName, onClick = onAddClick)
+              else null,
+      )
+    }
   }
+}
+
+/**
+ * Scale of a found user's card, which pulses once when the user is added: it shrinks a little and
+ * springs back, so the user sees their tap take effect. It only pulses when the add button goes
+ * away for that user, not for a card shown without it from the start, such as the user's own code.
+ *
+ * @param user the user shown on the card; another user starts over, without a pulse
+ * @param canAdd whether the card still offers the add button
+ * @return the scale to apply to the card, 1 at rest
+ */
+@Composable
+private fun rememberAddedPulse(user: User, canAdd: Boolean): State<Float> {
+  val scale = remember(user.uid) { Animatable(1f) }
+  // Remembers whether the button was shown, to tell an add apart from a card that never had it.
+  var wasAddable by remember(user.uid) { mutableStateOf(canAdd) }
+  LaunchedEffect(user.uid, canAdd) {
+    val justAdded = wasAddable && !canAdd
+    wasAddable = canAdd
+    if (justAdded) {
+      scale.animateTo(ADDED_PULSE_SCALE, tween(ADDED_PULSE_SHRINK_MS))
+      scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+    }
+  }
+  return scale.asState()
 }
 
 /**
@@ -724,6 +1070,11 @@ object FriendListTestTags {
   const val FRIENDS_LIST = "friend_list_friends_list"
   const val FRIENDS_ERROR = "friend_list_friends_error"
   const val FRIENDS_RETRY = "friend_list_friends_retry"
+  const val EDIT_BUTTON = "friend_list_edit_button"
+  const val EDIT_DONE_BUTTON = "friend_list_edit_done_button"
+  const val REMOVE_DIALOG = "friend_list_remove_dialog"
+  const val REMOVE_CONFIRM = "friend_list_remove_confirm"
+  const val REMOVE_CANCEL = "friend_list_remove_cancel"
 }
 
 /** Previews the friend list screen with a few friends in Android Studio. */

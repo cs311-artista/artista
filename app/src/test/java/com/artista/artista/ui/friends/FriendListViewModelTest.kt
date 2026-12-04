@@ -407,6 +407,200 @@ class FriendListViewModelTest {
     assertEquals(FriendCodeResult.NotFound, result())
   }
 
+  /** Checks that edit mode starts when there are friends to edit. */
+  @Test
+  fun startEditing_withFriends_entersEditMode() {
+    loadWithFriends(OTHER_ID)
+
+    viewModel.startEditing()
+
+    assertTrue(viewModel.uiState.value.isEditing)
+  }
+
+  /** Checks that edit mode does not start without friends, as there is nothing to edit. */
+  @Test
+  fun startEditing_withoutFriends_doesNothing() {
+    runPendingCoroutines()
+
+    viewModel.startEditing()
+
+    assertFalse(viewModel.uiState.value.isEditing)
+  }
+
+  /** Checks that leaving edit mode drops a confirmation still asked. */
+  @Test
+  fun stopEditing_leavesEditModeAndDropsTheConfirmation() {
+    loadWithFriends(OTHER_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+
+    viewModel.stopEditing()
+
+    assertFalse(viewModel.uiState.value.isEditing)
+    assertNull(viewModel.uiState.value.pendingRemoval)
+  }
+
+  /** Checks that a removal cannot be asked outside edit mode, where no remove button shows. */
+  @Test
+  fun requestRemoval_outsideEditMode_doesNothing() {
+    loadWithFriends(OTHER_ID)
+
+    viewModel.requestRemoval(OTHER_USER)
+
+    assertNull(viewModel.uiState.value.pendingRemoval)
+  }
+
+  /** Checks that asking to remove a friend waits for confirmation before removing anything. */
+  @Test
+  fun requestRemoval_asksForConfirmation() {
+    loadWithFriends(OTHER_ID)
+    viewModel.startEditing()
+
+    viewModel.requestRemoval(OTHER_USER)
+    runPendingCoroutines()
+
+    assertEquals(OTHER_USER, viewModel.uiState.value.pendingRemoval)
+    assertEquals(0, friendRepository.removeCount)
+  }
+
+  /** Checks that cancelling keeps the friend and stays in edit mode. */
+  @Test
+  fun cancelRemoval_keepsTheFriend() {
+    loadWithFriends(OTHER_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+
+    viewModel.cancelRemoval()
+    runPendingCoroutines()
+
+    assertNull(viewModel.uiState.value.pendingRemoval)
+    assertEquals(FriendsList.Loaded(listOf(OTHER_USER)), friendsList())
+    assertTrue(viewModel.uiState.value.isEditing)
+    assertEquals(0, friendRepository.removeCount)
+  }
+
+  /** Checks that a confirmed removal removes the friend and keeps edit mode for the others. */
+  @Test
+  fun confirmRemoval_removesTheFriend() {
+    loadWithFriends(OTHER_ID, THIRD_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(THIRD_USER)), friendsList())
+    assertFalse(OTHER_ID in friendRepository.friends)
+    assertNull(viewModel.uiState.value.pendingRemoval)
+    assertFalse(viewModel.uiState.value.isRemoving)
+    assertTrue(viewModel.uiState.value.isEditing)
+  }
+
+  /** Checks that the friend stays on the list until the removal is stored. */
+  @Test
+  fun confirmRemoval_keepsTheFriendUntilStored() {
+    loadWithFriends(OTHER_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+    friendRepository.removeGate = CompletableDeferred()
+
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+
+    assertTrue(viewModel.uiState.value.isRemoving)
+    assertEquals(FriendsList.Loaded(listOf(OTHER_USER)), friendsList())
+  }
+
+  /** Checks that a failed removal keeps the friend and shows why. */
+  @Test
+  fun confirmRemoval_whenRemovalFails_keepsTheFriendAndShowsError() {
+    loadWithFriends(OTHER_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+    friendRepository.removeFailure = AppException.Network()
+
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(OTHER_USER)), friendsList())
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+    assertNull(viewModel.uiState.value.pendingRemoval)
+    assertFalse(viewModel.uiState.value.isRemoving)
+  }
+
+  /** Checks that removing the last friend ends edit mode, as nothing is left to edit. */
+  @Test
+  fun confirmRemoval_ofTheLastFriend_endsEditMode() {
+    loadWithFriends(OTHER_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(emptyList()), friendsList())
+    assertFalse(viewModel.uiState.value.isEditing)
+  }
+
+  /** Checks that confirming twice while the removal runs removes once. */
+  @Test
+  fun confirmRemoval_twice_removesOnce() {
+    loadWithFriends(OTHER_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+    friendRepository.removeGate = CompletableDeferred()
+
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+    viewModel.confirmRemoval()
+    friendRepository.removeGate?.complete(Unit)
+    runPendingCoroutines()
+
+    assertEquals(1, friendRepository.removeCount)
+  }
+
+  /** Checks that a removal already running is neither cancelled nor hidden by leaving edit mode. */
+  @Test
+  fun stopEditingAndCancel_whileRemoving_keepTheRemovalRunning() {
+    loadWithFriends(OTHER_ID, THIRD_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+    friendRepository.removeGate = CompletableDeferred()
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+
+    viewModel.cancelRemoval()
+    viewModel.stopEditing()
+    assertEquals(OTHER_USER, viewModel.uiState.value.pendingRemoval)
+
+    friendRepository.removeGate?.complete(Unit)
+    runPendingCoroutines()
+    assertEquals(FriendsList.Loaded(listOf(THIRD_USER)), friendsList())
+    assertNull(viewModel.uiState.value.pendingRemoval)
+  }
+
+  /** Checks that confirming without a friend waiting for it does nothing. */
+  @Test
+  fun confirmRemoval_withoutRequest_doesNothing() {
+    loadWithFriends(OTHER_ID)
+
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+
+    assertEquals(0, friendRepository.removeCount)
+  }
+
+  /** Checks that loading the friends again ends edit mode, as the list it works on is replaced. */
+  @Test
+  fun loadFriends_endsEditMode() {
+    loadWithFriends(OTHER_ID)
+    viewModel.startEditing()
+
+    viewModel.loadFriends()
+
+    assertFalse(viewModel.uiState.value.isEditing)
+  }
+
   /** Checks that clearing the error message removes it once shown. */
   @Test
   fun clearErrorMessage_removesTheMessage() {
@@ -426,6 +620,17 @@ class FriendListViewModelTest {
   private fun result(): FriendCodeResult = viewModel.uiState.value.codeResult
 
   private fun friendsList(): FriendsList = viewModel.uiState.value.friendsList
+
+  /**
+   * Gives the signed-in user these friends, the last one added first, and loads them.
+   *
+   * @param friendIds the friends, in the order they were added
+   */
+  private fun loadWithFriends(vararg friendIds: UserId) {
+    friendRepository.friends += friendIds
+    createViewModel()
+    runPendingCoroutines()
+  }
 
   /** Builds the ViewModel, which starts loading the friends the repositories hold at that time. */
   private fun createViewModel() {
@@ -460,6 +665,16 @@ class FriendListViewModelTest {
     /** When set, listing the friends throws it. */
     var getFailure: Throwable? = null
 
+    /** When set, removing throws it instead of removing. */
+    var removeFailure: Throwable? = null
+
+    /** When set, removing waits for it to complete before removing. */
+    var removeGate: CompletableDeferred<Unit>? = null
+
+    /** Number of times removing was called. */
+    var removeCount = 0
+      private set
+
     /** When set, adding waits for it to complete before adding. */
     var addGate: CompletableDeferred<Unit>? = null
 
@@ -479,6 +694,13 @@ class FriendListViewModelTest {
     override suspend fun isFriend(friendId: UserId): Boolean {
       isFriendFailure?.let { throw it }
       return friendId in friends
+    }
+
+    override suspend fun removeFriend(friendId: UserId) {
+      removeCount++
+      removeGate?.await()
+      removeFailure?.let { throw it }
+      friends -= friendId
     }
 
     // Newest first, as the real repositories: the last one added comes first.

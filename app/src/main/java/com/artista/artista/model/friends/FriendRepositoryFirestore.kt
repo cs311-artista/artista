@@ -101,6 +101,21 @@ class FriendRepositoryFirestore(
         .map { it.id }
   }
 
+  /**
+   * Removes a user from the friends of the signed-in user.
+   *
+   * @param friendId identifier of the user to remove
+   * @throws AppException.InvalidInput if [friendId] is not a valid user id
+   * @throws AppException.Unauthorized if no user is authenticated
+   * @throws AppException if Firestore cannot complete the deletion
+   */
+  override suspend fun removeFriend(friendId: UserId): Unit = translateFirestoreErrors {
+    requireValidUserId(friendId)
+    // Deleting a document that does not exist succeeds, so removing someone who is not a friend
+    // changes nothing without a read to check first.
+    friendDocument(currentUserId(), friendId).delete().await()
+  }
+
   /** Returns the authenticated user's id, or rejects access when signed out. */
   private fun currentUserId(): UserId =
       auth.currentUser?.uid?.takeIf(String::isNotBlank)

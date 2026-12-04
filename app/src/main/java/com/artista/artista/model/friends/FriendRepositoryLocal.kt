@@ -37,6 +37,12 @@ class FriendRepositoryLocal(private val currentUserId: () -> UserId?) : FriendRe
   override suspend fun getFriends(): List<UserId> =
       friendsByUser[signedInUserId()]?.toList()?.asReversed().orEmpty()
 
+  override suspend fun removeFriend(friendId: UserId) {
+    requireValidUserId(friendId)
+    // Like a Firestore delete, removing someone who is not a friend is not an error.
+    friendsByUser[signedInUserId()]?.remove(friendId)
+  }
+
   /** Returns the signed-in user's id, or rejects access when signed out, as Firestore does. */
   private fun signedInUserId(): UserId =
       currentUserId()?.takeIf(String::isNotBlank)
