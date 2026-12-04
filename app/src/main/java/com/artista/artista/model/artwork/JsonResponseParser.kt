@@ -4,6 +4,7 @@
 // Co-authored-by: DeepSeek Flash
 package com.artista.artista.model.artwork
 
+import android.util.Log
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
 import com.artista.artista.model.artist.ArtistId
@@ -64,6 +65,7 @@ open class JsonResponseParser {
       val item = binding.optJSONObject("item")
       val itemLabel = binding.optJSONObject("itemLabel")
       val artistLabel = binding.optJSONObject("artistLabel")
+      val artistQid = binding.optJSONObject("artistQid")
       val inception = binding.optJSONObject("inception")
       val collectionLabel = binding.optJSONObject("collectionLabel")
       val description = binding.optJSONObject("description")
@@ -75,10 +77,10 @@ open class JsonResponseParser {
       val uid = item?.getString("value")?.substringAfterLast('/') ?: continue
       val name = itemLabel?.getString("value") ?: continue
       val artistName = artistLabel?.optString("value")?.takeIf { it.isNotBlank() }
+      val artistUid = artistQid?.optString("value")?.takeIf { it.isNotBlank() }
       val artistModel =
-          if (artistName != null) {
-            // TODO: Replace the name-based UID with the Wikidata artist entity ID.
-            Artist(uid = "uid-$artistName", name = artistName)
+          if (artistUid != null && artistName != null) {
+            Artist(uid = artistUid, name = artistName)
           } else {
             null
           }
