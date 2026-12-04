@@ -17,8 +17,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.R
 import com.artista.artista.model.artist.failingWikiDataRepository
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
+import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
+import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
 import com.artista.artista.utils.FakeActivityResultRegistryOwner
 import com.artista.artista.utils.RecordingActivityResultRegistry
@@ -68,6 +70,8 @@ class OverviewScreenErrorTest {
             failingWikiDataRepository(AppException.Network()),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     composeTestRule.setContent { MaterialTheme { OverviewScreen(viewModel = viewModel) } }
@@ -89,6 +93,8 @@ class OverviewScreenErrorTest {
             failingWikiDataRepository(AppException.Network()),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     composeTestRule.setContent { MaterialTheme { OverviewScreen(viewModel = viewModel) } }
@@ -114,7 +120,14 @@ class OverviewScreenErrorTest {
   @Test
   fun overviewScreen_whenLocationIsMissing_doesNotLaunchTheSystemDialog() {
     val repository = ArtworkRepositoryLocal()
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
     val registry = RecordingActivityResultRegistry()
     val registryOwner = FakeActivityResultRegistryOwner(registry)
 
@@ -143,6 +156,8 @@ class OverviewScreenErrorTest {
             repository,
             repository,
             FakeLocationProvider(errorType = AppException.PermissionsError()),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
     val registry = RecordingActivityResultRegistry()
     val registryOwner = FakeActivityResultRegistryOwner(registry)

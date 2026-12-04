@@ -225,7 +225,7 @@ class ArtistaAppSessionGateTest {
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(UserProfileTestTags.SCREEN).assertIsDisplayed()
-    assertEquals(2, repository.activeAuthStateCollectors)
+    assertEquals(3, repository.activeAuthStateCollectors)
 
     repository.setAuthState(null)
 

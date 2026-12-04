@@ -4,7 +4,6 @@
 // Co-authored-by: DeepSeek Flash
 package com.artista.artista.model.artwork
 
-import android.util.Log
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
 import com.artista.artista.model.artist.ArtistId
