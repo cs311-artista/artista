@@ -17,6 +17,7 @@ import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.notifications.ArtworkNotificationManager
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
@@ -117,6 +118,8 @@ data class ArtworkScreenUIState(
     val isLoading: Boolean = true,
     val isSaved: Boolean = false,
     val isSaveInProgress: Boolean = false,
+    val isNotificationActive: Boolean = false,
+    val isNotificationRegistrationInProgress: Boolean = false,
     val hasLoadFailed: Boolean = false,
     @param:StringRes val loadErrorMessageResId: Int? = null,
     @param:StringRes val errorMessageResId: Int? = null,
@@ -145,12 +148,15 @@ class ArtworkScreenViewModel(
     private val savedArtworksRepository: SavedArtworksRepository,
     private val addressRepository: AddressRepository,
     private val locationProvider: LocationProvider,
+    private val notificationManager: ArtworkNotificationManager? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtworkScreenUIState())
 
   /** Exposes read-only state for UI observation to ensure unidirectional data flow[cite: 1]. */
   val uiState: StateFlow<ArtworkScreenUIState> = _uiState.asStateFlow()
+
+  private var activeNotificationIds: Set<ArtworkId> = emptySet()
 
   // Declared before init: init starts the first load, which can assign this field right away on
   // the main dispatcher, and a later initializer would then reset it to null.
@@ -160,6 +166,19 @@ class ArtworkScreenViewModel(
 
   init {
     setArtwork(artworkId)
+    notificationManager?.let { manager ->
+      viewModelScope.launchCatching(
+          tag = TAG,
+          onError = { error ->
+            _uiState.update { it.copy(errorMessageResId = error.toMessageRes()) }
+          },
+      ) {
+        manager.notifyingArtworkIds.collect { ids ->
+          activeNotificationIds = ids
+          _uiState.update { it.copy(isNotificationActive = it.artwork?.uid in ids) }
+        }
+      }
+    }
   }
 
   /**
@@ -259,7 +278,23 @@ class ArtworkScreenViewModel(
     if (fresh == null) {
       // A successful read returning null means the artwork is no longer saved. Keeping the
       // bookmark on would make the next tap fail with NotFound.
-      _uiState.update { if (it.isSaveInProgress) it else it.copy(isSaved = false) }
+      if (!_uiState.value.isSaveInProgress || _uiState.value.isNotificationRegistrationInProgress) {
+        try {
+          if (notificationManager?.isNotifying(artworkId) == true) {
+            notificationManager.disable(artworkId)
+          }
+        } catch (cancellation: CancellationException) {
+          throw cancellation
+        } catch (exception: Exception) {
+          Log.e(TAG, "Could not disable notifications for unsaved artwork '$artworkId'", exception)
+          val appException = exception as? AppException ?: AppException.Unknown(cause = exception)
+          _uiState.update { it.copy(errorMessageResId = appException.toMessageRes()) }
+        }
+      }
+      _uiState.update {
+        if (it.isSaveInProgress || _uiState.value.isNotificationRegistrationInProgress) it
+        else it.copy(isSaved = false)
+      }
       return
     }
     if (fresh == cached) return
@@ -286,6 +321,7 @@ class ArtworkScreenViewModel(
           artwork = artwork,
           isLoading = false,
           isSaved = isSaved,
+          isNotificationActive = artwork.uid in activeNotificationIds,
           hasLoadFailed = false,
           loadErrorMessageResId = null,
           errorMessageResId = null,
@@ -403,7 +439,7 @@ class ArtworkScreenViewModel(
   fun toggleSaveArtwork() {
     val currentState = _uiState.value
     val artwork = currentState.artwork ?: return
-    if (currentState.isSaveInProgress) return
+    if (currentState.isSaveInProgress || currentState.isNotificationRegistrationInProgress) return
     val wasSaved = currentState.isSaved
 
     // 1. Optimistic UI update
@@ -442,6 +478,62 @@ class ArtworkScreenViewModel(
     }
   }
 
+  fun toggleNotification() {
+    val currentState = _uiState.value
+    if (
+        currentState.isNotificationRegistrationInProgress ||
+            currentState.isSaveInProgress ||
+            currentState.artwork == null
+    )
+        return
+    val wasNotificationActive = currentState.isNotificationActive
+    val artwork = currentState.artwork
+
+    _uiState.update {
+      it.copy(
+          isNotificationRegistrationInProgress = true,
+          errorMessageResId = null,
+      )
+    }
+
+    viewModelScope.launchCatching(
+        tag = TAG,
+        onError = { error ->
+          _uiState.update {
+            it.copy(
+                isNotificationRegistrationInProgress = false,
+                errorMessageResId = error.toMessageRes(),
+            )
+          }
+        },
+    ) {
+      try {
+        val manager =
+            notificationManager
+                ?: throw AppException.Unknown("Notification manager is not configured")
+        if (wasNotificationActive) {
+          manager.disable(artwork.uid)
+        } else {
+          if (artwork.location == null) {
+            throw AppException.ArtworkLocationUnavailable(
+                "Artwork '${artwork.uid}' has no location"
+            )
+          }
+          manager.ensureCanEnable(artwork.uid)
+          if (!currentState.isSaved) {
+            savedArtworksRepository.saveArtwork(artwork)
+            _uiState.update { state ->
+              if (state.artwork?.uid == artwork.uid) state.copy(isSaved = true) else state
+            }
+          }
+          manager.enable(artwork)
+        }
+      } finally {
+        _uiState.update { it.copy(isNotificationRegistrationInProgress = false) }
+      }
+    }
+  }
+
   /**
    * Clears the repository error after the screen has displayed it.
    *
@@ -463,6 +555,7 @@ class ArtworkScreenViewModel(
      * @param savedArtworksRepository the repository for managing saved artworks
      * @param addressRepository the repository turning coordinates into addresses
      * @param locationProvider the provider of the user location
+     * @param notificationManager the manager for nearby-artwork notifications
      * @return factory capable of producing instances of [ArtworkScreenViewModel][cite: 1]
      */
     fun provideFactory(
@@ -471,6 +564,7 @@ class ArtworkScreenViewModel(
         savedArtworksRepository: SavedArtworksRepository,
         addressRepository: AddressRepository,
         locationProvider: LocationProvider,
+        notificationManager: ArtworkNotificationManager? = null,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -482,6 +576,7 @@ class ArtworkScreenViewModel(
                   savedArtworksRepository,
                   addressRepository,
                   locationProvider,
+                  notificationManager,
               )
                   as T
             }
