@@ -49,7 +49,7 @@ class FriendRepositoryFirestoreTest {
     FirebaseEmulator.clearAccounts()
     userId = checkNotNull(auth.signInAnonymously().await().user).uid
     // The rules only let existing users be added.
-    listOf(FRIEND_ID, OTHER_FRIEND_ID).forEach { id ->
+    listOf(FRIEND_ID, OTHER_FRIEND_ID, MIDDLE_FRIEND_ID).forEach { id ->
       FirebaseEmulator.createDocumentBypassingRules(
           C.Constants.USER_COLLECTION_PATH,
           id,
@@ -122,13 +122,19 @@ class FriendRepositoryFirestoreTest {
     assertEquals(emptyList<String>(), repository.getFriends())
   }
 
-  /** Checks that friends are listed with the most recently added first, by the server time. */
+  /**
+   * Checks that friends are listed with the most recently added first, by the server time.
+   *
+   * They are added in an order that sorts their ids neither ascending nor descending, so the test
+   * fails if the friends are listed by id instead of by the time they were added.
+   */
   @Test
   fun getFriends_listsMostRecentFirst() = runTest {
-    repository.addFriend(FRIEND_ID)
     repository.addFriend(OTHER_FRIEND_ID)
+    repository.addFriend(FRIEND_ID)
+    repository.addFriend(MIDDLE_FRIEND_ID)
 
-    assertEquals(listOf(OTHER_FRIEND_ID, FRIEND_ID), repository.getFriends())
+    assertEquals(listOf(MIDDLE_FRIEND_ID, FRIEND_ID, OTHER_FRIEND_ID), repository.getFriends())
   }
 
   /** Returns the friends subcollection of the signed-in user. */
@@ -144,5 +150,8 @@ class FriendRepositoryFirestoreTest {
 
     /** Id of a second existing user, to check the order of the friends. */
     const val OTHER_FRIEND_ID = "other-friend-user"
+
+    /** Id of a third existing user, sorting between the other two, to check the order. */
+    const val MIDDLE_FRIEND_ID = "middle-friend-user"
   }
 }
