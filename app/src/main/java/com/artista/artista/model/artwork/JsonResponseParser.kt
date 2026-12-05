@@ -64,6 +64,7 @@ open class JsonResponseParser {
       val item = binding.optJSONObject("item")
       val itemLabel = binding.optJSONObject("itemLabel")
       val artistLabel = binding.optJSONObject("artistLabel")
+      val artistBinding = binding.optJSONObject("artist")
       val inception = binding.optJSONObject("inception")
       val collectionLabel = binding.optJSONObject("collectionLabel")
       val description = binding.optJSONObject("description")
@@ -75,10 +76,13 @@ open class JsonResponseParser {
       val uid = item?.getString("value")?.substringAfterLast('/') ?: continue
       val name = itemLabel?.getString("value") ?: continue
       val artistName = artistLabel?.optString("value")?.takeIf { it.isNotBlank() }
+      val artistUid =
+          artistBinding?.optString("value")?.substringAfterLast('/')?.takeIf {
+            it.matches(WikiDataRepositoryRemote.ITEM_ID_REGEX)
+          }
       val artistModel =
-          if (artistName != null) {
-            // TODO: Replace the name-based UID with the Wikidata artist entity ID.
-            Artist(uid = "uid-$artistName", name = artistName)
+          if (artistUid != null && artistName != null) {
+            Artist(uid = artistUid, name = artistName)
           } else {
             null
           }

@@ -320,7 +320,7 @@ class WikiDataRepositoryRemote(
             .trimIndent()
 
     const val ARTWORK_SELECT_LINE =
-        "SELECT ?item ?itemLabel ?artistLabel ?image ?inception ?collectionLabel ?locationLabel ?width ?height ?description ?locationCoordinates ?coordinateSource"
+        "SELECT ?item ?itemLabel ?artist ?artistLabel ?image ?inception ?collectionLabel ?locationLabel ?width ?height ?description ?locationCoordinates ?coordinateSource"
 
     val ARTWORK_DETAILS =
         """
@@ -331,7 +331,10 @@ class WikiDataRepositoryRemote(
         OPTIONAL { ?location wdt:${WikiDataProperty.COORDINATES} ?locationSideCoordinates . }
       }
       OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "en") }
-      OPTIONAL { ?item wdt:${WikiDataProperty.ARTIST} ?artist . ?artist rdfs:label ?artistLabel . FILTER(LANG(?artistLabel) = "en") }
+      OPTIONAL {
+        ?item wdt:${WikiDataProperty.ARTIST} ?artist .
+        OPTIONAL { ?artist rdfs:label ?artistLabel . FILTER(LANG(?artistLabel) = "en") }
+      }
       OPTIONAL { ?item wdt:${WikiDataProperty.IMAGE} ?image . }
       OPTIONAL { ?item wdt:${WikiDataProperty.INCEPTION_DATE} ?inception . }
       OPTIONAL { ?item wdt:${WikiDataProperty.COLLECTION} ?collection . ?collection rdfs:label ?collectionLabel . FILTER(LANG(?collectionLabel) = "en") }
