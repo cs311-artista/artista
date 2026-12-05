@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.overview
 
 import androidx.compose.ui.test.assertCountEquals
@@ -352,6 +353,7 @@ class OverviewScreenLayoutTest {
           museum = null,
           location = null,
           dimension = null,
+          imageUrl = TEST_IMAGE_URL,
       )
 
   private fun Artwork.locatedAt(location: UserLocation): Artwork =
@@ -359,6 +361,8 @@ class OverviewScreenLayoutTest {
 
   private companion object {
     val USER = UserLocation(latitude = 46.5191, longitude = 6.5668)
+
+    private const val TEST_IMAGE_URL = "https://example.com/image.jpg"
 
     private const val METERS_PER_DEGREE_OF_LATITUDE = 111_000.0
 

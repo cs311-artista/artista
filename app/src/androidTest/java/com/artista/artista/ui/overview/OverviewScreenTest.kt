@@ -58,6 +58,7 @@ class OverviewScreenTest {
 
   private companion object {
     const val SAVE_OPERATION_TIMEOUT_MILLIS = 5_000L
+    const val TEST_IMAGE_URL = "https://example.com/image.jpg"
   }
 
   private final val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -455,5 +456,6 @@ class OverviewScreenTest {
           museum = null,
           location = null,
           dimension = null,
+          imageUrl = TEST_IMAGE_URL,
       )
 }

@@ -46,6 +46,10 @@ class OverviewScreenNavigationTest {
   private lateinit var repository: ArtworkRepositoryLocal
   private final val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
 
+  private companion object {
+    const val TEST_IMAGE_URL = "https://example.com/image.jpg"
+  }
+
   /**
    * Gives each test its own seeded repository, so results do not depend on test order or on state
    * left in the shared provider by other test classes.
@@ -56,7 +60,9 @@ class OverviewScreenNavigationTest {
   fun setUp() {
     repository =
         ArtworkRepositoryLocal().also { localRepository ->
-          mockArtworks.forEach { localRepository.putArtworkInRepositoryUnsavedSection(it) }
+          mockArtworks
+              .map { it.copy(imageUrl = TEST_IMAGE_URL) }
+              .forEach { localRepository.putArtworkInRepositoryUnsavedSection(it) }
         }
     instrumentation.uiAutomation.adoptShellPermissionIdentity()
     instrumentation.uiAutomation.grantRuntimePermission(
