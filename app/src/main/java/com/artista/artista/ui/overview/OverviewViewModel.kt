@@ -55,9 +55,9 @@ enum class OverviewDisplayMode {
  *   [activeFilter]
  * @property displayMode whether nearby artworks are shown as a grid or as a list
  * @property activeFilter criteria currently applied to the artwork entries
- * @property artistOptions distinct artists from the unfiltered list
- * @property museumOptions distinct museums from the unfiltered list
- * @property locationOptions distinct location names from the unfiltered list
+ * @property artistOptions distinct artists from artworks with images
+ * @property museumOptions distinct museums from artworks with images
+ * @property locationOptions distinct location names from artworks with images
  * @property hasLocationPermission whether the user granted the location permissions
  * @property userLocation last known location of the user, or null before it is acquired
  * @property errorMessageRes localized error resource, or null when there is no error
@@ -149,15 +149,16 @@ class OverviewViewModel(
                   searchArea,
                   limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
               )
+          val displayableArtworks = filterArtworksWithImages(allArtworks)
           _uiState.update { current ->
             val activeFilter = current.activeFilter
             current.copy(
-                artworks = allArtworks.applyFilter(activeFilter),
+                artworks = displayableArtworks.applyFilter(activeFilter),
                 userLocation = userLocation,
                 closeSavedArtworks = closeSavedArtworks(userLocation, activeFilter),
-                artistOptions = artistOptions(allArtworks),
-                museumOptions = museumOptions(allArtworks),
-                locationOptions = locationOptions(allArtworks),
+                artistOptions = artistOptions(displayableArtworks),
+                museumOptions = museumOptions(displayableArtworks),
+                locationOptions = locationOptions(displayableArtworks),
                 errorMessageRes = null,
                 isLoading = false,
             )
@@ -262,7 +263,7 @@ class OverviewViewModel(
     _uiState.update { state ->
       state.copy(
           activeFilter = filter,
-          artworks = allArtworks.applyFilter(filter),
+          artworks = filterArtworksWithImages(allArtworks).applyFilter(filter),
           closeSavedArtworks = closeSavedArtworks(state.userLocation, filter),
       )
     }
@@ -315,6 +316,10 @@ class OverviewViewModel(
         .sortedBy { (_, distance) -> distance }
         .map { (artwork, _) -> artwork }
         .applyFilter(filter)
+  }
+
+  private fun filterArtworksWithImages(artworks: List<Artwork>): List<Artwork> = artworks.filter {
+    !it.imageUrl.isNullOrBlank()
   }
 
   /**
