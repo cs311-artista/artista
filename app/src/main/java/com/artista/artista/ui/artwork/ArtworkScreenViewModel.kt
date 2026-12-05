@@ -126,6 +126,9 @@ data class ArtworkScreenUIState(
     val distanceState: ArtworkDistanceState = ArtworkDistanceState.NoLocation,
 )
 
+private fun ArtworkScreenUIState.isToggleInProgress(): Boolean =
+    isSaveInProgress || isNotificationRegistrationInProgress
+
 /**
  * ViewModel managing UI state and persistence operations for [ArtworkScreen][cite: 1].
  *
@@ -277,23 +280,22 @@ class ArtworkScreenViewModel(
     if (fresh == null) {
       // A successful read returning null means the artwork is no longer saved. Keeping the
       // bookmark on would make the next tap fail with NotFound.
-      if (!_uiState.value.isSaveInProgress || _uiState.value.isNotificationRegistrationInProgress) {
-        try {
-          if (notificationManager?.isNotifying(artworkId) == true) {
-            notificationManager.disable(artworkId)
-          }
-        } catch (cancellation: CancellationException) {
-          throw cancellation
-        } catch (exception: Exception) {
-          Log.e(TAG, "Could not disable notifications for unsaved artwork '$artworkId'", exception)
-          val appException = exception as? AppException ?: AppException.Unknown(cause = exception)
-          _uiState.update { it.copy(errorMessageResId = appException.toMessageRes()) }
+      // Either toggle my be saving the artwork right now, which this read can predate, so neither
+      // the bell nor the bookmark is touched while one is running.
+      if (_uiState.value.isToggleInProgress()) return
+      try {
+        if (notificationManager?.isNotifying(artworkId) == true) {
+          notificationManager.disable(artworkId)
         }
+      } catch (cancellation: CancellationException) {
+        throw cancellation
+      } catch (exception: Exception) {
+        Log.e(TAG, "Could not disable notifications for unsaved artwork '$artworkId'", exception)
+        val appException = exception as? AppException ?: AppException.Unknown(cause = exception)
+        _uiState.update { it.copy(errorMessageResId = appException.toMessageRes()) }
       }
-      _uiState.update {
-        if (it.isSaveInProgress || _uiState.value.isNotificationRegistrationInProgress) it
-        else it.copy(isSaved = false)
-      }
+      // Chcked again on the state being updated: a toggle my have started while disabling.
+      _uiState.update { if (it.isToggleInProgress()) it else it.copy(isSaved = false) }
       return
     }
     if (fresh == cached) return
