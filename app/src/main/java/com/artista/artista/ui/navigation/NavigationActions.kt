@@ -57,6 +57,7 @@ sealed class Screen(
 
   /** The artwork details screen. */
   data object ArtworkDetails : Screen("artwork_details/{artworkId}", "Artwork Details") {
+    const val DEEP_LINK_URI_PATTERN = "artista://artwork/{artworkId}"
 
     /**
      * Builds the route used to open a specific artwork.

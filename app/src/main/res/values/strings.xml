@@ -181,6 +181,7 @@
     <string name="search_empty_query_title">Your query is empty.</string>
     <string name="search_empty_query_message">Try to look for something more specific.</string>
     <string name="search_query_loading">Reading your mind</string>
+    <string name="artwork_notification_bell">Notify me.</string>
 
     <!-- Search screen -->
     <string name="search_tab_artworks">Artworks</string>
