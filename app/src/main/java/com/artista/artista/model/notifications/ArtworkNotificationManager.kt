@@ -172,8 +172,17 @@ class ArtworkNotificationManagerImpl(
           geofenceFailure = exception
         }
       }
-      userRepository.removeNotifyingArtwork(userId, artworkId)
-      geofenceFailure?.let { throw it }
+      try {
+        userRepository.removeNotifyingArtwork(userId, artworkId)
+      } catch (cancellation: CancellationException) {
+        throw cancellation
+      } catch (exception: Exception) {
+        // The account still lists the artwork, so the next reconcile() would bring the bell back:
+        // the device is restored to match the account instead, so the failure is visible now.
+        geofenceFailure?.let { exception.addSuppressed(it) }
+        rollback(previous, exception)
+        throw exception
+      }
     }
   }
 
