@@ -264,8 +264,12 @@ class ArtworkScreenViewModel(
     }
     if (fresh == cached) return
     _uiState.update { it.copy(artwork = fresh) }
-    if (fresh.location != cached.location) {
+    // The address is reloaded when it changed too: the cached copy can predate an address stored
+    // since, e.g. from another device, which then shows even if the lookup here failed.
+    if (fresh.location != cached.location || fresh.address != cached.address) {
       loadAddress(fresh)
+    }
+    if (fresh.location != cached.location) {
       loadDistance(fresh.location)
     }
   }

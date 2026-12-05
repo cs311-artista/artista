@@ -347,13 +347,7 @@ class ArtworkScreenViewModelTest {
   @Test
   fun setArtwork_withLocation_exposesArtworkBeforeAddressIsFound() = runTest {
     val addressResult = CompletableDeferred<String>()
-    viewModel =
-        located(
-            object : AddressRepository {
-              override suspend fun getAddress(coordinate: Coordinate): String =
-                  addressResult.await()
-            }
-        )
+    viewModel = located(deferredAddressRepository(addressResult))
     advanceUntilIdle()
 
     assertEquals(locatedArtwork, viewModel.uiState.value.artwork)
@@ -997,6 +991,43 @@ class ArtworkScreenViewModelTest {
     assertEquals(locatedArtwork.uid, state.artwork?.uid)
     assertFalse(state.hasLoadFailed)
     assertEquals(null, state.errorMessageResId)
+  }
+
+  /**
+   * Checks that a refresh bringing an address stored since the cached copy, e.g. from another
+   * device, shows it even though the lookup failed.
+   */
+  @Test
+  fun setArtwork_whenRefreshBringsStoredAddress_showsIt() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    val failingLookup = FakeAddressRepository(error = AppException.Network())
+    viewModel =
+        cacheFirst(cached = locatedArtwork, fresh = fresh, addressRepository = failingLookup)
+    advanceUntilIdle()
+    assertEquals(ArtworkAddressState.Unavailable, viewModel.uiState.value.addressState)
+
+    fresh.complete(locatedArtwork.copy(address = STORED_ADDRESS))
+    advanceUntilIdle()
+
+    assertEquals(ArtworkAddressState.Found(STORED_ADDRESS), viewModel.uiState.value.addressState)
+    assertEquals(1, failingLookup.requestedCoordinates.size)
+  }
+
+  /**
+   * Checks that a refresh moving the artwork and bringing its stored address shows that address
+   * without looking it up.
+   */
+  @Test
+  fun setArtwork_whenRefreshChangesLocationWithStoredAddress_showsItWithoutLookup() = runTest {
+    val fresh = CompletableDeferred<Artwork?>()
+    viewModel = cacheFirst(cached = sampleArtwork, fresh = fresh)
+    advanceUntilIdle()
+
+    fresh.complete(sampleArtwork.copy(location = locatedArtwork.location, address = STORED_ADDRESS))
+    advanceUntilIdle()
+
+    assertEquals(ArtworkAddressState.Found(STORED_ADDRESS), viewModel.uiState.value.addressState)
+    assertTrue(addressRepository.requestedCoordinates.isEmpty())
   }
 
   /**
