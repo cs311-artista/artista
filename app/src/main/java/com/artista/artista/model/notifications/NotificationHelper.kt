@@ -1,5 +1,5 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
-
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.notifications
 
@@ -8,11 +8,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.Icon
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import com.artista.artista.MainActivity
 import com.artista.artista.R
 import com.artista.artista.model.artwork.ArtworkId
@@ -35,7 +33,7 @@ object NotificationHelper {
     val intent =
         Intent(
                 Intent.ACTION_VIEW,
-                Screen.ArtworkDetails.createRoute(artworkId).toUri(),
+                Screen.ArtworkDetails.createDeepLinkUri(artworkId),
                 context,
                 MainActivity::class.java,
             )
@@ -53,7 +51,8 @@ object NotificationHelper {
         NotificationCompat.Builder(context, C.NotificationChannels.NEARBY_ARTWORKS)
             .setSmallIcon(R.drawable.ic_notification)
             // Rasterised from the adaptive launcher icon; regenerate at 256px if the logo changes.
-            .setLargeIcon(Icon.createWithResource(context, R.drawable.ic_notification_large))
+            // todo investigate old android API notification designs to determine icon necessity
+            // .setLargeIcon(Icon.createWithResource(context, R.drawable.ic_notification_large))
             .setContentTitle(title)
             .setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
