@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.update
  * @property loadErrorMessageResId string resource of the message shown when loading artworks fails
  * @property unsaveErrorMessageResId string resource of the message shown when unsaving an artwork
  *   fails
+ * @property pendingUndoCount number of removed artworks that can still be restored
  * @author krfpn, hixeum
  */
 data class SavedArtworksUIState(
@@ -51,6 +52,7 @@ data class SavedArtworksUIState(
     val hasLoadFailed: Boolean = false,
     @param:StringRes val loadErrorMessageResId: Int? = null,
     @param:StringRes val unsaveErrorMessageResId: Int? = null,
+    val pendingUndoCount: Int = 0,
 )
 
 /**
@@ -68,6 +70,10 @@ class SavedArtworksViewModel(
   val uiState: StateFlow<SavedArtworksUIState> = _uiState.asStateFlow()
 
   private var allSavedArtworks: List<Artwork> = emptyList()
+
+  private val pendingUndoBatch = mutableListOf<PendingUnsave>()
+
+  private data class PendingUnsave(val artwork: Artwork, val index: Int)
 
   // Loads can overlap (e.g. quickly leaving and coming back to the screen) and a slow older load
   // could finish last and overwrite newer data, so only the most recent load is kept running.
@@ -175,39 +181,35 @@ class SavedArtworksViewModel(
   /**
    * Removes an artwork from the saved list.
    *
-   * The artwork disappears from the displayed state immediately and is restored at its previous
-   * position only if the repository fails to remove it.
+   * The artwork disappears from the displayed state immediately and is added to the pending undo
+   * batch, so it can be brought back with [undoPendingUnsave] while the undo snackbar is visible.
+   * If the repository fails to remove it, the artwork is taken out of the batch again and restored
+   * at its previous position.
    *
    * @param artwork artwork to remove from the saved list
-   * @author krfpn, hixeum
+   * @author krfpn, hixeum, patrickmcdan
    */
   fun onArtworkUnsave(artwork: Artwork) {
     val previousIndex = allSavedArtworks.indexOfFirst { it.uid == artwork.uid }
+    if (previousIndex >= 0) {
+      pendingUndoBatch += PendingUnsave(artwork, previousIndex)
+    }
     // Removing the card before the repository call prevents the user from tapping it twice.
     allSavedArtworks = allSavedArtworks.filterNot { it.uid == artwork.uid }
-    _uiState.update { state ->
-      state.copy(
-          artworks = allSavedArtworks.applyFilter(state.activeFilter),
-          artistOptions = artistOptions(allSavedArtworks),
-          museumOptions = museumOptions(allSavedArtworks),
-          locationOptions = locationOptions(allSavedArtworks),
-      )
-    }
+    updateDisplayedArtworks()
     viewModelScope.launchCatching(
         tag = TAG,
         onError = { error ->
+          pendingUndoBatch.removeAll { it.artwork.uid == artwork.uid }
           if (previousIndex >= 0) {
             allSavedArtworks = allSavedArtworks.restore(artwork, previousIndex)
           }
           _uiState.update { state ->
             state.copy(
-                artworks = allSavedArtworks.applyFilter(state.activeFilter),
-                artistOptions = artistOptions(allSavedArtworks),
-                museumOptions = museumOptions(allSavedArtworks),
-                locationOptions = locationOptions(allSavedArtworks),
                 unsaveErrorMessageResId = error.toMessageRes(),
             )
           }
+          updateDisplayedArtworks()
         },
     ) {
       try {
@@ -216,6 +218,59 @@ class SavedArtworksViewModel(
         // The artwork is already absent from storage, which is the outcome the user asked for.
         // Caught here because launchCatching would log it as a failure and call onError.
       }
+    }
+  }
+
+  /**
+   * Re-saves all artworks in the current undo batch and restores their positions in the list.
+   *
+   * @author patrickmcdan
+   */
+  fun undoPendingUnsave() {
+    val batch = pendingUndoBatch.toList()
+    if (batch.isEmpty()) return
+
+    pendingUndoBatch.clear()
+    // Reverse order of removal: each index was recorded against the list as it was at that unsave.
+    batch.asReversed().forEach { removed ->
+      allSavedArtworks = allSavedArtworks.restore(removed.artwork, removed.index)
+    }
+    updateDisplayedArtworks()
+
+    batch.forEach { removed ->
+      viewModelScope.launchCatching(
+          tag = TAG,
+          onError = { error ->
+            allSavedArtworks = allSavedArtworks.filterNot { it.uid == removed.artwork.uid }
+            updateDisplayedArtworks()
+            _uiState.update { it.copy(unsaveErrorMessageResId = error.toMessageRes()) }
+          },
+      ) {
+        savedArtworksRepository.saveArtwork(removed.artwork)
+      }
+    }
+  }
+
+  /**
+   * Forgets the pending undo batch when its snackbar is dismissed or the screen leaves.
+   *
+   * @author patrickmcdan
+   */
+  fun clearPendingUndo() {
+    pendingUndoBatch.clear()
+    updateDisplayedArtworks()
+  }
+
+  /** Synchronizes the displayed artworks, filter options, and undo count with their sources. */
+  private fun updateDisplayedArtworks() {
+    _uiState.update { state ->
+      state.copy(
+          artworks = allSavedArtworks.applyFilter(state.activeFilter),
+          artistOptions = artistOptions(allSavedArtworks),
+          museumOptions = museumOptions(allSavedArtworks),
+          locationOptions = locationOptions(allSavedArtworks),
+          pendingUndoCount = pendingUndoBatch.size,
+      )
     }
   }
 
