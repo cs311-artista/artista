@@ -7,7 +7,6 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
-import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.MainActivity
@@ -63,7 +62,7 @@ class NotificationHelperTest {
 
     val intent = pendingIntent.savedIntent
     assertEquals(Intent.ACTION_VIEW, intent.action)
-    assertEquals(Screen.ArtworkDetails.createRoute("a").toUri(), intent.data)
+    assertEquals(Screen.ArtworkDetails.createDeepLinkUri("a"), intent.data)
     assertEquals(MainActivity::class.java.name, intent.component?.className)
     assertTrue(intent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
   }

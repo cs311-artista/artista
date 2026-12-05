@@ -213,6 +213,8 @@
     <string name="error_rate_limited_daily">You\'ve reached the usage limit. Please try again tomorrow.</string>
     <string name="error_user_location">We\'re unable to acquire your location. Please make sure device location is turned on.</string>
     <string name="error_permissions">You have not granted the necessary app permissions to use this feature. Please make sure to grant all required permission to the app inside the apps settings.</string>
+    <string name="error_notification_limit_reached">The maximum number of artworks with notifications has been reached.</string>
+    <string name="error_notification_location_unavailable">This artwork needs a location before you can enable notifications.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>
 
     <!-- Shared actions, used by every screen that offers them -->
