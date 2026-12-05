@@ -269,6 +269,104 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
     )
   }
 
+  /**
+   * Checks that adding a notification target only changes that field of an existing profile.
+   *
+   * This also exercises the nested merge used to write the notification target.
+   */
+  @Test
+  fun addNotifyingArtwork_addsArtworkAndPreservesOtherProfileFields() = runTest {
+    val user =
+        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL)
+            .copy(
+                preference =
+                    UserPreference(
+                        artists = listOf("Monet"),
+                        type = listOf("Painting"),
+                        timePeriod = listOf("Impressionism"),
+                        notifyingArtworks = listOf("artwork-1"),
+                    )
+            )
+    repository.createUser(user)
+
+    repository.addNotifyingArtwork(testUserId, "artwork-2")
+
+    assertEquals(
+        user.copy(
+            preference = user.preference.copy(notifyingArtworks = listOf("artwork-1", "artwork-2"))
+        ),
+        repository.getUser(testUserId),
+    )
+  }
+
+  /** Checks that Firestore array union does not store a duplicate notification target. */
+  @Test
+  fun addNotifyingArtwork_doesNotAddDuplicateArtwork() = runTest {
+    repository.addNotifyingArtwork(testUserId, "artwork-1")
+
+    repository.addNotifyingArtwork(testUserId, "artwork-1")
+
+    assertEquals(
+        listOf("artwork-1"),
+        repository.getUser(testUserId).preference.notifyingArtworks,
+    )
+  }
+
+  /** Checks that a blank artwork identifier is rejected before the Firestore write. */
+  @Test
+  fun addNotifyingArtworkThrowsWhenArtworkIdIsBlank() = runTest {
+    assertRepositoryThrows(AppException.InvalidInput::class) {
+      repository.addNotifyingArtwork(testUserId, " ")
+    }
+  }
+
+  /** Checks that removal changes only notification targets on an existing profile. */
+  @Test
+  fun removeNotifyingArtwork_removesArtworkAndPreservesOtherProfileFields() = runTest {
+    val user =
+        userWith(uid = testUserId, photoUrl = TEST_PICTURE_URL)
+            .copy(
+                preference =
+                    UserPreference(
+                        artists = listOf("Monet"),
+                        type = listOf("Painting"),
+                        timePeriod = listOf("Impressionism"),
+                        notifyingArtworks = listOf("artwork-1", "artwork-2", "artwork-3"),
+                    )
+            )
+    repository.createUser(user)
+
+    repository.removeNotifyingArtwork(testUserId, "artwork-2")
+
+    assertEquals(
+        user.copy(
+            preference = user.preference.copy(notifyingArtworks = listOf("artwork-1", "artwork-3"))
+        ),
+        repository.getUser(testUserId),
+    )
+  }
+
+  /** Checks that removing a target not in the list leaves the profile unchanged. */
+  @Test
+  fun removeNotifyingArtwork_whenArtworkIsNotPresent_leavesProfileUnchanged() = runTest {
+    val user =
+        userWith(uid = testUserId)
+            .copy(preference = UserPreference(notifyingArtworks = listOf("artwork-1")))
+    repository.createUser(user)
+
+    repository.removeNotifyingArtwork(testUserId, "unknown-artwork")
+
+    assertEquals(user, repository.getUser(testUserId))
+  }
+
+  /** Checks that a blank artwork identifier is rejected before the Firestore write. */
+  @Test
+  fun removeNotifyingArtworkThrowsWhenArtworkIdIsBlank() = runTest {
+    assertRepositoryThrows(AppException.InvalidInput::class) {
+      repository.removeNotifyingArtwork(testUserId, "")
+    }
+  }
+
   /** Checks that a preference field with an invalid value type throws an exception. */
   @Test
   fun getUserThrowsWhenPreferenceFieldHasInvalidType() = runTest {
