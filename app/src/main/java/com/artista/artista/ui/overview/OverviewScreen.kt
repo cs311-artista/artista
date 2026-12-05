@@ -72,11 +72,7 @@ import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.location.UserLocationProvider
-import com.artista.artista.model.user.PhotoSource
-import com.artista.artista.model.user.User
-import com.artista.artista.model.user.UserId
-import com.artista.artista.model.user.UserRepository
-import com.artista.artista.model.user.UsernameSyncSnapshot
+import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.ui.artwork.ArtworkFilterDialog
 import com.artista.artista.ui.artwork.ArtworkListCard
 import com.artista.artista.ui.artwork.ArtworkTile
@@ -632,41 +628,6 @@ internal fun OverviewScreenPreview() {
         override suspend fun signOut(): Result<Unit> = Result.success(Unit)
       }
 
-  val previewUserRepository =
-      object : UserRepository {
-        override suspend fun createUser(user: User) {
-          throw NotImplementedError("user creation isn't available in preview")
-        }
-
-        override suspend fun getUser(userId: UserId): User {
-          throw NotImplementedError("Getting user isn't available in preview")
-        }
-
-        override suspend fun updateUser(userId: UserId, newValue: User) {
-          throw NotImplementedError("Updating user isn't available in preview")
-        }
-
-        override suspend fun updateUsername(userId: UserId, userName: String) {
-          throw NotImplementedError("Updating username isn't available in preview")
-        }
-
-        override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> {
-          throw NotImplementedError("Observing username isn't available in preview")
-        }
-
-        override suspend fun updatePhotoUrl(
-            userId: UserId,
-            photoUrl: String,
-            photoSource: PhotoSource,
-        ) {
-          throw NotImplementedError("Updating photo URL isn't available in preview")
-        }
-
-        override suspend fun deleteUser(userId: UserId) {
-          throw NotImplementedError("Deleting user isn't available in preview")
-        }
-      }
-
   val viewModel = remember {
     val repository = ArtworkRepositoryLocal()
     mockArtworks.forEach { repository.putArtworkInRepositoryUnsavedSection(it) }
@@ -675,7 +636,7 @@ internal fun OverviewScreenPreview() {
         repository,
         UserLocationProvider(locationClient),
         previewAuthRepository,
-        previewUserRepository,
+        UserRepositoryLocal(),
     )
   }
   ArtistaTheme { OverviewScreen(viewModel = viewModel) }
