@@ -26,9 +26,9 @@
           "type": "literal",
           "value": "oil painting by Leonardo da Vinci in the Louvre, Paris"
         },
-        "artistQid": {
-          "type": "literal",
-          "value": "Q452119"
+        "artist": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q452119"
         },
         "locationLabel": {
           "xml:lang": "en",

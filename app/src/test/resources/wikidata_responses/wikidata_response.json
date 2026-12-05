@@ -31,9 +31,9 @@
           "type": "literal",
           "value": "Salle des États, Louvre"
         },
-        "artistQid": {
-          "type": "literal",
-          "value": "Q452119"
+        "artist": {
+          "type": "uri",
+          "value": "http://www.wikidata.org/entity/Q452119"
         },
         "collectionLabel": {
           "xml:lang": "en",
