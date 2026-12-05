@@ -1802,6 +1802,8 @@ class MapViewModelTest {
     override suspend fun getCachedSavedArtworks(): List<Artwork> = emptyList()
 
     override suspend fun getSavedArtworksOf(userId: String): List<Artwork> = emptyList()
+
+    override suspend fun saveArtworkAddress(uid: ArtworkId, address: String) = Unit
   }
 
   private class FailingSavedArtworksRepository : EmptySavedArtworksRepository() {

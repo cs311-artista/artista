@@ -31,6 +31,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -302,6 +303,8 @@ class ArtworkScreenViewModelTest {
               override suspend fun getCachedSavedArtworks(): List<Artwork> = emptyList()
 
               override suspend fun getSavedArtworksOf(userId: String): List<Artwork> = emptyList()
+
+              override suspend fun saveArtworkAddress(uid: ArtworkId, address: String) = Unit
             }
         viewModel =
             ArtworkScreenViewModel(
@@ -837,6 +840,165 @@ class ArtworkScreenViewModelTest {
     assertEquals(ArtworkDistanceState.NoLocation, viewModel.uiState.value.distanceState)
   }
 
+  /** Checks that a saved artwork with a stored address shows it without looking it up again. */
+  @Test
+  fun setArtwork_whenSavedArtworkHasStoredAddress_showsItWithoutLookup() = runTest {
+    savedRepository.saveArtwork(locatedArtwork.copy(address = STORED_ADDRESS))
+    viewModel = located(addressRepository)
+    advanceUntilIdle()
+
+    assertEquals(ArtworkAddressState.Found(STORED_ADDRESS), viewModel.uiState.value.addressState)
+    assertTrue(addressRepository.requestedCoordinates.isEmpty())
+  }
+
+  /**
+   * Checks that the stored address of a saved artwork is shown offline, when neither the address
+   * lookup nor the refresh of the saved artwork can answer.
+   */
+  @Test
+  fun setArtwork_whenOffline_showsStoredAddressOfSavedArtwork() = runTest {
+    val neverAnswers = CompletableDeferred<Artwork?>()
+    viewModel =
+        cacheFirst(
+            cached = locatedArtwork.copy(address = STORED_ADDRESS),
+            fresh = neverAnswers,
+            addressRepository = FakeAddressRepository(error = AppException.Network()),
+        )
+    advanceUntilIdle()
+
+    assertEquals(ArtworkAddressState.Found(STORED_ADDRESS), viewModel.uiState.value.addressState)
+    neverAnswers.cancel()
+  }
+
+  /**
+   * Checks that a saved artwork without a stored address, e.g. saved before addresses were stored,
+   * gets its address looked up and then stored.
+   */
+  @Test
+  fun setArtwork_whenSavedArtworkHasNoAddress_looksItUpAndStoresIt() = runTest {
+    savedRepository.saveArtwork(locatedArtwork)
+    viewModel = located(addressRepository)
+    advanceUntilIdle()
+
+    assertEquals(
+        ArtworkAddressState.Found(FakeAddressRepository.DEFAULT_ADDRESS),
+        viewModel.uiState.value.addressState,
+    )
+    assertEquals(
+        FakeAddressRepository.DEFAULT_ADDRESS,
+        savedRepository.getSavedArtwork(locatedArtwork.uid)?.address,
+    )
+  }
+
+  /** Checks that a failed address lookup for a saved artwork stores no address. */
+  @Test
+  fun setArtwork_whenAddressLookupFailsForSavedArtwork_storesNoAddress() = runTest {
+    savedRepository.saveArtwork(locatedArtwork)
+    val recording = AddressRecordingSavedRepository(savedRepository)
+    viewModel =
+        located(
+            FakeAddressRepository(error = AppException.Network()),
+            savedArtworksRepository = recording,
+        )
+    advanceUntilIdle()
+
+    assertEquals(ArtworkAddressState.Unavailable, viewModel.uiState.value.addressState)
+    assertTrue(recording.storedAddresses.isEmpty())
+    assertNull(savedRepository.getSavedArtwork(locatedArtwork.uid)?.address)
+  }
+
+  /** Checks that the address of an artwork that is not saved is looked up but not stored. */
+  @Test
+  fun setArtwork_whenArtworkIsNotSaved_looksUpAddressWithoutStoringIt() = runTest {
+    val recording = AddressRecordingSavedRepository(savedRepository)
+    viewModel = located(addressRepository, savedArtworksRepository = recording)
+    advanceUntilIdle()
+
+    assertEquals(
+        ArtworkAddressState.Found(FakeAddressRepository.DEFAULT_ADDRESS),
+        viewModel.uiState.value.addressState,
+    )
+    assertEquals(1, addressRepository.requestedCoordinates.size)
+    assertTrue(recording.storedAddresses.isEmpty())
+    assertTrue(savedRepository.getSavedArtworks().isEmpty())
+  }
+
+  /** Checks that saving an artwork whose address was found stores the address with it. */
+  @Test
+  fun toggleSaveArtwork_afterAddressIsFound_savesArtworkWithAddress() = runTest {
+    viewModel = located(addressRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSaveArtwork()
+    advanceUntilIdle()
+
+    assertEquals(
+        FakeAddressRepository.DEFAULT_ADDRESS,
+        savedRepository.getSavedArtwork(locatedArtwork.uid)?.address,
+    )
+  }
+
+  /** Checks that an artwork saved before its address was found gets it stored once found. */
+  @Test
+  fun toggleSaveArtwork_beforeAddressIsFound_storesAddressOnceFound() = runTest {
+    val addressResult = CompletableDeferred<String>()
+    viewModel = located(deferredAddressRepository(addressResult))
+    advanceUntilIdle()
+
+    viewModel.toggleSaveArtwork()
+    advanceUntilIdle()
+    assertTrue(savedRepository.isArtworkSaved(locatedArtwork.uid))
+
+    addressResult.complete(STORED_ADDRESS)
+    advanceUntilIdle()
+
+    assertEquals(STORED_ADDRESS, savedRepository.getSavedArtwork(locatedArtwork.uid)?.address)
+  }
+
+  /** Checks that unsaving an artwork before its address is found stores no address. */
+  @Test
+  fun toggleSaveArtwork_unsavingBeforeAddressIsFound_storesNoAddress() = runTest {
+    savedRepository.saveArtwork(locatedArtwork)
+    val addressResult = CompletableDeferred<String>()
+    val recording = AddressRecordingSavedRepository(savedRepository)
+    viewModel = located(deferredAddressRepository(addressResult), recording)
+    advanceUntilIdle()
+
+    viewModel.toggleSaveArtwork()
+    advanceUntilIdle()
+    addressResult.complete(STORED_ADDRESS)
+    advanceUntilIdle()
+
+    assertFalse(savedRepository.isArtworkSaved(locatedArtwork.uid))
+    assertTrue(recording.storedAddresses.isEmpty())
+  }
+
+  /**
+   * Checks that failing to store the address of a saved artwork keeps the found address and the
+   * artwork on screen, without showing an error.
+   */
+  @Test
+  fun setArtwork_whenStoringAddressFails_keepsFoundAddressWithoutError() = runTest {
+    savedRepository.saveArtwork(locatedArtwork)
+    val failing =
+        AddressRecordingSavedRepository(savedRepository, addressFailure = AppException.Network())
+    viewModel = located(addressRepository, failing)
+    advanceUntilIdle()
+
+    val state = viewModel.uiState.value
+    assertEquals(
+        listOf(locatedArtwork.uid to FakeAddressRepository.DEFAULT_ADDRESS),
+        failing.storedAddresses,
+    )
+    assertEquals(
+        ArtworkAddressState.Found(FakeAddressRepository.DEFAULT_ADDRESS),
+        state.addressState,
+    )
+    assertEquals(locatedArtwork.uid, state.artwork?.uid)
+    assertFalse(state.hasLoadFailed)
+    assertEquals(null, state.errorMessageResId)
+  }
+
   /**
    * Asserts that [state] is a found distance of [expectedMeters], up to floating-point noise.
    *
@@ -891,6 +1053,7 @@ class ArtworkScreenViewModelTest {
       fresh: CompletableDeferred<Artwork?>,
       pendingSave: CompletableDeferred<Unit>? = null,
       locationProvider: LocationProvider = FakeLocationProvider(),
+      addressRepository: AddressRepository = this.addressRepository,
   ): ArtworkScreenViewModel =
       ArtworkScreenViewModel(
           sampleArtwork.uid,
@@ -923,20 +1086,52 @@ class ArtworkScreenViewModelTest {
 
   private fun located(
       addressRepository: AddressRepository = FakeAddressRepository(),
+      savedArtworksRepository: SavedArtworksRepository = savedRepository,
       locationProvider: LocationProvider = FakeLocationProvider(),
   ): ArtworkScreenViewModel {
     ArtworkRepositoryProvider.populateAPI(listOf(locatedArtwork))
     return ArtworkScreenViewModel(
         locatedArtwork.uid,
         wikiDataRepository,
-        savedRepository,
+        savedArtworksRepository,
         addressRepository,
         locationProvider,
     )
   }
 
+  /**
+   * Returns an address repository whose lookups answer only when the test completes [result], to
+   * simulate a slow network.
+   */
+  private fun deferredAddressRepository(result: CompletableDeferred<String>): AddressRepository =
+      object : AddressRepository {
+        override suspend fun getAddress(coordinate: Coordinate): String = result.await()
+      }
+
+  /**
+   * Saved-artworks repository recording every address it is asked to store, then storing it in
+   * [delegate], or throwing [addressFailure] instead when it is set.
+   */
+  private class AddressRecordingSavedRepository(
+      private val delegate: SavedArtworksRepository,
+      private val addressFailure: AppException? = null,
+  ) : SavedArtworksRepository by delegate {
+    /** Artwork identifiers and addresses received so far, in call order. */
+    val storedAddresses = mutableListOf<Pair<ArtworkId, String>>()
+
+    override suspend fun saveArtworkAddress(uid: ArtworkId, address: String) {
+      storedAddresses += uid to address
+      addressFailure?.let { throw it }
+      delegate.saveArtworkAddress(uid, address)
+    }
+  }
+
   private companion object {
     // The haversine result is deterministic; the delta only absorbs floating-point noise.
     const val DISTANCE_DELTA_METERS = 0.01
+
+    // Differs from FakeAddressRepository.DEFAULT_ADDRESS, so a stored address cannot be mistaken
+    // for one looked up again.
+    const val STORED_ADDRESS = "Rue de Varenne, Paris"
   }
 }
