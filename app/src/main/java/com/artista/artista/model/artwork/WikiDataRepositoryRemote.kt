@@ -320,7 +320,7 @@ class WikiDataRepositoryRemote(
             .trimIndent()
 
     const val ARTWORK_SELECT_LINE =
-        "SELECT ?item ?itemLabel ?artistQid ?artistLabel ?image ?inception ?collectionLabel ?locationLabel ?width ?height ?description ?locationCoordinates ?coordinateSource"
+        "SELECT ?item ?itemLabel ?artist ?artistLabel ?image ?inception ?collectionLabel ?locationLabel ?width ?height ?description ?locationCoordinates ?coordinateSource"
 
     val ARTWORK_DETAILS =
         """
@@ -333,7 +333,6 @@ class WikiDataRepositoryRemote(
       OPTIONAL { ?item rdfs:label ?itemLabel . FILTER(LANG(?itemLabel) = "en") }
       OPTIONAL {
         ?item wdt:${WikiDataProperty.ARTIST} ?artist .
-        BIND(STRAFTER(STR(?artist), "http://www.wikidata.org/entity/") AS ?artistQid)
         OPTIONAL { ?artist rdfs:label ?artistLabel . FILTER(LANG(?artistLabel) = "en") }
       }
       OPTIONAL { ?item wdt:${WikiDataProperty.IMAGE} ?image . }
