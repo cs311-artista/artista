@@ -98,6 +98,7 @@ object OverviewTestTags {
   const val FILTER_BUTTON = "overview_filter_button"
   const val FILTER_ACTIVE = "overview_filter_active"
   const val EMPTY_FILTER_RESULTS = "overview_empty_filter_results"
+  const val EMPTY_NEARBY_ARTWORKS = "overview_empty_nearby_artworks"
   const val CLEAR_FILTERS_BUTTON = "overview_clear_filters_button"
   const val CLOSE_SAVED_ARTWORKS = "overview_close_saved_artworks"
   const val CLOSE_SAVED_ARTWORK_ITEM = "overview_close_saved_artwork_item"
@@ -112,7 +113,7 @@ object OverviewTestTags {
  * @param onTabSelected callback invoked when a bottom-navigation destination is selected
  * @param onArtworkClick callback invoked when an artwork is selected to open its details
  * @param onSavedArtworksClick callback invoked when the user chooses saved artworks after an
- *   overview loading error
+ *   overview loading error or when no artwork is nearby
  * @param onMapClick callback invoked when the user selects the map action for an artwork
  * @param viewModel ViewModel supplying the artwork entries
  * @param onSearchClick callback invoked when the search control is selected
@@ -274,12 +275,15 @@ fun OverviewScreen(
           actionTestTag = OverviewTestTags.CLEAR_FILTERS_BUTTON,
           modifier = contentModifier.testTag(OverviewTestTags.EMPTY_FILTER_RESULTS),
       )
+    } else if (uiState.hasNoNearbyArtworks && uiState.closeSavedArtworks.isEmpty()) {
+      NoNearbyArtworksMessage(onSavedArtworksClick, contentModifier)
     } else {
       OverviewArtworks(
           uiState = uiState,
           onArtworkClick = onArtworkClick,
           onSaveClick = viewModel::toggleSavedArtwork,
           onMapClick = onMapClick,
+          onSavedArtworksClick = onSavedArtworksClick,
           onDisplayModeClick = viewModel::toggleDisplayMode,
           modifier = contentModifier,
       )
@@ -298,6 +302,8 @@ fun OverviewScreen(
  * @param onArtworkClick called when an artwork is selected to open its details
  * @param onSaveClick called when an artwork's bookmark is selected
  * @param onMapClick called when an artwork's map action is selected
+ * @param onSavedArtworksClick called when the user opens the saved artworks from the message shown
+ *   when no artwork is nearby
  * @param onDisplayModeClick called when the user switches between the grid and the list
  * @param modifier modifier applied to the lazy grid
  * @author hixeum
@@ -308,6 +314,7 @@ private fun OverviewArtworks(
     onArtworkClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
+    onSavedArtworksClick: () -> Unit,
     onDisplayModeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -335,6 +342,14 @@ private fun OverviewArtworks(
           onMapClick = onMapClick,
           onDisplayModeClick = onDisplayModeClick,
       )
+    }
+    if (uiState.hasNoNearbyArtworks) {
+      item(key = EMPTY_NEARBY_KEY, span = { GridItemSpan(maxLineSpan) }) {
+        NoNearbyArtworksMessage(
+            onSavedArtworksClick,
+            Modifier.fillMaxWidth().padding(top = Dimensions.overviewSectionSpacing),
+        )
+      }
     }
     items(uiState.artworks, key = { it.uid }) { artwork ->
       val isSaved = artwork.uid in uiState.savedArtworkIds
@@ -364,7 +379,8 @@ private fun OverviewArtworks(
 
 /**
  * Displays the top of the overview list: the saved artworks close to the user with their title,
- * when there are any, followed by the title of the nearby artworks and the layout button.
+ * when there are any, followed by the title of the nearby artworks and the layout button, unless no
+ * artwork is nearby.
  *
  * @param uiState state providing the close saved artworks, their saved status and the display mode
  * @param onArtworkClick called when a close saved artwork is selected to open its details
@@ -394,14 +410,16 @@ private fun OverviewArtworksHeader(
           onMapClick = onMapClick,
       )
     }
-    NearbyArtworksHeader(
-        displayMode = uiState.displayMode,
-        onDisplayModeClick = onDisplayModeClick,
-        // Separates the two sections more than two rows of the same section.
-        modifier =
-            if (hasCloseSavedArtworks) Modifier.padding(top = Dimensions.overviewSectionSpacing)
-            else Modifier,
-    )
+    if (!uiState.hasNoNearbyArtworks) {
+      NearbyArtworksHeader(
+          displayMode = uiState.displayMode,
+          onDisplayModeClick = onDisplayModeClick,
+          // Separates the two sections more than two rows of the same section.
+          modifier =
+              if (hasCloseSavedArtworks) Modifier.padding(top = Dimensions.overviewSectionSpacing)
+              else Modifier,
+      )
+    }
   }
 }
 
@@ -594,9 +612,36 @@ private fun OverviewMessageWithAction(
   }
 }
 
+/**
+ * Displays the message shown when no artwork is nearby, with an action opening the saved artworks.
+ *
+ * @param onSavedArtworksClick called when the action button is selected
+ * @param modifier modifier applied to the message container
+ * @author patrickmcdan
+ */
+@Composable
+private fun NoNearbyArtworksMessage(
+    onSavedArtworksClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  OverviewMessageWithAction(
+      message = stringResource(R.string.overview_no_nearby_artworks),
+      actionLabel = stringResource(R.string.overview_saved_artworks_action),
+      onActionClick = onSavedArtworksClick,
+      actionTestTag = OverviewTestTags.SAVED_ARTWORKS_BUTTON,
+      modifier = modifier.testTag(OverviewTestTags.EMPTY_NEARBY_ARTWORKS),
+  )
+}
+
+// With a filter active, the filter may be what hides the nearby artworks, so the "nothing around
+// you" message would be wrong there.
+private val OverviewUiState.hasNoNearbyArtworks: Boolean
+  get() = artworks.isEmpty() && !activeFilter.isActive()
+
 private const val GRID_COLUMNS = 2
 private const val LIST_COLUMNS = 1
 private const val HEADER_KEY = "overview_header"
+private const val EMPTY_NEARBY_KEY = "overview_empty_nearby"
 
 /** Previews the overview screen with a sample set of artworks in Android Studio. */
 @Preview(showBackground = true)
