@@ -387,7 +387,7 @@ class JsonResponseParserTest {
     put("item", "http://www.wikidata.org/entity/$uid")
     put("itemLabel", name)
     image?.let { put("image", it) }
-    artistQid?.let { put("artistQid", it) }
+    artistQid?.let { put("artist", "http://www.wikidata.org/entity/$it") }
     artistName?.let { put("artistLabel", it) }
     locationLabel?.let { put("locationLabel", it) }
     locationCoordinates?.let { put("locationCoordinates", it) }
