@@ -4,20 +4,28 @@ package com.artista.artista.ui.search
 
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -66,30 +74,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
+import com.artista.artista.model.artist.ArtistId
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkCandidate
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkType
 import com.artista.artista.ui.artwork.ArtworkTile
+import com.artista.artista.ui.components.ArtistCard
 import com.artista.artista.ui.navigation.BottomNavigationMenu
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.search.SearchScreenTestTags.SEARCH_BACK_BUTTON
@@ -131,7 +145,37 @@ object SearchScreenTestTags {
   /** Tag of the hint indicating that artwork types can be scrolled. */
   const val FILTER_SCROLL_HINT = "search_filter_scroll_hint"
 
+  /** Tag of the artwork type filter button. */
+  const val ARTWORK_FILTER_BUTTON = "search_artwork_filter_button"
+
   const val ARTWORK_TILE = "artwork_tile"
+
+  /**
+   * Returns the stable tag of an artist result card.
+   *
+   * @param artistId identifier of the artist shown by the card
+   * @return test tag of the card
+   * @author IJJA3141
+   */
+  fun artistCard(artistId: ArtistId): String = "search_artist_card_$artistId"
+
+  /**
+   * Returns the stable tag of an artist result image.
+   *
+   * @param artistId identifier of the artist shown by the image
+   * @return test tag of the image
+   * @author IJJA3141
+   */
+  fun artistImage(artistId: ArtistId): String = "search_artist_image_$artistId"
+
+  /**
+   * Returns the stable tag of an artist result image fallback.
+   *
+   * @param artistId identifier of the artist shown by the fallback
+   * @return test tag of the fallback
+   * @author IJJA3141
+   */
+  fun artistImageFallback(artistId: ArtistId): String = "search_artist_image_fallback_$artistId"
 
   /**
    * Returns the stable tag of an artwork-type filter.
@@ -173,6 +217,7 @@ enum class SuggestionSource {
 data class ArtworkSuggestion(val candidate: ArtworkCandidate, val source: SuggestionSource)
 
 private const val ARTWORK_GRID_COLUMN = 2
+private const val SEARCH_TAB_ANIMATION_DURATION_MS = 300
 
 /**
  * Merges the three suggestion lists into the single list shown under the search field.
@@ -202,11 +247,9 @@ internal fun buildArtworkSuggestions(
  *   result state
  * @param onTabSelected callback invoked when the user selects a bottom-navigation tab
  * @param onArtworkClick callback invoked when the user selects an artwork in the results list
- * @param onArtistClick callback invoked when the user selects an artist in the results list
  * @param onMapClick callback invoked when the user selects the map action for a result
  * @param onArtworkRecommendationSelected callback invoked when the user selects an artwork
  *   suggestion
- * @param onArtistRecommendationSelected callback invoked when the user selects an artist suggestion
  * @author IJJA3141
  */
 @Composable
@@ -214,16 +257,15 @@ fun SearchScreen(
     viewModel: SearchScreenViewModel,
     onTabSelected: (Tab) -> Unit,
     onArtworkClick: (Artwork) -> Unit = {},
-    onArtistClick: (Artist) -> Unit = {},
     onMapClick: (Artwork) -> Unit = {},
     onArtworkRecommendationSelected: (ArtworkCandidate) -> Unit = {},
-    onArtistRecommendationSelected: (ArtistCandidate) -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val searchErrorMessage = uiState.fetchErrorMessageResId?.let { stringResource(it) }
   val saveErrorMessage = uiState.saveErrorMessageResId?.let { stringResource(it) }
+  val artistSaveErrorMessage = uiState.artistSaveErrorMessageResId?.let { stringResource(it) }
   val textFieldState =
       remember(viewModel) {
         TextFieldState(initialText = uiState.query, initialSelection = uiState.selection)
@@ -240,6 +282,13 @@ fun SearchScreen(
     saveErrorMessage?.let {
       Toast.makeText(context, it, Toast.LENGTH_LONG).show()
       viewModel.clearSaveError()
+    }
+  }
+
+  LaunchedEffect(artistSaveErrorMessage) {
+    artistSaveErrorMessage?.let {
+      Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+      viewModel.clearArtistSaveError()
     }
   }
 
@@ -265,11 +314,11 @@ fun SearchScreen(
       onArtworkTypeToggle = viewModel::toggleArtworkType,
       onBottomTabSelected = onTabSelected,
       onArtworkClick = onArtworkClick,
-      onArtistClick = onArtistClick,
+      onArtistSaveClick = viewModel::toggleSavedArtist,
       onMapClick = onMapClick,
       onSaveClick = viewModel::toggleSavedArtwork,
       onRecommendationSelected = onArtworkRecommendationSelected,
-      onArtistRecommendationSelected = onArtistRecommendationSelected,
+      onArtistRecommendationSelected = viewModel::onArtistRecommendationSelected,
   )
 }
 
@@ -289,7 +338,7 @@ fun SearchScreen(
  * @param onArtworkTypeToggle called when the user toggles an artwork type
  * @param onBottomTabSelected called when the user picks a bottom-navigation tab
  * @param onArtworkClick called when the user selects an artwork result
- * @param onArtistClick called when the user selects an artist result
+ * @param onArtistSaveClick called when the user saves or unsaves an artist result
  * @param onMapClick called when the user selects the map action of a result
  * @param onSaveClick called when the user saves or unsaves a result
  * @param onRecommendationSelected called when the user picks an artwork suggestion
@@ -306,7 +355,7 @@ internal fun SearchScreenContent(
     onArtworkTypeToggle: (ArtworkType) -> Unit = {},
     onBottomTabSelected: (Tab) -> Unit = {},
     onArtworkClick: (Artwork) -> Unit = {},
-    onArtistClick: (Artist) -> Unit = {},
+    onArtistSaveClick: (Artist) -> Unit = {},
     onMapClick: (Artwork) -> Unit = {},
     onSaveClick: (Artwork) -> Unit = {},
     onRecommendationSelected: (ArtworkCandidate) -> Unit = {},
@@ -369,6 +418,10 @@ internal fun SearchScreenContent(
                 onSuggestingChange(false)
               },
               onArtistSuggestionClick = { candidate ->
+                textFieldState.edit {
+                  replace(0, length, candidate.label)
+                  selection = TextRange(candidate.label.length)
+                }
                 onArtistRecommendationSelected(candidate)
                 onSuggestingChange(false)
               },
@@ -377,7 +430,7 @@ internal fun SearchScreenContent(
       uiState.selectedTab == SearchTab.ARTISTS ->
           ArtistSearchBody(
               uiState = uiState,
-              onArtistClick = onArtistClick,
+              onArtistSaveClick = onArtistSaveClick,
               modifier = bodyModifier,
           )
       else ->
@@ -395,7 +448,7 @@ internal fun SearchScreenContent(
 @Composable
 private fun ArtistSearchBody(
     uiState: SearchScreenUiState,
-    onArtistClick: (Artist) -> Unit,
+    onArtistSaveClick: (Artist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
   val loadingDescription = stringResource(R.string.search_loading)
@@ -425,7 +478,13 @@ private fun ArtistSearchBody(
     else ->
         ArtistResults(
             artists = uiState.resultArtist,
-            onArtistClick = onArtistClick,
+            savedArtistIds = uiState.savedArtistIds,
+            pendingArtistIds = uiState.pendingArtistIds,
+            canToggleArtists =
+                uiState.isAuthenticated &&
+                    !uiState.isSavedArtistsLoading &&
+                    !uiState.hasSavedArtistsLoadFailed,
+            onArtistSaveClick = onArtistSaveClick,
             modifier = modifier,
         )
   }
@@ -434,21 +493,33 @@ private fun ArtistSearchBody(
 @Composable
 private fun ArtistResults(
     artists: List<Artist>,
-    onArtistClick: (Artist) -> Unit,
+    savedArtistIds: Set<ArtistId>,
+    pendingArtistIds: Set<ArtistId>,
+    canToggleArtists: Boolean,
+    onArtistSaveClick: (Artist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-  LazyColumn(
+  LazyVerticalGrid(
+      columns = GridCells.Fixed(ARTWORK_GRID_COLUMN),
       modifier = modifier.testTag(SearchScreenTestTags.SEARCH_RESULT),
       contentPadding =
           PaddingValues(
               horizontal = Dimensions.searchResultsHorizontalPadding,
               vertical = Dimensions.searchResultsVerticalPadding,
           ),
+      horizontalArrangement = Arrangement.spacedBy(Dimensions.searchResultItemSpacing),
       verticalArrangement = Arrangement.spacedBy(Dimensions.searchResultItemSpacing),
   ) {
-    items(artists) { artist ->
-      // TODO(use same artist card as in user pref.) need Kaio's PR
-      Text(artist.name)
+    items(artists, key = { it.uid }) { artist ->
+      ArtistCard(
+          artist = artist,
+          selected = artist.uid in savedArtistIds,
+          enabled = canToggleArtists && artist.uid !in pendingArtistIds,
+          onToggle = { onArtistSaveClick(artist) },
+          cardTestTag = SearchScreenTestTags.artistCard(artist.uid),
+          imageTestTag = SearchScreenTestTags.artistImage(artist.uid),
+          fallbackTestTag = SearchScreenTestTags.artistImageFallback(artist.uid),
+      )
     }
   }
 }
@@ -583,6 +654,26 @@ private fun SearchInput(
         .collect { (query, selection) -> onQueryChanged(query, selection) }
   }
 
+  val showArtworkFilter = selectedTab == SearchTab.ARTWORKS
+  val filterWidth by
+      animateDpAsState(
+          targetValue = if (showArtworkFilter) Dimensions.overviewFilterButtonSize else 0.dp,
+          animationSpec = tween(SEARCH_TAB_ANIMATION_DURATION_MS),
+          label = "artwork filter width",
+      )
+  val filterScale by
+      animateFloatAsState(
+          targetValue = if (showArtworkFilter) 1f else 0f,
+          animationSpec = tween(SEARCH_TAB_ANIMATION_DURATION_MS),
+          label = "artwork filter scale",
+      )
+  val filterSpacing by
+      animateDpAsState(
+          targetValue = if (showArtworkFilter) Dimensions.overviewSearchBarFilterSpacing else 0.dp,
+          animationSpec = tween(SEARCH_TAB_ANIMATION_DURATION_MS),
+          label = "artwork filter spacing",
+      )
+
   Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
     Row(
         modifier =
@@ -591,7 +682,6 @@ private fun SearchInput(
                     horizontal = Dimensions.overviewSearchBarHorizontalPadding,
                     vertical = Dimensions.overviewSearchBarVerticalPadding,
                 ),
-        horizontalArrangement = Arrangement.spacedBy(Dimensions.overviewSearchBarFilterSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
       SearchTextField(
@@ -614,10 +704,26 @@ private fun SearchInput(
                   .testTag(SearchScreenTestTags.SEARCH_INPUT),
           selectedTab = selectedTab,
       )
-      ArtworkTypeFilter(
-          selectedTypeValues = selectedTypeValues,
-          onArtworkTypeToggle = onArtworkTypeToggle,
-      )
+      Spacer(Modifier.width(filterSpacing))
+      Box(
+          modifier =
+              Modifier.width(filterWidth)
+                  .height(Dimensions.overviewFilterButtonSize)
+                  .clipToBounds()
+                  .then(if (showArtworkFilter) Modifier else Modifier.clearAndSetSemantics {}),
+          contentAlignment = Alignment.Center,
+      ) {
+        ArtworkTypeFilter(
+            selectedTypeValues = selectedTypeValues,
+            onArtworkTypeToggle = onArtworkTypeToggle,
+            enabled = showArtworkFilter,
+            modifier =
+                Modifier.requiredSize(Dimensions.overviewFilterButtonSize).graphicsLayer {
+                  scaleX = filterScale
+                  scaleY = filterScale
+                },
+        )
+      }
     }
   }
 }
@@ -707,24 +813,37 @@ private fun SearchTabSwitch(
     onTabSelected: (SearchTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+  val segmentShape = MaterialTheme.shapes.extraLarge
   Surface(
       modifier = modifier.fillMaxWidth().height(SearchLayout.TabSwitchHeight),
-      shape = MaterialTheme.shapes.extraLarge,
+      shape = segmentShape,
       color = MaterialTheme.colorScheme.background,
   ) {
-    Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
-      SearchTab.entries.forEach { tab ->
-        val selected = tab == selectedTab
-        Surface(
-            modifier =
-                Modifier.weight(1f)
-                    .fillMaxHeight()
-                    .selectable(selected = selected, role = Role.Tab) { onTabSelected(tab) }
-                    .testTag(SearchScreenTestTags.tab(tab)),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        ) {
-          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+      val segmentWidth = maxWidth / SearchTab.entries.size
+      val indicatorOffset by
+          animateDpAsState(
+              targetValue = if (selectedTab == SearchTab.ARTISTS) segmentWidth else 0.dp,
+              animationSpec = tween(SEARCH_TAB_ANIMATION_DURATION_MS),
+              label = "search tab indicator offset",
+          )
+      Surface(
+          modifier = Modifier.offset(x = indicatorOffset).width(segmentWidth).fillMaxHeight(),
+          shape = segmentShape,
+          color = MaterialTheme.colorScheme.surface,
+      ) {}
+      Row(modifier = Modifier.fillMaxSize().selectableGroup()) {
+        SearchTab.entries.forEach { tab ->
+          val selected = tab == selectedTab
+          Box(
+              modifier =
+                  Modifier.weight(1f)
+                      .fillMaxHeight()
+                      .clip(segmentShape)
+                      .selectable(selected = selected, role = Role.Tab) { onTabSelected(tab) }
+                      .testTag(SearchScreenTestTags.tab(tab)),
+              contentAlignment = Alignment.Center,
+          ) {
             Text(
                 text = stringResource(tab.toDisplayNameRes()),
                 style = MaterialTheme.typography.titleSmall,
@@ -748,14 +867,24 @@ private fun SearchTab.toDisplayNameRes(): Int =
 private fun ArtworkTypeFilter(
     selectedTypeValues: List<ArtworkType>,
     onArtworkTypeToggle: (ArtworkType) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
 ) {
   var isFilterMenuExpanded by remember { mutableStateOf(false) }
 
-  Box {
+  LaunchedEffect(enabled) { if (!enabled) isFilterMenuExpanded = false }
+
+  Box(modifier) {
     // Matches the Overview filter button.
     FilledIconButton(
         onClick = { isFilterMenuExpanded = true },
-        modifier = Modifier.size(Dimensions.overviewFilterButtonSize),
+        modifier =
+            Modifier.fillMaxSize()
+                .then(
+                    if (enabled) Modifier.testTag(SearchScreenTestTags.ARTWORK_FILTER_BUTTON)
+                    else Modifier,
+                ),
+        enabled = enabled,
         shape = CircleShape,
         colors =
             IconButtonDefaults.filledIconButtonColors(

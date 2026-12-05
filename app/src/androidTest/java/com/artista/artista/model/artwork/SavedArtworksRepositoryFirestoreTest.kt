@@ -7,7 +7,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.map.Location
-import com.artista.artista.model.user.USER_COLLECTION_PATH
 import com.artista.artista.resources.C
 import com.artista.artista.utils.FirebaseEmulator
 import com.google.firebase.Timestamp
@@ -340,7 +339,7 @@ class SavedArtworksRepositoryFirestoreTest {
 
   private fun savedArtworksCollection(id: String) =
       firestore
-          .collection(USER_COLLECTION_PATH)
+          .collection(C.Constants.USER_COLLECTION_PATH)
           .document(id)
           .collection(C.Constants.SAVED_ARTWORKS_COLLECTION_PATH)
 

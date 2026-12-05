@@ -1,16 +1,8 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.artwork
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -18,19 +10,15 @@ import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import com.artista.artista.R
 import com.artista.artista.model.artwork.Artwork
+import com.artista.artista.ui.components.ImageTile
 import com.artista.artista.ui.theme.ArtistaColors
 import com.artista.artista.ui.theme.Dimensions
 
@@ -99,26 +87,18 @@ fun ArtworkTile(
   // The title also names the artwork in the image and button descriptions, so they always match.
   val title = artwork.name ?: stringResource(R.string.artwork_unknown_title)
 
-  Box(
-      modifier =
-          modifier
-              .aspectRatio(Dimensions.ARTWORK_TILE_ASPECT_RATIO)
-              .clip(RoundedCornerShape(Dimensions.artworkTileCornerRadius))
-              .background(MaterialTheme.colorScheme.surfaceVariant)
-              .clickable { onClick(artwork) }
-              .testTag(ArtworkTileTestTags.tile(artwork))
+  ImageTile(
+      imageUrl = artwork.imageUrl,
+      imageDescription = stringResource(R.string.artwork_card_image_description, title),
+      title = title,
+      subtitle = artwork.artist?.name ?: stringResource(R.string.artwork_unknown_artist),
+      onClick = { onClick(artwork) },
+      titleTestTag = ArtworkTileTestTags.title(artwork),
+      subtitleTestTag = ArtworkTileTestTags.artist(artwork),
+      imageTestTag = ArtworkTileTestTags.image(artwork),
+      fallbackTestTag = ArtworkTileTestTags.imageFallback(artwork),
+      modifier = modifier.testTag(ArtworkTileTestTags.tile(artwork)),
   ) {
-    // Crop fills the whole tile: paintings come in many aspect ratios, and the grid should stay
-    // even.
-    ArtworkImage(
-        imageUrl = artwork.imageUrl,
-        contentDescription = stringResource(R.string.artwork_card_image_description, title),
-        contentScale = ContentScale.Crop,
-        imageTestTag = ArtworkTileTestTags.image(artwork),
-        fallbackTestTag = ArtworkTileTestTags.imageFallback(artwork),
-        modifier = Modifier.fillMaxSize(),
-    )
-
     // Same translucent circle as the map button: a bare white bookmark disappears on light images
     // and on the no-image fallback.
     ArtworkTileButton(
@@ -139,34 +119,6 @@ fun ArtworkTile(
           onClick = { onMapClick(artwork) },
           modifier =
               Modifier.align(Alignment.TopEnd).testTag(ArtworkTileTestTags.mapButton(artwork)),
-      )
-    }
-
-    Column(
-        modifier =
-            Modifier.align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(ArtistaColors.ArtworkTileBand)
-                .padding(
-                    horizontal = Dimensions.artworkTileBandHorizontalPadding,
-                    vertical = Dimensions.artworkTileBandVerticalPadding,
-                )
-    ) {
-      Text(
-          text = title,
-          style = MaterialTheme.typography.titleMedium,
-          color = ArtistaColors.OnArtworkTile,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.testTag(ArtworkTileTestTags.title(artwork)),
-      )
-      Text(
-          text = artwork.artist?.name ?: stringResource(R.string.artwork_unknown_artist),
-          style = MaterialTheme.typography.bodySmall,
-          color = ArtistaColors.OnArtworkTile,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.testTag(ArtworkTileTestTags.artist(artwork)),
       )
     }
   }

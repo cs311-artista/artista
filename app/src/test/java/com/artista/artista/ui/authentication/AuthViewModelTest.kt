@@ -19,6 +19,7 @@ import com.artista.artista.model.notifications.ArtworkNotificationManagerImpl
 import com.artista.artista.model.notifications.NotifyingArtwork
 import com.artista.artista.model.notifications.NotifyingArtworksSnapshot
 import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
@@ -552,6 +553,8 @@ class AuthViewModelTest {
       advanceUntilIdle()
 
       assertEquals(TEST_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
+      // A new profile starts provider-owned, as every profile did before the owner was recorded.
+      assertEquals(PhotoSource.PROVIDER, userRepository.storedUser(userId)?.photoSource)
     }
   }
 
@@ -599,6 +602,87 @@ class AuthViewModelTest {
       advanceUntilIdle()
 
       assertEquals(TEST_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
+      // The replaced picture stays the provider's own, so the next Google photo still reaches it.
+      assertEquals(PhotoSource.PROVIDER, userRepository.storedUser(userId)?.photoSource)
+    }
+  }
+
+  /**
+   * Checks that a picture the user chose is not replaced by the one the provider reports.
+   *
+   * This is what the owner record exists for: without it, every sign-in would quietly undo the
+   * choice, and the user would find their Google photo back where their artwork was.
+   */
+  @Test
+  fun signIn_withAnArtworkPicture_keepsIt() {
+    runTest {
+      userRepository.store(
+          User(
+              uid = userId,
+              preference = UserPreference(),
+              photoUrl = TEST_PICTURE_URL,
+              photoSource = PhotoSource.ARTWORK,
+          )
+      )
+      givenProviderPicture(TEST_OTHER_PICTURE_URL)
+
+      viewModel.signIn(token1)
+      advanceUntilIdle()
+
+      val stored = userRepository.storedUser(userId)
+      assertEquals(TEST_PICTURE_URL, stored?.photoUrl)
+      assertEquals(PhotoSource.ARTWORK, stored?.photoSource)
+    }
+  }
+
+  /**
+   * Checks that leaving an artwork picture alone also costs no write at sign-in.
+   *
+   * A picture assertion alone would pass while a pointless write still ran, and every session
+   * restore would pay a network round trip for nothing.
+   */
+  @Test
+  fun signIn_withAnArtworkPicture_writesNothing() {
+    runTest {
+      userRepository.store(
+          User(
+              uid = userId,
+              preference = UserPreference(),
+              photoUrl = TEST_PICTURE_URL,
+              photoSource = PhotoSource.ARTWORK,
+          )
+      )
+      givenProviderPicture(TEST_OTHER_PICTURE_URL)
+
+      viewModel.signIn(token1)
+      advanceUntilIdle()
+
+      assertEquals(0, userRepository.writeCount)
+    }
+  }
+
+  /**
+   * Checks that a session restored from the device cache leaves an artwork picture alone.
+   *
+   * The restore path is separate code from the sign-in path, and it is the one a returning user
+   * always goes through, so the choice has to survive it just as well.
+   */
+  @Test
+  fun restoredSession_withAnArtworkPicture_keepsIt() {
+    runTest {
+      userRepository.store(
+          User(
+              uid = userId,
+              preference = UserPreference(),
+              photoUrl = TEST_PICTURE_URL,
+              photoSource = PhotoSource.ARTWORK,
+          )
+      )
+
+      givenRestoredSession(TEST_OTHER_PICTURE_URL)
+
+      assertEquals(TEST_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
+      assertEquals(0, userRepository.writeCount)
     }
   }
 
@@ -619,6 +703,36 @@ class AuthViewModelTest {
       advanceUntilIdle()
 
       assertEquals(TEST_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
+      assertEquals(0, userRepository.writeCount)
+    }
+  }
+
+  /**
+   * Checks that an unrecognised picture source is left alone instead of being read as the
+   * provider's.
+   *
+   * A source this build does not know, for example one written by a newer build, is the only record
+   * of a choice the app cannot interpret: overwriting it with the provider's picture would destroy
+   * that record for good.
+   */
+  @Test
+  fun signIn_withAnUnknownPictureSource_keepsTheStoredPicture() {
+    runTest {
+      userRepository.store(
+          User(
+              uid = userId,
+              preference = UserPreference(),
+              photoUrl = TEST_PICTURE_URL,
+              photoSource = PhotoSource.UNKNOWN,
+          )
+      )
+      givenProviderPicture(TEST_OTHER_PICTURE_URL)
+
+      viewModel.signIn(token1)
+      advanceUntilIdle()
+
+      assertEquals(TEST_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
+      assertEquals(PhotoSource.UNKNOWN, userRepository.storedUser(userId)?.photoSource)
       assertEquals(0, userRepository.writeCount)
     }
   }
@@ -752,6 +866,7 @@ class AuthViewModelTest {
       givenRestoredSession(TEST_PICTURE_URL)
 
       assertEquals(TEST_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
+      assertEquals(PhotoSource.PROVIDER, userRepository.storedUser(userId)?.photoSource)
       assertEquals(0, repository.signInCallCount)
     }
   }

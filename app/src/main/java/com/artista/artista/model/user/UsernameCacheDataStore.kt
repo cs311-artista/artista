@@ -1,3 +1,4 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.user
 
@@ -22,7 +23,7 @@ val Context.usernameDataStore: DataStore<Preferences> by
  * its first read does not block the main thread.
  *
  * @param dataStore the store holding the names
- * @author Timz3rr
+ * @author Timz3rr, patrickmcdan
  */
 class UsernameCacheDataStore(private val dataStore: DataStore<Preferences>) : UsernameCache {
 
@@ -35,8 +36,58 @@ class UsernameCacheDataStore(private val dataStore: DataStore<Preferences>) : Us
   }
 
   override suspend fun clearUsername(userId: UserId) {
-    missOnFailure { dataStore.edit { it.remove(stringPreferencesKey(userId)) } }
+    missOnFailure {
+      dataStore.edit {
+        it.remove(usernameKey(userId))
+        it.remove(pendingUsernameKey(userId))
+        it.remove(pendingPreviousUsernameKey(userId))
+      }
+    }
   }
+
+  override suspend fun getPendingRename(userId: UserId): PendingUsernameRename? = missOnFailure {
+    dataStore.data.first().let { preferences ->
+      preferences[pendingUsernameKey(userId)]?.let { requestedUsername ->
+        PendingUsernameRename(
+            previousUsername = preferences[pendingPreviousUsernameKey(userId)],
+            requestedUsername = requestedUsername,
+        )
+      }
+    }
+  }
+
+  override suspend fun savePendingRename(
+      userId: UserId,
+      previousUsername: String?,
+      requestedUsername: String,
+  ) {
+    missOnFailure {
+      dataStore.edit {
+        it[usernameKey(userId)] = requestedUsername
+        it[pendingUsernameKey(userId)] = requestedUsername
+        if (previousUsername == null) it.remove(pendingPreviousUsernameKey(userId))
+        else it[pendingPreviousUsernameKey(userId)] = previousUsername
+      }
+    }
+  }
+
+  override suspend fun resolvePendingRename(userId: UserId, username: String?) {
+    missOnFailure {
+      dataStore.edit {
+        if (username == null) it.remove(usernameKey(userId)) else it[usernameKey(userId)] = username
+        it.remove(pendingUsernameKey(userId))
+        it.remove(pendingPreviousUsernameKey(userId))
+      }
+    }
+  }
+
+  private fun usernameKey(userId: UserId) = stringPreferencesKey(userId)
+
+  private fun pendingUsernameKey(userId: UserId) =
+      stringPreferencesKey("__pending_username__$userId")
+
+  private fun pendingPreviousUsernameKey(userId: UserId) =
+      stringPreferencesKey("__pending_previous_username__$userId")
 
   /**
    * Runs an operation on the store, turning its failure into a cache miss.

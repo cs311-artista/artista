@@ -14,6 +14,7 @@ import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.notifications.ArtworkNotificationManager
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserPreference
@@ -374,9 +375,11 @@ class AuthViewModel(
   /**
    * Writes the picture the provider reports into [storedProfile], when it has a new one.
    *
-   * A provider that reports no picture leaves the stored one alone: a transient hiccup, or a
-   * picture hidden by a privacy setting, must not wipe it. A picture that already matches is not
-   * written either, so restoring a session costs no write.
+   * A picture the user chose from an artwork is not the provider's to refresh: it is left alone on
+   * every sign-in and every restore, which is what keeps the choice from being silently undone at
+   * the next launch. A provider that reports no picture leaves the stored one alone too: a
+   * transient hiccup, or a picture hidden by a privacy setting, must not wipe it. A picture that
+   * already matches is not written either, so restoring a session costs no write.
    *
    * Only the picture is written, not the profile that was read: the profile screen and the
    * preferences screen read the profile and write it back whole, so replacing the document here
@@ -387,8 +390,9 @@ class AuthViewModel(
    * @author timo-by
    */
   private suspend fun refreshProfilePicture(storedProfile: User, providerPictureUrl: String?) {
+    if (storedProfile.photoSource != PhotoSource.PROVIDER) return
     if (providerPictureUrl == null || providerPictureUrl == storedProfile.photoUrl) return
-    userRepository.updatePhotoUrl(storedProfile.uid, providerPictureUrl)
+    userRepository.updatePhotoUrl(storedProfile.uid, providerPictureUrl, PhotoSource.PROVIDER)
   }
 
   /**

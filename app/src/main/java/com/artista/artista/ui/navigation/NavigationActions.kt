@@ -1,5 +1,6 @@
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-// Co-authored-by: DeepSeek Flash
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.navigation
 
 import android.net.Uri
@@ -23,6 +24,16 @@ sealed class Screen(
     val isTopLevelDestination: Boolean = false,
 ) {
 
+  /**
+   * The screen explaining why location access is needed, shown before the first request.
+   *
+   * It is not a top-level destination: it belongs to the Overview flow and is popped once the user
+   * grants access or chooses to continue without it.
+   *
+   * @author timo-by
+   */
+  data object LocationPermission : Screen("location_permission", "Location Permission")
+
   /** The overview screen. */
   data object Overview : Screen("overview", "Overview", true)
 
@@ -37,6 +48,9 @@ sealed class Screen(
 
   /** The artwork search screen. */
   data object Search : Screen("search", "Search")
+
+  /** The screen listing the friends of the user. */
+  data object FriendList : Screen("friend_list", "Friends")
 
   /** The artist preferences screen. */
   data object ArtistPreferences : Screen("artist_preferences", "Artist Preferences")

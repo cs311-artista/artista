@@ -5,6 +5,7 @@ package com.artista.artista.ui.artwork
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -74,7 +75,7 @@ class ArtworkScreenLoadingTest {
   }
 
   @Test
-  fun artworkScreen_whileArtworkIsLoading_displaysLoadingIndicator() = runTest {
+  fun artworkScreen_whileArtworkIsLoading_displaysLoadingStateAndDisabledSave() = runTest {
     val artworkResult = CompletableDeferred<Artwork>()
     val viewModel = createViewModel(DelayedWikiDataRepository(artworkResult))
 
@@ -87,6 +88,11 @@ class ArtworkScreenLoadingTest {
 
     composeTestRule.onNodeWithTag(ArtworkTestTags.ARTWORK_LOADING_INDICATOR).assertIsDisplayed()
     composeTestRule.onAllNodesWithTag(ArtworkTestTags.ARTWORK_ERROR_MESSAGE).assertCountEquals(0)
+    // Unlike after a failure, kept so the top bar does not change once the artwork arrives.
+    composeTestRule
+        .onNodeWithTag(ArtworkTestTags.SAVE_BUTTON)
+        .assertIsDisplayed()
+        .assertIsNotEnabled()
   }
 
   /**

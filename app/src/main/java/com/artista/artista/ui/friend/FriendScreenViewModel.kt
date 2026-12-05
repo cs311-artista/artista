@@ -3,6 +3,7 @@ package com.artista.artista.ui.friend
 
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.RemoteArtistRepository
@@ -127,9 +128,42 @@ class FriendScreenViewModel(
         }
   }
 
-  /** Holds the log tag of [FriendScreenViewModel]. */
+  /** Holds the log tag and the factory that creates [FriendScreenViewModel]. */
   companion object {
     /** Log tag identifying messages emitted by [FriendScreenViewModel]. */
     private const val TAG = "FriendScreenViewModel"
+
+    /**
+     * Creates a factory for the friend screen's ViewModel, so it can be created with the friend's
+     * uid where the screen is added to the navigation.
+     *
+     * @param friendUid identifier of the friend whose profile is shown
+     * @param userRepository storage of the user profiles
+     * @param savedArtworksRepository storage of the saved artworks
+     * @param artistRepository source of the details of the friend's artists
+     * @return factory that creates [FriendScreenViewModel] instances
+     * @author krfpn
+     */
+    fun provideFactory(
+        friendUid: UserId,
+        userRepository: UserRepository,
+        savedArtworksRepository: SavedArtworksRepository,
+        artistRepository: RemoteArtistRepository,
+    ): ViewModelProvider.Factory =
+        object : ViewModelProvider.Factory {
+          @Suppress("UNCHECKED_CAST")
+          override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            if (modelClass.isAssignableFrom(FriendScreenViewModel::class.java)) {
+              return FriendScreenViewModel(
+                  friendUid,
+                  userRepository,
+                  savedArtworksRepository,
+                  artistRepository,
+              )
+                  as T
+            }
+            throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+          }
+        }
   }
 }

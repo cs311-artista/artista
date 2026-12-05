@@ -27,6 +27,15 @@ object C {
     const val profile_initialization_warning = "profile_initialization_warning"
   }
 
+  /**
+   * Default values used when screens and viewModels call
+   * [com.artista.artista.model.artwork.RemoteArtworkRepository.getArtworksNearLocation]
+   */
+  object LocationBasedArtworkDefaults {
+    const val SEARCH_RADIUS_KM = 15.0
+    const val SEARCH_LIMIT = 100
+  }
+
   object Constants {
     /**
      * Route of the nested graph holding the Overview tab and the screens opened from it.
@@ -47,8 +56,12 @@ object C {
     const val DEFAULT_MAP_ZOOM = 12f
     const val DEFAULT_MAP_LAT = 46.5197
     const val DEFAULT_MAP_LONG = 6.6323
+    /** Firestore collection containing the user profiles. */
+    const val USER_COLLECTION_PATH = "Users"
     /** Firestore subcollection containing a user's saved artworks. */
     const val SAVED_ARTWORKS_COLLECTION_PATH = "saved_artworks"
+    /** Firestore subcollection containing the friends of a user. */
+    const val FRIENDS_COLLECTION_PATH = "friends"
     val DEFAULT_MAP_POSITION =
         CameraPosition.fromLatLngZoom(LatLng(DEFAULT_MAP_LAT, DEFAULT_MAP_LONG), DEFAULT_MAP_ZOOM)
   }

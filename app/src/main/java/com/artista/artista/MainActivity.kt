@@ -3,6 +3,7 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista
 
+import android.content.Context
 import android.content.Intent
 import android.location.Geocoder
 import android.os.Bundle
@@ -49,7 +50,9 @@ import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.artwork.createArtworkImageLoader
+import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthRepositoryProvider
+import com.artista.artista.model.friends.FriendRepositoryProvider
 import com.artista.artista.model.geofence.GeofenceManager
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.location.UserLocationProvider
@@ -61,6 +64,7 @@ import com.artista.artista.model.notifications.NotificationAwareSavedArtworksRep
 import com.artista.artista.model.notifications.NotificationChannels
 import com.artista.artista.model.notifications.NotifyingArtworksCacheDataStore
 import com.artista.artista.model.notifications.notifyingArtworksDataStore
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.user.UserRepositoryProvider
 import com.artista.artista.model.user.UsernameCacheDataStore
 import com.artista.artista.model.user.usernameDataStore
@@ -76,6 +80,9 @@ import com.artista.artista.ui.authentication.AuthSession
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.GoogleCredentialProvider
 import com.artista.artista.ui.authentication.rememberGoogleCredentialProvider
+import com.artista.artista.ui.friends.FriendListScreen
+import com.artista.artista.ui.friends.FriendListViewModel
+import com.artista.artista.ui.location.hasUserLocationPermissions
 import com.artista.artista.ui.map.MapScreen
 import com.artista.artista.ui.map.MapViewModel
 import com.artista.artista.ui.navigation.NavigationActions
@@ -83,6 +90,7 @@ import com.artista.artista.ui.navigation.Screen
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewScreen
 import com.artista.artista.ui.overview.OverviewViewModel
+import com.artista.artista.ui.permission.LocationPermissionRoute
 import com.artista.artista.ui.preferences.ArtistPreferencesScreen
 import com.artista.artista.ui.preferences.ArtistPreferencesViewModel
 import com.artista.artista.ui.profile.UserProfileScreen
@@ -302,8 +310,12 @@ fun ArtistaApp(
  * @param savedArtworksRepository storage of the saved artworks
  * @param walkingRouteRepository source of the walking routes between artworks
  * @param addressRepository source of the readable addresses of the artwork coordinates
+ * @param authRepository source of the signed-in user
+ * @param userRepository storage of user profiles and preferences
  * @param navController Controller used to manage destinations in the root graph.
  * @param startDestination Route displayed when the graph is first opened.
+ * @param hasLocationPermissions checks whether location access is already granted; injectable so a
+ *   test can decide whether the location permission screen is shown
  * @param notificationManager coordinates notification preferences and geofences
  * @author hixeum, Timz3rr
  */
@@ -314,15 +326,24 @@ fun ArtistaNavHost(
     savedArtworksRepository: SavedArtworksRepository,
     walkingRouteRepository: WalkingRouteRepository,
     addressRepository: AddressRepository,
+    authRepository: AuthRepository = AuthRepositoryProvider.repository,
+    userRepository: UserRepository = UserRepositoryProvider.repository,
     navController: NavHostController = rememberNavController(),
     locationProvider: LocationProvider =
         UserLocationProvider(LocationServices.getFusedLocationProviderClient(LocalContext.current)),
     // The start destination has to be a direct child of the root graph, and Overview lives in the
     // nested graph of its tab, so the graph route is used rather than Screen.Overview.route.
     startDestination: String = C.Constants.OVERVIEW_GRAPH_ROUTE,
+    hasLocationPermissions: (Context) -> Boolean = ::hasUserLocationPermissions,
     notificationManager: ArtworkNotificationManager? = null,
 ) {
   val navigationActions = remember { NavigationActions(navController) }
+  val context = LocalContext.current
+  // Resolved once: the graph must not be rebuilt when the permission state changes underneath it,
+  // because that would discard the destination that is about to hand over to Overview.
+  val overviewStartDestination = remember {
+    if (hasLocationPermissions(context)) Screen.Overview.route else Screen.LocationPermission.route
+  }
   val activity = LocalActivity.current as? MainActivity
   DisposableEffect(activity, navController) {
     val listener =
@@ -354,14 +375,29 @@ fun ArtistaNavHost(
     mapViewModel.focusArtwork(artwork)
     navigationActions.navigateTo(Tab.Map.destination)
   }
+  // The explanation is only useful until the decision is made: popping it keeps back from Overview
+  // from returning to it, and keeps it out of the tab's saved state.
+  val openOverview: () -> Unit = {
+    navController.navigate(Screen.Overview.route) {
+      popUpTo(Screen.LocationPermission.route) { inclusive = true }
+      launchSingleTop = true
+    }
+  }
 
   NavHost(navController = navController, startDestination = startDestination) {
 
     // 1. Overview Tab Flow
     navigation(
-        startDestination = Screen.Overview.route,
+        startDestination = overviewStartDestination,
         route = C.Constants.OVERVIEW_GRAPH_ROUTE,
     ) {
+      composable(Screen.LocationPermission.route) {
+        LocationPermissionRoute(
+            onPermissionGranted = openOverview,
+            onContinueWithoutLocation = openOverview,
+            hasPermissions = hasLocationPermissions,
+        )
+      }
       composable(Screen.Overview.route) {
         OverviewScreen(
             viewModel =
@@ -380,6 +416,7 @@ fun ArtistaNavHost(
             onSavedArtworksClick = { navController.navigate(Screen.SavedArtworks.route) },
             onSearchClick = { navController.navigate(Screen.Search.route) },
             onMapClick = showArtworkOnMap,
+            hasLocationPermissions = hasLocationPermissions,
         )
       }
       composable(Screen.Search.route) {
@@ -391,6 +428,8 @@ fun ArtistaNavHost(
                             savedArtworksRepository,
                             wikiDataRepository,
                             locationProvider,
+                            authRepository,
+                            userRepository,
                         )
                 ),
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
@@ -438,8 +477,8 @@ fun ArtistaNavHost(
                     viewModelStoreOwner = graphViewModelStoreOwner,
                     factory =
                         UserProfileViewModel.provideFactory(
-                            authRepository = AuthRepositoryProvider.repository,
-                            userRepository = UserRepositoryProvider.repository,
+                            authRepository = authRepository,
+                            userRepository = userRepository,
                             usernameCache =
                                 UsernameCacheDataStore(
                                     LocalContext.current.applicationContext.usernameDataStore
@@ -449,6 +488,22 @@ fun ArtistaNavHost(
             onLogoutClick = onLogout,
             onPreferencesClick = { navController.navigate(Screen.ArtistPreferences.route) },
             onSavedArtworkClick = { navController.navigate(Screen.SavedArtworks.route) },
+            onFriendsClick = { navController.navigate(Screen.FriendList.route) },
+            onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
+        )
+      }
+      composable(Screen.FriendList.route) {
+        FriendListScreen(
+            onBackClick = { navigationActions.goBack() },
+            friendListViewModel =
+                viewModel(
+                    factory =
+                        FriendListViewModel.provideFactory(
+                            authRepository = AuthRepositoryProvider.repository,
+                            userRepository = UserRepositoryProvider.repository,
+                            friendRepository = FriendRepositoryProvider.repository,
+                        )
+                ),
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
         )
       }
@@ -459,8 +514,8 @@ fun ArtistaNavHost(
                     factory =
                         ArtistPreferencesViewModel.provideFactory(
                             wikiDataRepository = wikiDataRepository,
-                            authRepository = AuthRepositoryProvider.repository,
-                            userRepository = UserRepositoryProvider.repository,
+                            authRepository = authRepository,
+                            userRepository = userRepository,
                         )
                 ),
             onBackClick = { navigationActions.goBack() },

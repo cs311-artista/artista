@@ -34,6 +34,7 @@
     <!-- Artwork details screen -->
     <string name="artwork_screen_title">Artwork</string>
     <string name="artwork_map_title">Map</string>
+    <string name="artwork_load_error">Oops… Something went wrong.</string>
     <string name="artwork_map_recenter">Recenter map</string>
 
     <string name="back">Back</string>
@@ -51,6 +52,12 @@
     <string name="profile_preferences_subtitle">Shape your next discoveries</string>
     <string name="profile_saved_artwork">Saved Artwork</string>
     <string name="profile_saved_artwork_subtitle">Revisit the works you love</string>
+    <string name="profile_friends">Friends</string>
+    <string name="profile_friends_subtitle">Explore what your friends like</string>
+    <string name="profile_friend_code_share">Copy your friend code</string>
+    <string name="profile_friend_code_copied">Your friend code was copied. Send it to a friend so they can add you.</string>
+    <!-- Name of the copied text, shown by some clipboard managers. -->
+    <string name="profile_friend_code_clip_label">Artista friend code</string>
     <string name="profile_change_photo_title">Change profile photo</string>
     <string name="profile_change_photo_subtitle">Choose where your photo comes from.</string>
     <string name="profile_change_photo_library">Choose from library</string>
@@ -94,6 +101,18 @@
     <string name="map_route_google_maps_action">Open in Google Maps</string>
     <string name="map_route_google_maps_unavailable">No app is available to open directions.</string>
     <string name="map_route_google_maps_dismiss">Dismiss suggestion</string>
+    <!-- Friend list screen -->
+    <string name="friends_title">Friends</string>
+    <string name="friends_empty_message">Connect with your friends</string>
+    <string name="friends_search_placeholder">Add friend by code</string>
+    <string name="friends_search_close">Close friend search</string>
+    <string name="friends_search_clear">Clear code</string>
+    <string name="friends_code_not_found">No user found with this code</string>
+    <!-- Friend card -->
+    <string name="friend_card_unnamed">Unnamed user</string>
+    <string name="friend_card_picture_description">Profile picture of %1$s</string>
+    <string name="friend_card_add">Add %1$s to friends</string>
+    <string name="friend_card_remove">Remove %1$s from friends</string>
     <!-- Saved artworks screen -->
     <string name="saved_artworks_title">Saved Artworks</string>
     <string name="saved_artworks_empty">You have no saved artworks yet.</string>
@@ -132,7 +151,7 @@
     <string name="location_permission_continue">Continue without location</string>
 
     <!-- Overview screen -->
-    <string name="overview_load_error">Unable to load nearby artworks.</string>
+    <string name="overview_load_error">Oops! We couldn\'t load artworks around you right now.</string>
     <string name="overview_saved_artworks_action">Saved artworks</string>
     <string name="overview_search_placeholder">Search artworks or artists</string>
     <string name="overview_close_saved_artworks_title">One of your favorites is close!</string>
@@ -189,6 +208,7 @@
     <string name="error_invalid_input">Some information is invalid. Please check it and try again.</string>
     <string name="error_network">Couldn\'t reach the server. Check your connection and try again.</string>
     <string name="error_unauthorized">Your session has expired. Please sign in again.</string>
+    <string name="error_username_sync_failed">Your username could not be saved. Your last saved name has been restored.</string>
     <string name="error_invalid_data">Received unexpected data. Please try again later.</string>
     <string name="error_rate_limited_minute">You\'ve reached the usage limit. Please wait a moment and try again.</string>
     <string name="error_rate_limited_daily">You\'ve reached the usage limit. Please try again tomorrow.</string>
@@ -210,4 +230,14 @@
     <string name="clear_icon_description">Close</string>
     <string name="map_artwork_details">See the artworks details.</string>
     <string name="artwork_map_show_on_mapscreen">Show artwork on the Map screen.</string>
+
+    <!-- Friend screen -->
+    <string name="friend_screen_title">%1$s\'s</string>
+    <string name="friend_screen_unknown_name">Your friend</string>
+    <string name="friend_screen_load_error">Oops… Something went wrong.</string>
+    <string name="friend_screen_artists_title">Artists</string>
+    <string name="friend_screen_saved_artworks_title">Saved Artworks</string>
+    <string name="friend_screen_artist_label">Artist</string>
+    <string name="friend_screen_no_artists">%1$s has no preferred artists yet.</string>
+    <string name="friend_screen_no_saved_artworks">%1$s hasn\'t saved any artworks yet.</string>
 </resources>

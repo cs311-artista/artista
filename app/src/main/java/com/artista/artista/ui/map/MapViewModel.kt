@@ -60,6 +60,7 @@ data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Floa
  * @property hasLocationPermission Indicates whether the app has location permissions.
  * @property errorMsg Resource ID for the error message, or null when no error exists.
  * @property selectedArtwork Artwork whose card is currently shown, or null when no pin is selected.
+ * @property focusedArtwork Last artwork requested from another screen, retained as a map marker.
  * @property isFollowingUser Indicates whether the map is following the user's location.
  * @property lastCamera The last camera position, or null if not available.
  * @property pendingCamera The pending camera position, or null if not available.
@@ -69,9 +70,11 @@ data class MapViewUiState(
     val userLocation: UserLocation? = null,
     val savedArtworks: List<Artwork> = listOf(),
     val remoteArtworks: List<Artwork> = listOf(),
+    val remoteArtworkSearchRadiusKm: Double? = null,
     val hasLocationPermission: Boolean = false,
     @param:StringRes val errorMsg: Int? = null,
     val selectedArtwork: Artwork? = null,
+    val focusedArtwork: Artwork? = null,
     val isFollowingUser: Boolean = true,
     val lastCamera: MapCamera? = null,
     val pendingCamera: MapCamera? = null,
@@ -197,7 +200,8 @@ class MapViewModel(
   private var lastRouteArtwork: Artwork? = null
   private var pendingRouteArtwork: Artwork? = null
   private var locationFailed = false
-  private var artworkLoadJob: Job? = null
+  private var remoteArtworkLoadJob: Job? = null
+  private var savedArtworkLoadJob: Job? = null
   private val _hasArrived = MutableStateFlow(false)
 
   /** Exposes the latest map state for reactive UI rendering. */
@@ -251,20 +255,6 @@ class MapViewModel(
   /** Returns the remaining route for synchronous consumers such as tests. */
   val routeProgressUiState: RouteProgressUiState?
     get() = _routeProgressUiState.value
-
-  init {
-    viewModelScope.launchCatching(
-        tag = TAG,
-        onError = ::setSavedArtworksError,
-    ) {
-      val savedArtworks = savedArtworksRepository.getSavedArtworks()
-      _uiState.update { state ->
-        state.copy(
-            savedArtworks = savedArtworks,
-        )
-      }
-    }
-  }
 
   /**
    * Trims the active route to the user's location, without calling the routing API again.
@@ -489,8 +479,11 @@ class MapViewModel(
    * @author Felix Burchardt
    */
   private fun loadRemoteArtworks(location: UserLocation) {
-    artworkLoadJob?.cancel()
-    artworkLoadJob =
+    remoteArtworkLoadJob?.cancel()
+    val radiusKm =
+        _uiState.value.remoteArtworkSearchRadiusKm
+            ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
+    remoteArtworkLoadJob =
         viewModelScope.launchCatching(
             tag = MapViewModel::class.java.simpleName,
             onError = ::setRepositoryError,
@@ -501,10 +494,32 @@ class MapViewModel(
                       SearchArea(
                           latitude = location.latitude,
                           longitude = location.longitude,
-                          radiusKm = ARTWORK_SEARCH_RADIUS_KM,
-                      )
+                          radiusKm = radiusKm,
+                      ),
+                  limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
               )
           _uiState.update { it.copy(remoteArtworks = artworks) }
+        }
+  }
+
+  /**
+   * Loads the artworks saved by the user and updates the map state.
+   *
+   * @author 5kyPhy
+   */
+  fun loadSavedArtworks() {
+    savedArtworkLoadJob?.cancel()
+    savedArtworkLoadJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = ::setSavedArtworksError,
+        ) {
+          val savedArtworks = savedArtworksRepository.getSavedArtworks()
+          _uiState.update { state ->
+            state.copy(
+                savedArtworks = savedArtworks,
+            )
+          }
         }
   }
 
@@ -577,11 +592,11 @@ class MapViewModel(
   fun focusArtwork(artwork: Artwork) {
     if (isRoutingTo(artwork)) {
       // Keep the route; just bring the artwork into view.
-      selectAndFocus(artwork)
+      selectAndFocus(artwork, retainAsMapMarker = true)
       return
     }
     if (_routeUiState.value != RouteUiState.Idle) clearRoute()
-    selectAndFocus(artwork)
+    selectAndFocus(artwork, retainAsMapMarker = true)
   }
 
   /**
@@ -795,10 +810,11 @@ class MapViewModel(
    * @param artwork artwork whose card should be shown
    * @author 5kyPhy
    */
-  private fun selectAndFocus(artwork: Artwork) {
+  private fun selectAndFocus(artwork: Artwork, retainAsMapMarker: Boolean = false) {
     _uiState.update {
       it.copy(
           selectedArtwork = artwork,
+          focusedArtwork = if (retainAsMapMarker) artwork else it.focusedArtwork,
           isFollowingUser = false,
           pendingCamera =
               artwork.location?.let { l ->
@@ -809,7 +825,6 @@ class MapViewModel(
   }
 
   companion object {
-    private const val ARTWORK_SEARCH_RADIUS_KM = 50.0
     private var TAG = MapViewModel::class.java.simpleName
 
     /**
