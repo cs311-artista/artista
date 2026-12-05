@@ -155,7 +155,16 @@ class OverviewViewModel(
     uid?.let(::loadSavedArtistIds)
   }
 
+  /**
+   * Loads the saved artist IDs of [uid] and applies them to the UI state.
+   *
+   * Cancels any load that is still running before starting a new one. The result is dropped if the
+   * signed-in user is no longer [uid] when the load finishes.
+   *
+   * @param uid the user whose saved artists should be loaded
+   */
   private fun loadSavedArtistIds(uid: UserId) {
+    savedArtistLoadJob?.cancel()
     savedArtistLoadJob =
         viewModelScope.launchCatching(
             tag = TAG,
@@ -197,10 +206,7 @@ class OverviewViewModel(
    * @author IJJA3141
    */
   fun refreshSavedArtistIds() {
-    signedInUid?.let { uid ->
-      savedArtistLoadJob?.cancel()
-      loadSavedArtistIds(uid)
-    }
+    signedInUid?.let(::loadSavedArtistIds)
   }
 
   /**
