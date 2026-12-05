@@ -3,6 +3,7 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.navigation
 
+import android.net.Uri
 import androidx.navigation.NavHostController
 
 /**
@@ -64,6 +65,16 @@ sealed class Screen(
      * @return route containing the artwork identifier
      */
     fun createRoute(artworkId: String): String = "artwork_details/$artworkId"
+
+    /**
+     * Builds the URI that opens a specific artwork from a notification.
+     *
+     * @param artworkId identifier of the artwork to display
+     * @return encoded deep-link URI containing the artwork identifier
+     * @author 5kyPhy
+     */
+    fun createDeepLinkUri(artworkId: String): Uri =
+        Uri.Builder().scheme("artista").authority("artwork").appendPath(artworkId).build()
   }
 }
 
