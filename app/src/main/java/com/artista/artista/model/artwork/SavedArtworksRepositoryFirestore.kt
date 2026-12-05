@@ -190,6 +190,7 @@ class SavedArtworksRepositoryFirestore(
    * @throws AppException.NotFound if the artwork is not saved
    * @throws AppException.Unauthorized if no user is authenticated
    * @throws AppException if Firestore cannot complete the update
+   * @author Timz3rr
    */
   override suspend fun saveArtworkAddress(uid: ArtworkId, address: String): Unit =
       translateFirestoreErrors {
