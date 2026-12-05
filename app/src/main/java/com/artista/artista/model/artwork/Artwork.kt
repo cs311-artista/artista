@@ -21,6 +21,8 @@ import java.util.Date
  * @property dimension The optional physical dimensions of the artwork.
  * @property imageUrl The optional https link to a thumbnail of the artwork. If *null*, the API
  *   provided no image and the UI shows a fallback instead.
+ * @property address The optional readable address of [location], stored with a saved artwork so it
+ *   can be shown offline. If *null*, it was not found yet and is looked up from the coordinates.
  * @author 5kyPhy, patrickmcdan, krfpn, Timz3rr
  */
 data class Artwork(
@@ -34,6 +36,8 @@ data class Artwork(
     val dimension: Dimension?,
     // Defaults to null so that existing artworks and mocks without an image keep compiling.
     val imageUrl: String? = null,
+    // Defaults to null so that artworks built before their address is looked up keep compiling.
+    val address: String? = null,
 )
 
 typealias ArtworkId = String
