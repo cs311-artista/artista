@@ -4,6 +4,8 @@ package com.artista.artista.model.notifications
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
@@ -104,6 +106,32 @@ class ArtworkNotificationManagerTest {
         assertEquals(listOf("art-1"), cache.read()?.artworks?.map { it.id })
         coVerify(exactly = 0) { geofenceManager.register(any()) }
       }
+
+  @Test
+  fun enable_withOnlyCoarseLocationPermissionDoesNotRegisterGeofences() = runTest {
+    denyNearbyAlertPermissions()
+    shadowOf(context.applicationContext as Application)
+        .grantPermissions(
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS,
+        )
+    val artwork = artwork("art-1")
+
+    manager.enable(artwork)
+
+    assertEquals(
+        PackageManager.PERMISSION_DENIED,
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION),
+    )
+    assertEquals(
+        PackageManager.PERMISSION_GRANTED,
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION),
+    )
+    assertEquals(listOf("art-1"), userRepository.storedUser(userId)?.preference?.notifyingArtworks)
+    assertEquals(listOf("art-1"), cache.read()?.artworks?.map { it.id })
+    coVerify(exactly = 0) { geofenceManager.register(any()) }
+  }
 
   @Test
   fun ensureCanEnable_whenAtLimitThrowsNotificationLimitReached() = runTest {
