@@ -211,6 +211,81 @@ class OverviewScreenViewModelTest {
   }
 
   /**
+   * Checks that a successful load with only image-less artworks ends loading with empty sections.
+   *
+   * @author patrickmcdan
+   */
+  @Test
+  fun overviewViewModel_whenLoadedArtworksHaveNoImages_finishesLoadingWithEmptyLists() = runTest {
+    val imageLessArtworks =
+        listOf(
+            artwork(name = "Missing image", artistName = "Artist One").copy(imageUrl = null),
+            artwork(name = "Blank image", artistName = "Artist Two").copy(imageUrl = " "),
+        )
+    val savedRepository = ArtworkRepositoryLocal()
+    val viewModel =
+        OverviewViewModel(
+            nearbyRepository(imageLessArtworks),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
+
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isLoading)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+    assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
+  }
+
+  /**
+   * Checks that nearby artworks and filter options only include artworks with non-blank image URLs.
+   *
+   * @author patrickmcdan
+   */
+  @Test
+  fun overviewViewModel_loadsOnlyArtworksWithImagesAndDerivesFilterOptionsFromThem() = runTest {
+    val withImage =
+        artwork(name = "The Starry Night", artistName = "Vincent van Gogh")
+            .copy(
+                museum = "Louvre",
+                location = Location(2.3, 48.8, "Paris"),
+            )
+    val withoutImage =
+        artwork(name = "Missing image", artistName = "Hidden Artist")
+            .copy(
+                imageUrl = null,
+                museum = "Hidden Museum",
+                location = Location(3.0, 49.0, "Hidden City"),
+            )
+    val withBlankImage =
+        artwork(name = "Blank image", artistName = "Blank Artist")
+            .copy(
+                imageUrl = "  ",
+                museum = "Blank Museum",
+                location = Location(4.0, 50.0, "Blank City"),
+            )
+    val viewModel =
+        OverviewViewModel(
+            nearbyRepository(listOf(withImage, withoutImage, withBlankImage)),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+        )
+
+    advanceUntilIdle()
+
+    assertEquals(listOf(withImage), viewModel.uiState.value.artworks)
+    assertEquals(listOf("Vincent van Gogh"), viewModel.uiState.value.artistOptions)
+    assertEquals(listOf("Louvre"), viewModel.uiState.value.museumOptions)
+    assertEquals(listOf("Paris"), viewModel.uiState.value.locationOptions)
+
+    viewModel.applyFilter(ArtworkFilter(artists = setOf("Vincent van Gogh")))
+    assertEquals(listOf(withImage), viewModel.uiState.value.artworks)
+
+    viewModel.clearFilter()
+    assertEquals(listOf(withImage), viewModel.uiState.value.artworks)
+  }
+
+  /**
    * Checks that the loading state ends when loading the nearby artworks fails.
    *
    * @author Timz3rr
@@ -586,6 +661,29 @@ class OverviewScreenViewModelTest {
     assertEquals(listOf(nearest, near), viewModel.uiState.value.closeSavedArtworks)
   }
 
+  /**
+   * Checks that close saved artworks stay highlighted even when they have no image.
+   *
+   * @author patrickmcdan
+   */
+  @Test
+  fun overviewViewModel_closeSavedArtworks_keepsArtworksWithoutImages() = runTest {
+    val withoutImage = artworkAt("Without image", latitudeOffset = 0.001).copy(imageUrl = null)
+    val withBlankImage = artworkAt("Blank image", latitudeOffset = 0.002).copy(imageUrl = " ")
+    val savedRepository = ArtworkRepositoryLocal()
+    listOf(withoutImage, withBlankImage).forEach { savedRepository.saveArtwork(it) }
+    val viewModel =
+        OverviewViewModel(
+            ArtworkRepositoryLocal(),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
+
+    advanceUntilIdle()
+
+    assertEquals(listOf(withoutImage, withBlankImage), viewModel.uiState.value.closeSavedArtworks)
+  }
+
   /** Verifies that no saved artwork is highlighted while the user location is unknown. */
   @Test
   fun overviewViewModel_whenLocationFails_highlightsNoSavedArtwork() = runTest {
@@ -810,6 +908,8 @@ class OverviewScreenViewModelTest {
   private companion object {
     val USER = UserLocation(latitude = 46.5191, longitude = 6.5668)
 
+    private const val TEST_IMAGE_URL = "https://example.com/image.jpg"
+
     private const val METERS_PER_DEGREE_OF_LATITUDE = 111_000.0
 
     /**
@@ -830,5 +930,6 @@ class OverviewScreenViewModelTest {
           museum = null,
           location = null,
           dimension = null,
+          imageUrl = TEST_IMAGE_URL,
       )
 }
