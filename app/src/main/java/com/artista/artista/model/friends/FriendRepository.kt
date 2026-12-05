@@ -48,8 +48,8 @@ interface FriendRepository {
   suspend fun isFriend(friendId: UserId): Boolean
 
   /**
-   * Lists the friends of the signed-in user, the most recently added first. Adding a friend again
-   * counts as adding them now.
+   * Lists the friends of the signed-in user, the most recently added first. Each friend appears
+   * once, at the time they were added, since [addFriend] refuses a friend already added.
    *
    * @return the ids of the friends, empty if the signed-in user has none
    * @throws AppException.Unauthorized if nobody is signed in
