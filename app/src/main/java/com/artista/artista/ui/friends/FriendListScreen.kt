@@ -736,7 +736,7 @@ internal fun FriendListScreenPreview() {
       }
   ArtistaTheme {
     FriendListScreenContent(
-        uiState = FriendListUiState(friendsList = FriendsList.Error),
+        uiState = FriendListUiState(friendsList = FriendsList.Loaded(friends)),
         onBackClick = {},
     )
   }
