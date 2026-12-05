@@ -192,8 +192,9 @@ class FriendListViewModel(
    * user that can be added was found, or while they are already being added.
    *
    * On success, the user stays displayed without the add button, as when they turn out to be a
-   * friend already. On failure, the button stays, so the user can try again, and an error message
-   * is exposed.
+   * friend already, and shows up first in the friend list, which is loaded again if it was still
+   * loading. On failure, the button stays, so the user can try again, and an error message is
+   * exposed.
    */
   fun addFoundUser() {
     val state = _uiState.value
@@ -221,6 +222,9 @@ class FriendListViewModel(
             friendsList = current.friendsList.withNewFriend(found.user),
         )
       }
+      // A load still running may have read the friends before this add and would then leave the
+      // new friend out, so it is restarted to read them again.
+      if (_uiState.value.friendsList is FriendsList.Loading) loadFriends()
     }
   }
 

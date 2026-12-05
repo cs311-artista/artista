@@ -170,6 +170,21 @@ class FriendListViewModelTest {
     assertEquals(readsBefore, userRepository.readCount)
   }
 
+  /** Checks that a friend added while the list is still loading is not left out of it. */
+  @Test
+  fun addFoundUser_whileListLoading_showsTheNewFriend() {
+    friendRepository.getGate = CompletableDeferred()
+    createViewModel()
+    submit(OTHER_ID)
+
+    viewModel.addFoundUser()
+    runPendingCoroutines()
+    friendRepository.getGate?.complete(Unit)
+    runPendingCoroutines()
+
+    assertEquals(FriendsList.Loaded(listOf(OTHER_USER)), friendsList())
+  }
+
   /** Checks that adding a friend leaves a list in error as it is, for the retry to load it. */
   @Test
   fun addFoundUser_whenListInError_keepsTheError() {
@@ -460,6 +475,12 @@ class FriendListViewModelTest {
     /** When set, listing the friends throws it. */
     var getFailure: Throwable? = null
 
+    /**
+     * When set, listing the friends reads them, then waits for it to complete before returning
+     * them, like a slow backend answering with the friends as they were when asked.
+     */
+    var getGate: CompletableDeferred<Unit>? = null
+
     /** When set, adding waits for it to complete before adding. */
     var addGate: CompletableDeferred<Unit>? = null
 
@@ -484,7 +505,9 @@ class FriendListViewModelTest {
     // Newest first, as the real repositories: the last one added comes first.
     override suspend fun getFriends(): List<UserId> {
       getFailure?.let { throw it }
-      return friends.toList().asReversed()
+      val snapshot = friends.toList().asReversed()
+      getGate?.await()
+      return snapshot
     }
   }
 
