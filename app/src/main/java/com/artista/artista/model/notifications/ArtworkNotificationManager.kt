@@ -265,9 +265,7 @@ class ArtworkNotificationManagerImpl(
   }
 
   private fun hasNearbyAlertPermissions(): Boolean {
-    val hasForegroundLocation =
-        granted(Manifest.permission.ACCESS_FINE_LOCATION) ||
-            granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+    val hasForegroundLocation = granted(Manifest.permission.ACCESS_FINE_LOCATION)
     val hasBackgroundLocation =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
             granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
