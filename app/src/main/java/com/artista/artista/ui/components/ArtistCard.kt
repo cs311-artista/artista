@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.components
 
 import androidx.compose.foundation.background
@@ -191,15 +192,15 @@ fun ArtistCard(
 /**
  * Round indicator in the corner of an artist card, checked when the artist is selected.
  *
+ * @param modifier modifier applied to the indicator
  * @param selected whether the artist is currently selected
  * @param colors colors of the card the indicator belongs to
- * @param modifier modifier applied to the indicator
  */
 @Composable
 private fun SelectionIndicator(
+    modifier: Modifier = Modifier,
     selected: Boolean,
     colors: ArtistCardColors,
-    modifier: Modifier = Modifier,
 ) {
   Box(
       modifier =

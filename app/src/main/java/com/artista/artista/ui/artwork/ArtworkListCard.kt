@@ -72,24 +72,24 @@ object ArtworkListCardTestTags {
  * Displays an artwork as a full-width list card: a header with its artist, its image, and a footer
  * with its title, map and bookmark actions, and the museum or place where it can be seen.
  *
+ * @param modifier modifier applied to the card; a test tag set here replaces
+ *   [ArtworkListCardTestTags.card]
  * @param artwork artwork shown by the card
  * @param isSaved whether [artwork] is currently saved, which selects the bookmark icon and its
  *   description
  * @param onClick called with [artwork] when the user taps the card to open its details
  * @param onSaveClick called with [artwork] when the user taps the bookmark to save or unsave it
  * @param onMapClick called with [artwork] when the user taps the map button
- * @param modifier modifier applied to the card; a test tag set here replaces
- *   [ArtworkListCardTestTags.card]
  * @author hixeum
  */
 @Composable
 fun ArtworkListCard(
+    modifier: Modifier = Modifier,
     artwork: Artwork,
     isSaved: Boolean,
     onClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   // The title also names the artwork in the image and button descriptions, so they always match.
   val title = artwork.name ?: stringResource(R.string.artwork_unknown_title)

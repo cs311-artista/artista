@@ -980,8 +980,8 @@ private fun ArtworkCardLoadingLine() {
 
 @Composable
 private fun RouteMessageCard(
-    message: String,
     modifier: Modifier = Modifier,
+    message: String,
     onDismiss: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     informational: Boolean = false,
@@ -1038,12 +1038,12 @@ private fun RouteMessageCard(
  * The control is only drawn once a location is known; the caller positions it above Google's zoom
  * controls so the two never overlap.
  *
- * @param onClick called when the user taps the control
  * @param modifier modifier applied to the control, including its placement on the map
+ * @param onClick called when the user taps the control
  * @author timo-by
  */
 @Composable
-internal fun MapRecenterButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MapRecenterButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
   SmallFloatingActionButton(
       onClick = onClick,
       modifier = modifier.testTag(MapScreenTestTags.RECENTER_BUTTON),
