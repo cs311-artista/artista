@@ -301,6 +301,7 @@ fun OverviewScreen(
           onMapClick = onMapClick,
           onSavedArtworksClick = onSavedArtworksClick,
           onDisplayModeClick = viewModel::toggleDisplayMode,
+          onClearFilters = viewModel::clearFilter,
           modifier = contentModifier,
       )
     }
@@ -321,6 +322,7 @@ fun OverviewScreen(
  * @param onSavedArtworksClick called when the user opens the saved artworks from the message shown
  *   when no artwork is nearby
  * @param onDisplayModeClick called when the user switches between the grid and the list
+ * @param onClearFilters called when the user clears the active filters
  * @param modifier modifier applied to the lazy grid
  * @author hixeum
  */
@@ -332,6 +334,7 @@ private fun OverviewArtworks(
     onMapClick: (Artwork) -> Unit,
     onSavedArtworksClick: () -> Unit,
     onDisplayModeClick: () -> Unit,
+    onClearFilters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
   val isGrid = uiState.displayMode == OverviewDisplayMode.GRID
@@ -360,12 +363,21 @@ private fun OverviewArtworks(
           onDisplayModeClick = onDisplayModeClick,
       )
     }
-    if (uiState.hasNoNearbyArtworks) {
+    if (uiState.artworks.isEmpty()) {
       item(key = EMPTY_NEARBY_KEY, span = { GridItemSpan(maxLineSpan) }) {
-        NoNearbyArtworksMessage(
-            onSavedArtworksClick,
-            Modifier.fillMaxWidth().padding(top = Dimensions.overviewSectionSpacing),
-        )
+        val emptyMessageModifier =
+            Modifier.fillMaxWidth().padding(top = Dimensions.overviewSectionSpacing)
+        if (uiState.activeFilter.isActive()) {
+          OverviewMessageWithAction(
+              message = stringResource(R.string.overview_no_other_nearby_artworks_match_filters),
+              actionLabel = stringResource(R.string.overview_clear_filters),
+              onActionClick = onClearFilters,
+              actionTestTag = OverviewTestTags.CLEAR_FILTERS_BUTTON,
+              modifier = emptyMessageModifier,
+          )
+        } else {
+          NoNearbyArtworksMessage(onSavedArtworksClick, emptyMessageModifier)
+        }
       }
     }
     items(uiState.artworks, key = { it.uid }) { artwork ->
@@ -396,8 +408,8 @@ private fun OverviewArtworks(
 
 /**
  * Displays the top of the overview list: the saved artworks close to the user with their title,
- * when there are any, followed by the title of the nearby artworks and the layout button, unless no
- * artwork is nearby.
+ * when there are any, followed by the title of the nearby artworks and the layout button when
+ * artworks match the active filter.
  *
  * @param uiState state providing the close saved artworks, their saved status and the display mode
  * @param onArtworkClick called when a close saved artwork is selected to open its details
@@ -427,7 +439,7 @@ private fun OverviewArtworksHeader(
           onMapClick = onMapClick,
       )
     }
-    if (!uiState.hasNoNearbyArtworks) {
+    if (uiState.artworks.isNotEmpty()) {
       NearbyArtworksHeader(
           displayMode = uiState.displayMode,
           onDisplayModeClick = onDisplayModeClick,

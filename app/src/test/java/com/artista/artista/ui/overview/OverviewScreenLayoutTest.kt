@@ -257,9 +257,12 @@ class OverviewScreenLayoutTest {
     composeTestRule.onNodeWithTag(OverviewTestTags.DISPLAY_MODE_BUTTON).assertDoesNotExist()
   }
 
-  /** Checks that an active filter with no nearby matches does not show the no-artworks state. */
+  /**
+   * Checks that an active filter with no nearby matches shows the filter message next to the close
+   * saved row, and that clearing it restores the nearby list.
+   */
   @Test
-  fun overviewScreen_whenFilterLeavesNearbyListEmpty_doesNotShowNoArtworksMessage() {
+  fun overviewScreen_whenFilterLeavesNearbyListEmptyWithCloseSavedRow_showsFilteredEmptyMessage() {
     val closeSaved = artwork("close", "Fontaine Jo Siffert", "Johannes Vermeer").locatedAt(USER)
     val viewModel = setOverviewContent(nearby = listOf(starryNight), saved = listOf(closeSaved))
 
@@ -268,8 +271,22 @@ class OverviewScreenLayoutTest {
     }
 
     assertTrue(viewModel.uiState.value.artworks.isEmpty())
+    composeTestRule
+        .onNodeWithText("No other nearby artworks match your filters.")
+        .assertIsDisplayed()
     composeTestRule.onNodeWithTag(OverviewTestTags.EMPTY_NEARBY_ARTWORKS).assertDoesNotExist()
     composeTestRule.onNodeWithTag(OverviewTestTags.CLOSE_SAVED_ARTWORKS).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.NEARBY_ARTWORKS_TITLE).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(OverviewTestTags.DISPLAY_MODE_BUTTON).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(OverviewTestTags.CLEAR_FILTERS_BUTTON).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.CLEAR_FILTERS_BUTTON).performClick()
+
+    assertFalse(viewModel.uiState.value.activeFilter.isActive())
+    assertEquals(listOf(starryNight), viewModel.uiState.value.artworks)
+    composeTestRule.onNodeWithTag(OverviewTestTags.CLOSE_SAVED_ARTWORKS).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.NEARBY_ARTWORKS_TITLE).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.DISPLAY_MODE_BUTTON).assertIsDisplayed()
   }
 
   /** Checks that the clear button of the empty filter result restores the artworks. */
