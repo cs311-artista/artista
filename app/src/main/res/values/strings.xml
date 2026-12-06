@@ -85,6 +85,8 @@
     <string name="artist_preferences_empty_state">You have no favorite artist yet</string>
     <string name="artist_preferences_saved_artists_load_error">Your saved artist couldn\'t be loaded. Try again</string>
     <string name="artist_card_picture_description">Picture of %1$s</string>
+    <string name="artist_save">Save %1$s as a favorite artist</string>
+    <string name="artist_unsave">Remove %1$s from favorite artists</string>
     <!-- Map screen -->
     <string name="map_artwork_navigate">Navigate to artwork</string>
     <string name="map_artwork_dismiss">Dismiss artwork</string>
