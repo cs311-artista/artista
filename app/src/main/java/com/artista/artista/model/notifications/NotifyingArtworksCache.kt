@@ -18,7 +18,23 @@ data class NotifyingArtwork(
     val name: String?,
     val latitude: Double,
     val longitude: Double,
-)
+) {
+  init {
+    require(hasValidCoordinates(latitude, longitude)) { "Invalid coordinates" }
+  }
+}
+
+/**
+ * Checks if the given latitude and longitude are valid.
+ *
+ * @param latitude the latitude to check
+ * @param longitude the longitude to check
+ * @return true if the coordinates are valid, false otherwise
+ * @author 5kyPhy, krfpn
+ */
+internal fun hasValidCoordinates(latitude: Double, longitude: Double): Boolean {
+  return latitude in -90.0..90.0 && longitude in -180.0..180.0
+}
 
 /**
  * Per-user snapshot of artworks that this device should monitor.

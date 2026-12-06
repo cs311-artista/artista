@@ -87,7 +87,12 @@ class NotifyingArtworksCacheDataStore(private val dataStore: DataStore<Preferenc
                 }
             val latitude = (entry.opt("latitude") as? Number)?.toDouble()
             val longitude = (entry.opt("longitude") as? Number)?.toDouble()
-            if (id.isNullOrBlank() || latitude == null || longitude == null) {
+            if (
+                id.isNullOrBlank() ||
+                    latitude == null ||
+                    longitude == null ||
+                    !hasValidCoordinates(latitude, longitude)
+            ) {
               throw AppException.InvalidData("Invalid artwork in notifying-artworks cache")
             }
             add(NotifyingArtwork(id, name, latitude, longitude))
