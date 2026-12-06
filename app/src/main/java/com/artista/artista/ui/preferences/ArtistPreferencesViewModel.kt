@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artist.getArtistsFromList
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.authentication.AuthRepository
@@ -103,13 +104,13 @@ data class ArtistPreferencesUiState(
  * @param wikiDataRepository source of the details (name, picture) of the saved artists, which the
  *   user profile only stores by identifier
  * @param authRepository source of the signed-in user, whose preferences are shown and edited
- * @param userRepository storage of the user profiles
+ * @param savedArtistsRepository of the user profiles
  * @author Timz3rr, patrickmcdan, krfpn
  */
 class ArtistPreferencesViewModel(
     private val wikiDataRepository: WikiDataRepository,
     private val authRepository: AuthRepository,
-    private val userRepository: UserRepository,
+    private val savedArtistsRepository: SavedArtistsRepository
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtistPreferencesUiState())
@@ -192,7 +193,7 @@ class ArtistPreferencesViewModel(
               }
             },
         ) {
-          val ids = findUser(uid)?.preference?.artists.orEmpty().distinct()
+          val ids = savedArtistsRepository.getSavedArtistIds(uid)
           val artists = wikiDataRepository.getArtistsFromList(ids)
           _uiState.update { it.copy(savedArtists = artists, isLoading = false) }
         }
@@ -246,27 +247,25 @@ class ArtistPreferencesViewModel(
     val artistIds = state.deselectedArtists
 
     _uiState.update { it.copy(deselectedArtists = emptySet(), removingArtists = artistIds) }
-    viewModelScope.launchCatching(
-        tag = TAG,
-        onError = { error ->
-          // A user who signed out meanwhile no longer sees these artists, so nothing comes back.
+      viewModelScope.launchCatching(
+          tag = TAG,
+          onError = { error ->
+              // A user who signed out meanwhile no longer sees these artists, so nothing comes back.
+              if (signedInUid != uid) return@launchCatching
+              _uiState.update {
+                  it.copy(removingArtists = emptySet(), messageResId = error.toMessageRes())
+              }
+          },
+      ) {
+          savedArtistsRepository.removeArtists(uid, artistIds)
           if (signedInUid != uid) return@launchCatching
-          // In case of error, the cards come back checked (as initially) and the save button stays
-          // disabled.
-          _uiState.update {
-            it.copy(removingArtists = emptySet(), messageResId = error.toMessageRes())
+          _uiState.update { s ->
+              s.copy(
+                  savedArtists = s.savedArtists.filterNot { it.uid in artistIds },
+                  removingArtists = emptySet(),
+              )
           }
-        },
-    ) {
-      removeStoredArtists(uid, artistIds)
-      if (signedInUid != uid) return@launchCatching
-      _uiState.update { s ->
-        s.copy(
-            savedArtists = s.savedArtists.filterNot { it.uid in artistIds },
-            removingArtists = emptySet(),
-        )
       }
-    }
   }
 
   /**
@@ -288,37 +287,6 @@ class ArtistPreferencesViewModel(
     _uiState.update { it.copy(messageResId = null) }
   }
 
-  /**
-   * Removes artists from the favorites stored in a user's profile, keeping its other fields.
-   *
-   * @param uid identifier of the user
-   * @param artistIds identifiers of the artists to remove
-   */
-  private suspend fun removeStoredArtists(uid: UserId, artistIds: Set<ArtistId>) {
-    // A missing profile has no artist to remove, so we return directly.
-    val storedUser = findUser(uid) ?: return
-    val artists = storedUser.preference.artists
-    val remainingArtists = artists.filterNot { it in artistIds }
-    userRepository.updateUser(
-        uid,
-        storedUser.copy(preference = storedUser.preference.copy(artists = remainingArtists)),
-    )
-  }
-
-  /**
-   * Reads the profile of a user.
-   *
-   * @param uid identifier of the user
-   * @return the stored profile, or null when the user has none yet
-   */
-  private suspend fun findUser(uid: UserId): User? =
-      try {
-        userRepository.getUser(uid)
-      } catch (_: AppException.NotFound) {
-        // Caught here because launchCatching would report it as a failure, while it is expected.
-        null
-      }
-
   /** Holds the log tag and the factory that creates [ArtistPreferencesViewModel]. */
   companion object {
     /** Log tag identifying messages emitted by [ArtistPreferencesViewModel]. */
@@ -329,20 +297,20 @@ class ArtistPreferencesViewModel(
      *
      * @param wikiDataRepository repository used to load the details of the saved artists
      * @param authRepository source of the signed-in user
-     * @param userRepository storage of the user profiles
+     * @param savedArtistsRepository storage of the saved artists
      * @return factory that creates [ArtistPreferencesViewModel] instances
      * @author patrickmcdan, krfpn
      */
     fun provideFactory(
         wikiDataRepository: WikiDataRepository,
         authRepository: AuthRepository,
-        userRepository: UserRepository,
+        savedArtistsRepository: SavedArtistsRepository
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
           override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(ArtistPreferencesViewModel::class.java)) {
-              return ArtistPreferencesViewModel(wikiDataRepository, authRepository, userRepository)
+              return ArtistPreferencesViewModel(wikiDataRepository, authRepository, savedArtistsRepository)
                   as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

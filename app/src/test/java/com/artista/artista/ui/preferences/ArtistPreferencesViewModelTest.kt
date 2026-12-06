@@ -5,6 +5,7 @@ import com.artista.artista.MainDispatcherRule
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.authentication.FakeAuthRepository
@@ -49,7 +50,8 @@ class ArtistPreferencesViewModelTest {
 
   @Before
   fun setUp() {
-    viewModel = ArtistPreferencesViewModel(artworkRepository, authRepository, userRepository)
+    viewModel = ArtistPreferencesViewModel(artworkRepository, authRepository,
+      SavedArtistsRepository(userRepository))
   }
 
   /** Verifies that nothing is shown or loaded while nobody is signed in. */
@@ -993,7 +995,7 @@ class ArtistPreferencesViewModelTest {
   @Test
   fun provideFactory_createsArtistPreferencesViewModel() {
     val factory =
-        ArtistPreferencesViewModel.provideFactory(artworkRepository, authRepository, userRepository)
+        ArtistPreferencesViewModel.provideFactory(artworkRepository, authRepository, SavedArtistsRepository(userRepository))
 
     assertNotNull(factory.create(ArtistPreferencesViewModel::class.java))
   }
