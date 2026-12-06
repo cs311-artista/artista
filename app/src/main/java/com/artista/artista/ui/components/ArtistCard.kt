@@ -107,6 +107,7 @@ object ArtistCardDefaults {
  *
  * The test tags are parameters so that each screen keeps its own tags, as for [ArtworkImage].
  *
+ * @param modifier modifier applied to the card
  * @param artist artist displayed by the card
  * @param selected whether the artist is currently selected
  * @param onToggle called when the card is clicked, to select or unselect the artist
@@ -114,12 +115,12 @@ object ArtistCardDefaults {
  * @param cardTestTag test tag applied to the card
  * @param imageTestTag test tag applied to the artist's picture
  * @param fallbackTestTag test tag applied to the icon shown while the picture is missing or loading
- * @param modifier modifier applied to the card
  * @param colors colors of the card, see [ArtistCardDefaults.colors]
  * @author Timz3rr, krfpn
  */
 @Composable
 fun ArtistCard(
+    modifier: Modifier = Modifier,
     artist: Artist,
     selected: Boolean,
     onToggle: () -> Unit,
@@ -127,7 +128,6 @@ fun ArtistCard(
     cardTestTag: String,
     imageTestTag: String,
     fallbackTestTag: String,
-    modifier: Modifier = Modifier,
     colors: ArtistCardColors = ArtistCardDefaults.colors(),
 ) {
   // A checkable Surface, unlike a clickable one, exposes the on/off state used by assertIsOn.

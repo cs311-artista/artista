@@ -90,6 +90,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -828,7 +829,10 @@ private fun SearchTabSwitch(
               label = "search tab indicator offset",
           )
       Surface(
-          modifier = Modifier.offset(x = indicatorOffset).width(segmentWidth).fillMaxHeight(),
+          modifier =
+              Modifier.offset { IntOffset(x = indicatorOffset.roundToPx(), y = 0) }
+                  .width(segmentWidth)
+                  .fillMaxHeight(),
           shape = segmentShape,
           color = MaterialTheme.colorScheme.surface,
       ) {}
