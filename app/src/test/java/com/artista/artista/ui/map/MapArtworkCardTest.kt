@@ -28,8 +28,12 @@ import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.walking.WalkingRoute
 import com.artista.artista.model.walking.WalkingRouteRepository
+import com.artista.artista.ui.artwork.BROKEN_IMAGE_URL
+import com.artista.artista.ui.artwork.IMAGE_TIMEOUT_MS
 import com.artista.artista.ui.artwork.IMAGE_URL
+import com.artista.artista.ui.artwork.failingImageEngine
 import com.artista.artista.ui.artwork.installFakeImageLoader
+import com.artista.artista.ui.artwork.waitUntilFallbackDisappears
 import com.artista.artista.ui.theme.ArtistaTheme
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CompletableDeferred
@@ -66,7 +70,10 @@ class MapArtworkCardTest {
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD).assertIsDisplayed()
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_NAME).assertTextEquals("Mona Lisa")
     composeTestRule
-        .onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER)
+        .onNodeWithTag(
+            MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER,
+            useUnmergedTree = true,
+        )
         .assertIsDisplayed()
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_SEND).assertIsDisplayed()
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_DISMISS).assertIsDisplayed()
@@ -85,7 +92,10 @@ class MapArtworkCardTest {
 
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE).assertDoesNotExist()
     composeTestRule
-        .onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER)
+        .onNodeWithTag(
+            MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER,
+            useUnmergedTree = true,
+        )
         .assertIsDisplayed()
     composeTestRule.onNodeWithText(noImage).assertIsDisplayed()
   }
@@ -331,6 +341,85 @@ class MapArtworkCardTest {
     )
 
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_DETAILS).performClick()
+    composeTestRule.waitForIdle()
+
+    assertTrue(!wrongCallbackInvoked)
+    assertTrue(rightCallbackInvoked)
+  }
+
+  @Test
+  fun artworkCard_whenImageIsClicked_invokesCorrectCallback() {
+    var wrongCallbackInvoked = false
+    var rightCallbackInvoked = false
+
+    installFakeImageLoader(
+        FakeImageLoaderEngine.Builder().intercept(IMAGE_URL, FakeImage()).build()
+    )
+    setOverlay(
+        selectedArtwork = artwork(imageUrl = IMAGE_URL),
+        onNavigate = { wrongCallbackInvoked = true },
+        onClear = { wrongCallbackInvoked = true },
+        onRetryRoute = { wrongCallbackInvoked = true },
+        onDetailsButtonClicked = { rightCallbackInvoked = true },
+    )
+
+    composeTestRule.waitUntilFallbackDisappears(MapScreenTestTags.ARTWORK_CARD_IMAGE_FALLBACK)
+    composeTestRule
+        .onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_WRAPPER).performClick()
+    composeTestRule.waitForIdle()
+
+    assertTrue(!wrongCallbackInvoked)
+    assertTrue(rightCallbackInvoked)
+  }
+
+  @Test
+  fun artworkCard_whenFallbackImageIsClicked_invokesCorrectCallback() {
+    var wrongCallbackInvoked = false
+    var rightCallbackInvoked = false
+
+    var imageRequested = false
+    installFakeImageLoader(failingImageEngine(BROKEN_IMAGE_URL) { imageRequested = true })
+    setOverlay(
+        selectedArtwork = artwork(imageUrl = BROKEN_IMAGE_URL),
+        onNavigate = { wrongCallbackInvoked = true },
+        onClear = { wrongCallbackInvoked = true },
+        onRetryRoute = { wrongCallbackInvoked = true },
+        onDetailsButtonClicked = { rightCallbackInvoked = true },
+    )
+
+    composeTestRule.waitUntil(IMAGE_TIMEOUT_MS) { imageRequested }
+    composeTestRule.waitForIdle()
+    composeTestRule
+        .onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_FALLBACK, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_WRAPPER).performClick()
+    composeTestRule.waitForIdle()
+
+    assertTrue(!wrongCallbackInvoked)
+    assertTrue(rightCallbackInvoked)
+  }
+
+  @Test
+  fun artworkCard_whenPlaceholderImageIsClicked_invokesCorrectCallback() {
+    var wrongCallbackInvoked = false
+    var rightCallbackInvoked = false
+
+    setOverlay(
+        selectedArtwork = artwork(),
+        onNavigate = { wrongCallbackInvoked = true },
+        onClear = { wrongCallbackInvoked = true },
+        onRetryRoute = { wrongCallbackInvoked = true },
+        onDetailsButtonClicked = { rightCallbackInvoked = true },
+    )
+
+    composeTestRule
+        .onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER, useUnmergedTree = true)
+        .assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER_WRAPPER)
+        .performClick()
     composeTestRule.waitForIdle()
 
     assertTrue(!wrongCallbackInvoked)

@@ -5,6 +5,7 @@ package com.artista.artista.ui.map
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -155,11 +156,17 @@ object MapScreenTestTags {
   /** Tag identifying the selected artwork's image in the card. */
   const val ARTWORK_CARD_IMAGE = "map_artwork_card_image"
 
+  /** Tag identifying the clickable card wrapping the image. */
+  const val ARTWORK_CARD_IMAGE_WRAPPER = "map_artwork_card_image_wrapper"
+
   /** Tag identifying the fallback shown while an artwork image loads or fails. */
   const val ARTWORK_CARD_IMAGE_FALLBACK = "map_artwork_card_image_fallback"
 
   /** Tag identifying the compact placeholder shown when an artwork has no image URL. */
   const val ARTWORK_CARD_IMAGE_PLACEHOLDER = "map_artwork_card_image_placeholder"
+
+  /** Tag identifying the clickable card wrapping the placeholder image. */
+  const val ARTWORK_CARD_IMAGE_PLACEHOLDER_WRAPPER = "map_artwork_card_image_placeholder_wrapper"
 
   /** Tag identifying the send action on the selected-artwork card. */
   const val ARTWORK_CARD_SEND = "map_artwork_card_send"
@@ -899,21 +906,31 @@ private fun ArtworkCard(
     if (showImage) {
       Spacer(modifier = Modifier.height(Dimensions.mapArtworkCardImageSpacing))
       if (imageUrl == null) {
-        ArtworkCardEmptyImage()
+        Card(
+            modifier =
+                Modifier.testTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER_WRAPPER)
+                    .clickable(enabled = true) { onDetails() }
+        ) {
+          ArtworkCardEmptyImage()
+        }
       } else {
         Card(
-            modifier = Modifier.fillMaxWidth().height(Dimensions.mapArtworkCardImageHeight),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(Dimensions.mapArtworkCardImageHeight)
+                    .testTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_WRAPPER)
+                    .clickable(enabled = true) { onDetails() },
             colors =
                 CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
           ArtworkImage(
+              modifier = Modifier.fillMaxSize(),
               imageUrl = imageUrl,
               contentDescription =
                   stringResource(R.string.artwork_card_image_description, displayName),
               contentScale = ContentScale.Crop,
               imageTestTag = MapScreenTestTags.ARTWORK_CARD_IMAGE,
               fallbackTestTag = MapScreenTestTags.ARTWORK_CARD_IMAGE_FALLBACK,
-              modifier = Modifier.fillMaxSize(),
           )
         }
       }
