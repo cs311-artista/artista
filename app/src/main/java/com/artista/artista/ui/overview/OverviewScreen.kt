@@ -69,7 +69,10 @@ import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.mockArtworks
+import com.artista.artista.model.authentication.AuthRepository
+import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.location.UserLocationProvider
+import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.ui.artwork.ArtworkFilterDialog
 import com.artista.artista.ui.artwork.ArtworkListCard
 import com.artista.artista.ui.artwork.ArtworkTile
@@ -82,6 +85,8 @@ import com.artista.artista.ui.theme.Dimensions
 import com.artista.artista.ui.theme.OverviewPalette
 import com.artista.artista.ui.theme.SearchBarPalette
 import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Provides stable semantics tags for Overview screen UI tests.
@@ -136,14 +141,17 @@ fun OverviewScreen(
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageRes?.let { stringResource(it) }
   val saveErrorMessage = uiState.saveErrorMessageRes?.let { stringResource(it) }
+  val artistPreferenceErrorMessage =
+      uiState.artistPreferenceErrorMessageRes?.let { stringResource(it) }
   var locationAcquisitionRequested by remember { mutableStateOf(false) }
 
-  // Overview may stay in memory while the artwork screen changes saved-artwork storage. Reload
-  // saved IDs whenever Overview resumes so its bookmark icons reflect those external changes.
+  // Overview may stay in memory while other screens change saved artworks or artist preferences.
+  // Reload both sets whenever Overview resumes so the displayed state reflects those changes.
   DisposableEffect(lifecycleOwner, viewModel) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
         viewModel.refreshSavedArtworkIds()
+        viewModel.refreshSavedArtistIds()
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -173,6 +181,13 @@ fun OverviewScreen(
     saveErrorMessage?.let {
       Toast.makeText(context, it, Toast.LENGTH_LONG).show()
       viewModel.clearSaveErrorMessage()
+    }
+  }
+
+  LaunchedEffect(artistPreferenceErrorMessage) {
+    artistPreferenceErrorMessage?.let {
+      Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+      viewModel.clearArtistPreferenceError()
     }
   }
 
@@ -649,6 +664,16 @@ private const val EMPTY_NEARBY_KEY = "overview_empty_nearby"
 @Composable
 internal fun OverviewScreenPreview() {
   val locationClient = LocationServices.getFusedLocationProviderClient(LocalContext.current)
+  val previewAuthRepository =
+      object : AuthRepository {
+        override val authState: Flow<AuthUser?> = flowOf(null)
+
+        override suspend fun signIn(idToken: String): Result<AuthUser> =
+            Result.failure(UnsupportedOperationException("Sign-in is not available in previews"))
+
+        override suspend fun signOut(): Result<Unit> = Result.success(Unit)
+      }
+
   val viewModel = remember {
     val repository = ArtworkRepositoryLocal()
     mockArtworks.forEach { repository.putArtworkInRepositoryUnsavedSection(it) }
@@ -656,6 +681,8 @@ internal fun OverviewScreenPreview() {
         repository,
         repository,
         UserLocationProvider(locationClient),
+        previewAuthRepository,
+        UserRepositoryLocal(),
     )
   }
   ArtistaTheme { OverviewScreen(viewModel = viewModel) }

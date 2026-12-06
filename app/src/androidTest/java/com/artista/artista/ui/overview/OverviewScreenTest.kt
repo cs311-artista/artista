@@ -31,9 +31,11 @@ import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.failingWikiDataRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
+import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.ui.artwork.ArtworkFilterTestTags
 import com.artista.artista.ui.artwork.ArtworkListCardTestTags
 import com.artista.artista.ui.artwork.ArtworkTileTestTags
@@ -144,6 +146,8 @@ class OverviewScreenTest {
             repository,
             repository,
             FakeLocationProvider(providedLocation = userLocation),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     setOverviewContent(viewModel)
@@ -198,6 +202,8 @@ class OverviewScreenTest {
             failingWikiDataRepository(),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
 
     setOverviewContent(viewModel, onSavedArtworksClick = { savedArtworksRequested = true })
@@ -268,7 +274,14 @@ class OverviewScreenTest {
     val artwork = artwork(name = "The Starry Night", artistName = "Vincent van Gogh").copy(uid = "")
     val repository = ArtworkRepositoryLocal()
     repository.putArtworkInRepositoryUnsavedSection(artwork)
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     setOverviewContent(viewModel)
 
@@ -307,7 +320,14 @@ class OverviewScreenTest {
   fun overviewScreen_searchBarClick_invokesSearchCallback() {
     var searchRequested = false
     val repository = ArtworkRepositoryLocal()
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     setOverviewContent(viewModel, onSearchClick = { searchRequested = true })
 
@@ -322,7 +342,14 @@ class OverviewScreenTest {
     val artwork = artwork(name = "The Starry Night", artistName = "Vincent van Gogh")
     val repository = ArtworkRepositoryLocal()
     repository.putArtworkInRepositoryUnsavedSection(artwork)
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     setOverviewContent(viewModel)
 
@@ -453,7 +480,14 @@ class OverviewScreenTest {
   ) {
     val repository = ArtworkRepositoryLocal()
     artworks.forEach { repository.putArtworkInRepositoryUnsavedSection(it) }
-    val viewModel = OverviewViewModel(repository, repository, FakeLocationProvider())
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            FakeUserRepository(),
+        )
 
     setOverviewContent(viewModel, onMapClick = onMapClick, onTabSelected = onTabSelected)
   }

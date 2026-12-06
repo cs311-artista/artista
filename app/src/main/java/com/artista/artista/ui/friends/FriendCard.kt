@@ -1,6 +1,12 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.friends
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -33,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -64,6 +71,8 @@ typealias FriendCardAction = @Composable () -> Unit
  * @param modifier modifier applied to the card, e.g. to give each card of a list its own test tag.
  * @param action content of the corner slot, sized [Dimensions.friendCardActionSize], or null for no
  *   action. Use one of [FriendCardActions], so that the same action looks the same everywhere.
+ * @param cardSemantics extra semantics of the picture and name, which screen readers read as one
+ *   item, e.g. accessibility actions offered on every card of a list.
  * @author hixeum
  */
 @Composable
@@ -72,6 +81,7 @@ fun FriendCard(
     photoUrl: String?,
     modifier: Modifier = Modifier,
     action: FriendCardAction? = null,
+    cardSemantics: SemanticsPropertyReceiver.() -> Unit = {},
 ) {
   val displayedName = displayedName(name)
   val actionOverhang = actionSlotOverhang()
@@ -82,7 +92,7 @@ fun FriendCard(
             Modifier.fillMaxWidth()
                 .padding(top = actionOverhang, end = actionOverhang)
                 // Picture and name are read as one item; the action stays a separate button.
-                .semantics(mergeDescendants = true) {}
+                .semantics(mergeDescendants = true, properties = cardSemantics)
                 .testTag(FriendCardTestTags.CARD),
         shape = RoundedCornerShape(Dimensions.cornerRadiusMedium),
         color = MaterialTheme.colorScheme.surface,
@@ -126,21 +136,36 @@ fun FriendCard(
         )
       }
     }
-    if (action != null) {
-      // A button bigger than the slot, such as an IconButton with its 48dp touch target, is still
-      // drawn at the slot size; its touch area extends beyond it, so it stays easy to tap.
-      Box(
-          modifier =
-              Modifier.align(Alignment.TopEnd)
-                  .size(Dimensions.friendCardActionSize)
-                  // Opaque backdrop in the card's color: icons with see-through parts, such as the
-                  // plus cut out of AddCircle, would otherwise let the border show through them.
-                  .clip(CircleShape)
-                  .background(MaterialTheme.colorScheme.surface)
-                  .testTag(FriendCardTestTags.ACTION),
-          contentAlignment = Alignment.Center,
-      ) {
-        action()
+    // The slot grows in and shrinks away rather than popping, e.g. when edit mode starts or ends,
+    // or once a user is added. AnimatedContent keeps showing the old action while it shrinks away,
+    // which a plain check of the current action could not do.
+    AnimatedContent(
+        targetState = action,
+        modifier = Modifier.align(Alignment.TopEnd),
+        transitionSpec = {
+          (fadeIn() + scaleIn()) togetherWith (fadeOut() + scaleOut()) using null
+        },
+        // Only appearing and disappearing animate: a new action replacing another, e.g. the same
+        // button rebuilt on recomposition, is shown at once.
+        contentKey = { it != null },
+        label = "friendCardAction",
+    ) { shownAction ->
+      if (shownAction != null) {
+        // A button bigger than the slot, such as an IconButton with its 48dp touch target, is still
+        // drawn at the slot size; its touch area extends beyond it, so it stays easy to tap.
+        Box(
+            modifier =
+                Modifier.size(Dimensions.friendCardActionSize)
+                    // Opaque backdrop in the card's color: icons with see-through parts, such as
+                    // the
+                    // plus cut out of AddCircle, would otherwise let the border show through them.
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .testTag(FriendCardTestTags.ACTION),
+            contentAlignment = Alignment.Center,
+        ) {
+          shownAction()
+        }
       }
     }
   }
@@ -218,14 +243,15 @@ object FriendCardActions {
 }
 
 /**
- * Name shown for a user, shared by the card and its actions so that both name the user the same
- * way. A blank name carries no information, as on the profile screen.
+ * Name shown for a user, shared by the card, its actions and the screens talking about the user, so
+ * that all name the user the same way. A blank name carries no information, as on the profile
+ * screen.
  *
  * @param name the user's name, or null when they have not chosen one
  * @return the name, or a generic label when it is missing or blank
  */
 @Composable
-private fun displayedName(name: String?): String =
+internal fun displayedName(name: String?): String =
     name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.friend_card_unnamed)
 
 /**

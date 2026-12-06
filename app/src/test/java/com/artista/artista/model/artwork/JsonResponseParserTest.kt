@@ -368,6 +368,8 @@ class JsonResponseParserTest {
    * @param uid Wikidata id of the artwork, e.g. `Q12418`
    * @param name label of the artwork
    * @param image raw Commons link of its image, or null when the row carries none
+   * @param artistQid Wikidata id of its artist, or null when the row carries none
+   * @param artistName label of its artist, or null when the row carries none
    * @param locationLabel label of its location, or null when the row carries none
    * @param locationCoordinates WKT coordinates of its location, or null when the row carries none
    * @return the bindings of the row, as binding name to value
@@ -377,12 +379,16 @@ class JsonResponseParserTest {
       uid: String,
       name: String,
       image: String? = null,
+      artistQid: String? = null,
+      artistName: String? = null,
       locationLabel: String? = null,
       locationCoordinates: String? = null,
   ): Map<String, String> = buildMap {
     put("item", "http://www.wikidata.org/entity/$uid")
     put("itemLabel", name)
     image?.let { put("image", it) }
+    artistQid?.let { put("artist", "http://www.wikidata.org/entity/$it") }
+    artistName?.let { put("artistLabel", it) }
     locationLabel?.let { put("locationLabel", it) }
     locationCoordinates?.let { put("locationCoordinates", it) }
   }
@@ -422,7 +428,7 @@ class JsonResponseParserTest {
     assertEquals("Q12418", artwork.uid)
     assertEquals("Mona Lisa", artwork.name)
     assertEquals("Leonardo da Vinci", artwork.artist?.name)
-    assertEquals("uid-Leonardo da Vinci", artwork.artist?.uid)
+    assertEquals("Q452119", artwork.artist?.uid)
     assertEquals("oil painting by Leonardo da Vinci in the Louvre, Paris", artwork.description)
     assertEquals(Date.from(Instant.parse("1503-01-01T00:00:00Z")), artwork.conceptionDate)
     assertEquals("Department of Paintings of the Louvre", artwork.museum)
@@ -432,6 +438,24 @@ class JsonResponseParserTest {
     assertEquals(53.4, artwork.dimension?.width ?: 0.0, 0.01)
     assertEquals(79.4, artwork.dimension?.height ?: 0.0, 0.01)
     assertEquals(MONA_LISA_IMAGE_URL, artwork.imageUrl)
+  }
+
+  /** Checks that an artist with a malformed Wikidata item id is omitted from its artwork. */
+  @Test
+  fun parseArtworkResults_ignoresArtistWithInvalidItemId() {
+    val response =
+        sparqlResponse(
+            artworkRow(
+                uid = "Q12418",
+                name = "Mona Lisa",
+                artistQid = "not-a-wikidata-item",
+                artistName = "Leonardo da Vinci",
+            )
+        )
+
+    val artwork = parser.parseArtworkResults(response).single()
+
+    assertNull(artwork.artist)
   }
 
   /**
@@ -454,7 +478,7 @@ class JsonResponseParserTest {
     assertEquals("Q12418", artwork.uid)
     assertEquals("Mona Lisa", artwork.name)
     assertEquals("Leonardo da Vinci", artwork.artist?.name)
-    assertEquals("uid-Leonardo da Vinci", artwork.artist?.uid)
+    assertEquals("Q452119", artwork.artist?.uid)
     assertEquals("oil painting by Leonardo da Vinci in the Louvre, Paris", artwork.description)
     assertEquals(Date.from(Instant.parse("1503-01-01T00:00:00Z")), artwork.conceptionDate)
     assertEquals("Department of Paintings of the Louvre", artwork.museum)

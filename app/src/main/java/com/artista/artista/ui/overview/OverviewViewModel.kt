@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.artista.artista.model.artist.ArtistId
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkFilter
 import com.artista.artista.model.artwork.ArtworkId
@@ -17,9 +18,15 @@ import com.artista.artista.model.artwork.applyFilter
 import com.artista.artista.model.artwork.artistOptions
 import com.artista.artista.model.artwork.locationOptions
 import com.artista.artista.model.artwork.museumOptions
+import com.artista.artista.model.authentication.AuthRepository
+import com.artista.artista.model.authentication.AuthUser
+import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserId
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
@@ -29,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * How the Overview screen lays out nearby artworks.
@@ -48,6 +56,7 @@ enum class OverviewDisplayMode {
  *
  * @property artworks nearby artwork entries excluding those in [closeSavedArtworks]
  * @property savedArtworkIds identifiers of artworks saved by the user
+ * @property savedArtistIds identifiers of artists saved by the user
  * @property remoteArtworkSearchRadiusKm the search radius used in which artworks should be fetched
  *   from the remote repository.
  * @property closeSavedArtworks saved artworks within
@@ -63,12 +72,15 @@ enum class OverviewDisplayMode {
  * @property errorMessageRes localized error resource, or null when there is no error
  * @property saveErrorMessageRes localized save-operation error resource, or null when there is no
  *   error
+ * @property artistPreferenceErrorMessageRes localized saved-artist load error, or null when there
+ *   is no error
  * @property isLoading whether the nearby artworks are being loaded while none is loaded yet
  * @author patrickmcdan, hixeum, Timz3rr
  */
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
     val savedArtworkIds: Set<ArtworkId> = emptySet(),
+    val savedArtistIds: Set<ArtistId> = emptySet(),
     val remoteArtworkSearchRadiusKm: Double? = null,
     val closeSavedArtworks: List<Artwork> = emptyList(),
     val displayMode: OverviewDisplayMode = OverviewDisplayMode.GRID,
@@ -80,6 +92,7 @@ data class OverviewUiState(
     val userLocation: UserLocation? = null,
     @param:StringRes val errorMessageRes: Int? = null,
     @param:StringRes val saveErrorMessageRes: Int? = null,
+    @param:StringRes val artistPreferenceErrorMessageRes: Int? = null,
     val isLoading: Boolean = false,
 )
 
@@ -90,17 +103,24 @@ data class OverviewUiState(
  *
  * @param artworkRepository repository used to load the artwork entries
  * @param savedArtworksRepository repository used to load and update saved artworks
+ * @param locationProvider provider used to obtain the user's location
+ * @param authRepository repository used to observe the current user
+ * @param userRepository repository used to load saved artist preferences
  * @author patrickmcdan, hixeum
  */
 class OverviewViewModel(
     private val artworkRepository: WikiDataRepository,
     private val savedArtworksRepository: SavedArtworksRepository,
     private val locationProvider: LocationProvider,
+    private val authRepository: AuthRepository,
+    private val userRepository: UserRepository,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(OverviewUiState())
   private var allArtworks: List<Artwork> = emptyList()
   private var savedArtworks: List<Artwork> = emptyList()
+  private var signedInUid: UserId? = null
+  private var savedArtistLoadJob: Job? = null
 
   val uiState: StateFlow<OverviewUiState> = _uiState.asStateFlow()
 
@@ -110,6 +130,85 @@ class OverviewViewModel(
 
   init {
     refreshUiState()
+    viewModelScope.launch { authRepository.authState.collect(::onAuthStateChanged) }
+  }
+
+  private fun onAuthStateChanged(authUser: AuthUser?) {
+    val uid = authUser?.uid
+    if (signedInUid == uid) return
+
+    savedArtistLoadJob?.cancel()
+    signedInUid = uid
+    _uiState.update { state ->
+      val (artworks, closeSavedArtworks) =
+          artworkSections(state.userLocation, state.activeFilter, emptySet())
+      state.copy(
+          savedArtistIds = emptySet(),
+          artworks = artworks,
+          artistPreferenceErrorMessageRes = null,
+      )
+    }
+    uid?.let(::loadSavedArtistIds)
+  }
+
+  /**
+   * Loads the saved artist IDs of [uid] and applies them to the UI state.
+   *
+   * Cancels any load that is still running before starting a new one. The result is dropped if the
+   * signed-in user is no longer [uid] when the load finishes.
+   *
+   * @param uid the user whose saved artists should be loaded
+   */
+  private fun loadSavedArtistIds(uid: UserId) {
+    savedArtistLoadJob?.cancel()
+    savedArtistLoadJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              if (signedInUid == uid) {
+                _uiState.update { it.copy(artistPreferenceErrorMessageRes = error.toMessageRes()) }
+              }
+            },
+        ) {
+          val savedArtistIds = findUser(userRepository, uid)?.preference?.artists.orEmpty().toSet()
+          if (signedInUid == uid) {
+            _uiState.update { state ->
+              val (artworks, closeSavedArtworks) =
+                  artworkSections(state.userLocation, state.activeFilter, savedArtistIds)
+              state.copy(
+                  savedArtistIds = savedArtistIds,
+                  artworks = artworks,
+                  artistPreferenceErrorMessageRes = null,
+              )
+            }
+          }
+        }
+  }
+
+  private suspend fun findUser(repository: UserRepository, uid: UserId): User? =
+      try {
+        repository.getUser(uid)
+      } catch (_: AppException.NotFound) {
+        null
+      }
+
+  /**
+   * Reloads the signed-in user's saved artists so Overview reflects preference changes made on
+   * another screen.
+   *
+   * @author IJJA3141
+   */
+  fun refreshSavedArtistIds() {
+    signedInUid?.let(::loadSavedArtistIds)
+  }
+
+  /**
+   * Clears the saved-artist preference error after the UI has shown it.
+   *
+   * @author IJJA3141
+   */
+  fun clearArtistPreferenceError() {
+    _uiState.update { it.copy(artistPreferenceErrorMessageRes = null) }
   }
 
   /**
@@ -156,7 +255,8 @@ class OverviewViewModel(
           val displayableArtworks = filterArtworksWithImages(loadedArtworks)
           _uiState.update { current ->
             val activeFilter = current.activeFilter
-            val (artworks, closeSavedArtworks) = artworkSections(userLocation, activeFilter)
+            val (artworks, closeSavedArtworks) =
+                artworkSections(userLocation, activeFilter, current.savedArtistIds)
             current.copy(
                 artworks = artworks,
                 savedArtworkIds = savedArtworks.map { it.uid }.toSet(),
@@ -190,7 +290,8 @@ class OverviewViewModel(
       loadJob?.join()
       savedArtworks = savedArtworksRepository.getSavedArtworks()
       _uiState.update { state ->
-        val (artworks, closeSavedArtworks) = artworkSections(state.userLocation, state.activeFilter)
+        val (artworks, closeSavedArtworks) =
+            artworkSections(state.userLocation, state.activeFilter, state.savedArtistIds)
         state.copy(
             savedArtworkIds = savedArtworks.map { it.uid }.toSet(),
             artworks = artworks,
@@ -266,7 +367,8 @@ class OverviewViewModel(
    */
   fun applyFilter(filter: ArtworkFilter) {
     _uiState.update { state ->
-      val (artworks, closeSavedArtworks) = artworkSections(state.userLocation, filter)
+      val (artworks, closeSavedArtworks) =
+          artworkSections(state.userLocation, filter, state.savedArtistIds)
       state.copy(
           activeFilter = filter,
           artworks = artworks,
@@ -324,22 +426,58 @@ class OverviewViewModel(
         .applyFilter(filter)
   }
 
-  /** Builds the nearby list and the close saved row, leaving the row's artworks out of the list. */
+  /**
+   * Builds the nearby list and the close saved row, leaving the row's artworks out of the list. The
+   * nearby list shows artworks by saved artists first, then the nearest ones.
+   */
   private fun artworkSections(
       userLocation: UserLocation?,
       filter: ArtworkFilter,
+      savedArtistIds: Set<ArtistId>,
   ): Pair<List<Artwork>, List<Artwork>> {
     val closeSavedArtworks = closeSavedArtworks(userLocation, filter)
     val closeSavedArtworkIds = closeSavedArtworks.mapTo(mutableSetOf()) { it.uid }
     val nearbyArtworks =
-        filterArtworksWithImages(allArtworks).applyFilter(filter).filterNot {
-          it.uid in closeSavedArtworkIds
-        }
+        sortedArtworks(
+            filterArtworksWithImages(allArtworks).applyFilter(filter).filterNot {
+              it.uid in closeSavedArtworkIds
+            },
+            userLocation,
+            savedArtistIds,
+        )
     return nearbyArtworks to closeSavedArtworks
   }
 
   private fun filterArtworksWithImages(artworks: List<Artwork>): List<Artwork> = artworks.filter {
     !it.imageUrl.isNullOrBlank()
+  }
+
+  /**
+   * Orders saved-artist matches before other artworks, then orders each group by distance.
+   *
+   * @param artworks artworks to order
+   * @param userLocation location used to calculate distances, or null when it is unknown
+   * @param artistIds artist IDs to prioritize; defaults to the current saved preferences
+   * @return artworks with saved-artist matches first and nearest located artworks first
+   * @author IJJA3141
+   */
+  private fun sortedArtworks(
+      artworks: List<Artwork>,
+      userLocation: UserLocation?,
+      artistIds: Set<ArtistId> = _uiState.value.savedArtistIds,
+  ): List<Artwork> {
+    val user = userLocation?.let { Coordinate(latitude = it.latitude, longitude = it.longitude) }
+    return artworks.sortedWith(
+        compareBy<Artwork> { if (it.artist?.uid in artistIds) 0 else 1 }
+            .thenBy { artwork ->
+              val location = artwork.location ?: return@thenBy Double.POSITIVE_INFINITY
+              val userCoordinate = user ?: return@thenBy Double.POSITIVE_INFINITY
+              distanceMeters(
+                  userCoordinate,
+                  Coordinate(latitude = location.latitude, longitude = location.longitude),
+              )
+            }
+    )
   }
 
   /**
@@ -371,6 +509,9 @@ class OverviewViewModel(
      *
      * @param repository repository used to load nearby artworks
      * @param savedArtworksRepository repository used to access saved artworks
+     * @param locationClient provider used to obtain the user's location
+     * @param authRepository repository used to observe the current user
+     * @param userRepository repository used to load saved artist preferences
      * @return factory that creates [OverviewViewModel] instances
      * @author patrickmcdan
      */
@@ -378,12 +519,21 @@ class OverviewViewModel(
         repository: WikiDataRepository,
         savedArtworksRepository: SavedArtworksRepository,
         locationClient: LocationProvider,
+        authRepository: AuthRepository,
+        userRepository: UserRepository,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
           override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(OverviewViewModel::class.java)) {
-              return OverviewViewModel(repository, savedArtworksRepository, locationClient) as T
+              return OverviewViewModel(
+                  repository,
+                  savedArtworksRepository,
+                  locationClient,
+                  authRepository,
+                  userRepository,
+              )
+                  as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
           }
