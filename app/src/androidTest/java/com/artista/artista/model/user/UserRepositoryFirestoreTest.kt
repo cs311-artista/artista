@@ -320,6 +320,22 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
     }
   }
 
+  /**
+   * Checks that adding a notification target to a missing profile creates it, as the rules allow.
+   */
+  @Test
+  fun addNotifyingArtwork_whenProfileIsMissing_createsProfileWithArtwork() = runTest {
+    repository.addNotifyingArtwork(testUserId, "artwork-1")
+
+    assertEquals(
+        User(
+            uid = testUserId,
+            preference = UserPreference(notifyingArtworks = listOf("artwork-1")),
+        ),
+        repository.getUser(testUserId),
+    )
+  }
+
   /** Checks that removal changes only notification targets on an existing profile. */
   @Test
   fun removeNotifyingArtwork_removesArtworkAndPreservesOtherProfileFields() = runTest {
