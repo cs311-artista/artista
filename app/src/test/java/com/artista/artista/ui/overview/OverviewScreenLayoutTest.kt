@@ -19,7 +19,6 @@ import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkFilter
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.ArtworkType
-import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.error.AppException
@@ -155,15 +154,12 @@ class OverviewScreenLayoutTest {
   @Test
   fun overviewScreen_whenCloseSavedArtworksLoadLast_staysScrolledToTop() {
     val closeSaved = artwork("close", "Fontaine Jo Siffert", "Jean Tinguely").locatedAt(USER)
-    val savedGate = CompletableDeferred<Unit>()
-    setOverviewContent(
-        nearby = manyNearbyArtworks(),
-        saved = listOf(closeSaved),
-        savedGate = savedGate,
-    )
+    val viewModel = setOverviewContent(nearby = manyNearbyArtworks())
     composeTestRule.onNodeWithTag(OverviewTestTags.NEARBY_ARTWORKS_TITLE).assertIsDisplayed()
 
-    savedGate.complete(Unit)
+    viewModel.toggleSavedArtwork(closeSaved)
+    composeTestRule.waitForIdle()
+    viewModel.refreshSavedArtworkIds()
     composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag(OverviewTestTags.CLOSE_SAVED_ARTWORKS).assertIsDisplayed()
@@ -174,14 +170,14 @@ class OverviewScreenLayoutTest {
   fun overviewScreen_whenCloseSavedArtworksLoadAfterScrolling_keepsScrollPosition() {
     val closeSaved = artwork("close", "Fontaine Jo Siffert", "Jean Tinguely").locatedAt(USER)
     val nearby = manyNearbyArtworks()
-    val savedGate = CompletableDeferred<Unit>()
-    val viewModel =
-        setOverviewContent(nearby = nearby, saved = listOf(closeSaved), savedGate = savedGate)
+    val viewModel = setOverviewContent(nearby = nearby)
     composeTestRule
         .onNodeWithTag(OverviewTestTags.ARTWORK_LIST)
         .performScrollToNode(hasText(checkNotNull(nearby.last().name)))
 
-    savedGate.complete(Unit)
+    viewModel.toggleSavedArtwork(closeSaved)
+    composeTestRule.waitForIdle()
+    viewModel.refreshSavedArtworkIds()
     composeTestRule.waitForIdle()
 
     // Without it, the assertions below would also pass if the close saved artworks never loaded.
@@ -190,16 +186,24 @@ class OverviewScreenLayoutTest {
     composeTestRule.onNodeWithText(checkNotNull(nearby.last().name)).assertIsDisplayed()
   }
 
-  /** Checks that saving a close artwork from the grid shows it in the close row right away. */
+  /** Checks that saving a close artwork leaves it in the grid until the next reload. */
   @Test
-  fun overviewScreen_savingCloseArtwork_showsItInCloseSavedRow() {
+  fun overviewScreen_savingCloseArtwork_keepsItInGridUntilReload() {
     val closeNearby = artwork("close", "Fontaine Jo Siffert", "Jean Tinguely").locatedAt(USER)
-    setOverviewContent(nearby = listOf(closeNearby))
+    val viewModel = setOverviewContent(nearby = listOf(closeNearby))
     composeTestRule.onNodeWithTag(OverviewTestTags.CLOSE_SAVED_ARTWORKS).assertDoesNotExist()
 
     composeTestRule.onNodeWithTag(ArtworkTileTestTags.saveButton(closeNearby)).performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.CLOSE_SAVED_ARTWORKS).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(OverviewTestTags.ARTWORK_ITEM).assertIsDisplayed()
+
+    viewModel.refreshSavedArtworkIds()
+    composeTestRule.waitForIdle()
 
     composeTestRule.onNodeWithTag(OverviewTestTags.CLOSE_SAVED_ARTWORKS).assertIsDisplayed()
+    composeTestRule.onAllNodesWithTag(OverviewTestTags.ARTWORK_ITEM).assertCountEquals(0)
     composeTestRule
         .onAllNodesWithTag(OverviewTestTags.CLOSE_SAVED_ARTWORK_ITEM)
         .assertCountEquals(1)
@@ -341,8 +345,6 @@ class OverviewScreenLayoutTest {
    * @param nearby artworks returned as nearby artworks
    * @param saved artworks already saved by the user
    * @param onArtworkClick called when an artwork is opened
-   * @param savedGate when given, saved artworks are only returned once it completes, to load them
-   *   after the nearby artworks
    * @param nearbyGate when given, nearby artworks are only returned once it completes, and the load
    *   fails if it completes exceptionally
    * @return the ViewModel driving the displayed screen
@@ -352,19 +354,11 @@ class OverviewScreenLayoutTest {
       saved: List<Artwork> = emptyList(),
       onArtworkClick: (Artwork) -> Unit = {},
       onSavedArtworksClick: () -> Unit = {},
-      savedGate: CompletableDeferred<Unit>? = null,
       nearbyGate: CompletableDeferred<Unit>? = null,
   ): OverviewViewModel {
     val repository = ArtworkRepositoryLocal()
     nearby.forEach { repository.putArtworkInRepositoryUnsavedSection(it) }
     runBlocking { saved.forEach { repository.saveArtwork(it) } }
-    val savedRepository =
-        object : SavedArtworksRepository by repository {
-          override suspend fun getSavedArtworks(): List<Artwork> {
-            savedGate?.await()
-            return repository.getSavedArtworks()
-          }
-        }
     val nearbyRepository =
         object : WikiDataRepository by repository {
           override suspend fun getArtworksNearLocation(
@@ -379,7 +373,7 @@ class OverviewScreenLayoutTest {
     val viewModel =
         OverviewViewModel(
             nearbyRepository,
-            savedRepository,
+            repository,
             FakeLocationProvider(providedLocation = USER),
         )
     composeTestRule.setContent {

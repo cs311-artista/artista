@@ -487,7 +487,25 @@ class OverviewScreenViewModelTest {
     assertTrue(artwork.uid in viewModel.uiState.value.savedArtworkIds)
   }
 
-  /** Verifies repository failures while refreshing saved IDs are exposed and can be cleared. */
+  /** Verifies that a failure to read the saved artworks fails the load. */
+  @Test
+  fun overviewViewModel_whenSavedArtworksCannotBeRead_exposesLoadError() = runTest {
+    val savedRepository =
+        object : SavedArtworksRepository by ArtworkRepositoryLocal() {
+          override suspend fun getSavedArtworks(): List<Artwork> = throw AppException.Network()
+        }
+    val viewModel =
+        OverviewViewModel(ArtworkRepositoryLocal(), savedRepository, FakeLocationProvider())
+
+    advanceUntilIdle()
+
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageRes)
+    assertFalse(viewModel.uiState.value.isLoading)
+  }
+
+  /**
+   * Verifies repository failures while refreshing saved artworks are exposed and can be cleared.
+   */
   @Test
   fun overviewViewModel_whenSavedArtworkRefreshFails_exposesAndClearsError() = runTest {
     val savedRepository =
@@ -496,7 +514,9 @@ class OverviewScreenViewModelTest {
         }
     val viewModel =
         OverviewViewModel(ArtworkRepositoryLocal(), savedRepository, FakeLocationProvider())
+    advanceUntilIdle()
 
+    viewModel.refreshSavedArtworkIds()
     advanceUntilIdle()
 
     assertEquals(R.string.error_network, viewModel.uiState.value.saveErrorMessageRes)
@@ -707,11 +727,12 @@ class OverviewScreenViewModelTest {
     val vanGogh = artworkAt("Starry", latitudeOffset = 0.001, artistName = "Vincent van Gogh")
     val vermeer = artworkAt("Pearl", latitudeOffset = 0.001, artistName = "Johannes Vermeer")
     val savedRepository = ArtworkRepositoryLocal()
+    val nearbyRepository = nearbyRepository(listOf(vanGogh, vermeer))
     savedRepository.saveArtwork(vanGogh)
     savedRepository.saveArtwork(vermeer)
     val viewModel =
         OverviewViewModel(
-            ArtworkRepositoryLocal(),
+            nearbyRepository,
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
         )
@@ -726,75 +747,175 @@ class OverviewScreenViewModelTest {
     assertEquals(2, viewModel.uiState.value.closeSavedArtworks.size)
   }
 
+  /** Verifies that a saved, nearby artwork appears only in the close saved row. */
+  @Test
+  fun overviewViewModel_loadsSavedNearbyArtwork_onlyInCloseRow() = runTest {
+    val close = artworkAt("Near", latitudeOffset = 0.001)
+    val savedRepository = ArtworkRepositoryLocal()
+    savedRepository.saveArtwork(close)
+    val viewModel =
+        OverviewViewModel(
+            nearbyRepository(listOf(close)),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
+
+    advanceUntilIdle()
+
+    assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+  }
+
   /** Verifies that an artwork saved elsewhere appears among the close ones after a refresh. */
   @Test
   fun overviewViewModel_refreshSavedArtworkIds_updatesCloseSavedArtworks() = runTest {
     val close = artworkAt("Near", latitudeOffset = 0.001)
-    val repository = ArtworkRepositoryLocal()
+    val savedRepository = ArtworkRepositoryLocal()
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            nearbyRepository(listOf(close)),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
 
     advanceUntilIdle()
     assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
+    assertEquals(listOf(close), viewModel.uiState.value.artworks)
 
-    repository.saveArtwork(close)
+    savedRepository.saveArtwork(close)
     viewModel.refreshSavedArtworkIds()
     advanceUntilIdle()
 
     assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
   }
 
-  /** Verifies that saving a close artwork from Overview highlights it right away. */
+  /** Verifies that saving a nearby artwork leaves it in place until the next refresh. */
   @Test
-  fun toggleSavedArtwork_whenSavingCloseArtwork_addsItToCloseSavedArtworks() = runTest {
+  fun overviewViewModel_savingNearbyArtwork_keepsItNearbyUntilReload() = runTest {
     val close = artworkAt("Near", latitudeOffset = 0.001)
-    val repository = ArtworkRepositoryLocal()
+    val savedRepository = ArtworkRepositoryLocal()
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            nearbyRepository(listOf(close)),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
+
+    advanceUntilIdle()
+    assertEquals(listOf(close), viewModel.uiState.value.artworks)
+
+    viewModel.toggleSavedArtwork(close)
+    advanceUntilIdle()
+
+    assertTrue(close.uid in viewModel.uiState.value.savedArtworkIds)
+    assertEquals(listOf(close), viewModel.uiState.value.artworks)
+    assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
+
+    viewModel.refreshUiState()
+    advanceUntilIdle()
+
+    assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+  }
+
+  /** Verifies filtering does not move a newly saved nearby artwork before a refresh. */
+  @Test
+  fun overviewViewModel_savingNearbyArtwork_applyFilterAndClearKeepItNearbyUntilReload() = runTest {
+    val close = artworkAt("Near", latitudeOffset = 0.001, artistName = "Vincent van Gogh")
+    val savedRepository = ArtworkRepositoryLocal()
+    val viewModel =
+        OverviewViewModel(
+            nearbyRepository(listOf(close)),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
     advanceUntilIdle()
 
     viewModel.toggleSavedArtwork(close)
-
-    // Checked before the repository write completes: the row follows the bookmark optimistically.
-    assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
     advanceUntilIdle()
-    assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
+    viewModel.applyFilter(ArtworkFilter(artists = setOf("Vincent van Gogh")))
+    assertEquals(listOf(close), viewModel.uiState.value.artworks)
+    assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
+
+    viewModel.clearFilter()
+
+    assertEquals(listOf(close), viewModel.uiState.value.artworks)
+    assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
   }
 
-  /** Verifies that saving a far artwork from Overview does not highlight it. */
+  /** Verifies a saved artwork outside the close radius remains in nearby artworks. */
   @Test
-  fun toggleSavedArtwork_whenSavingFarArtwork_keepsCloseSavedArtworksEmpty() = runTest {
+  fun overviewViewModel_savedNearbyArtworkOutsideCloseRadius_staysInNearbyList() = runTest {
     val far = artworkAt("Far", latitudeOffset = FAR_LATITUDE_OFFSET)
-    val repository = ArtworkRepositoryLocal()
+    val savedRepository = ArtworkRepositoryLocal()
+    savedRepository.saveArtwork(far)
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
-    advanceUntilIdle()
-
-    viewModel.toggleSavedArtwork(far)
+        OverviewViewModel(
+            nearbyRepository(listOf(far)),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
     advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
+    assertEquals(listOf(far), viewModel.uiState.value.artworks)
   }
 
-  /** Verifies that unsaving a close artwork removes it from the highlighted ones right away. */
+  /** Verifies that unsaving a close artwork leaves it in the row until the next refresh. */
   @Test
-  fun toggleSavedArtwork_whenUnsavingCloseArtwork_removesItFromCloseSavedArtworks() = runTest {
+  fun overviewViewModel_unsavingCloseArtwork_keepsItInRowUntilReload() = runTest {
     val close = artworkAt("Near", latitudeOffset = 0.001)
-    val repository = ArtworkRepositoryLocal()
-    repository.saveArtwork(close)
+    val savedRepository = ArtworkRepositoryLocal()
+    savedRepository.saveArtwork(close)
     val viewModel =
-        OverviewViewModel(repository, repository, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            nearbyRepository(listOf(close)),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
+
     advanceUntilIdle()
     assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
 
     viewModel.toggleSavedArtwork(close)
+    advanceUntilIdle()
+
+    assertTrue(close.uid !in viewModel.uiState.value.savedArtworkIds)
+    assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+
+    viewModel.refreshUiState()
+    advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
+    assertEquals(listOf(close), viewModel.uiState.value.artworks)
   }
 
-  /** Verifies that a failed save of a close artwork removes it again from the highlighted ones. */
+  /** Verifies that all nearby artworks are removed when they are in the close saved row. */
   @Test
-  fun toggleSavedArtwork_whenSavingCloseArtworkFails_rollsBackCloseSavedArtworks() = runTest {
+  fun overviewViewModel_allNearbyArtworksSaved_leavesNearbyListEmpty() = runTest {
+    val nearest = artworkAt("Nearest", latitudeOffset = 0.0001)
+    val near = artworkAt("Near", latitudeOffset = 0.001)
+    val savedRepository = ArtworkRepositoryLocal()
+    listOf(nearest, near).forEach { savedRepository.saveArtwork(it) }
+    val viewModel =
+        OverviewViewModel(
+            nearbyRepository(listOf(nearest, near)),
+            savedRepository,
+            FakeLocationProvider(providedLocation = USER),
+        )
+
+    advanceUntilIdle()
+
+    assertEquals(listOf(nearest, near), viewModel.uiState.value.closeSavedArtworks)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+  }
+
+  /** Verifies that a failed save restores the icon without changing either section. */
+  @Test
+  fun toggleSavedArtwork_whenSavingFails_rollsBackIconAndKeepsSections() = runTest {
     val close = artworkAt("Near", latitudeOffset = 0.001)
     val repository = ArtworkRepositoryLocal()
     val failingSaves =
@@ -802,13 +923,19 @@ class OverviewScreenViewModelTest {
           override suspend fun saveArtwork(artwork: Artwork) = throw AppException.Network()
         }
     val viewModel =
-        OverviewViewModel(repository, failingSaves, FakeLocationProvider(providedLocation = USER))
+        OverviewViewModel(
+            nearbyRepository(listOf(close)),
+            failingSaves,
+            FakeLocationProvider(providedLocation = USER),
+        )
     advanceUntilIdle()
 
     viewModel.toggleSavedArtwork(close)
     advanceUntilIdle()
 
     assertTrue(viewModel.uiState.value.closeSavedArtworks.isEmpty())
+    assertEquals(listOf(close), viewModel.uiState.value.artworks)
+    assertTrue(close.uid !in viewModel.uiState.value.savedArtworkIds)
     assertEquals(R.string.error_network, viewModel.uiState.value.saveErrorMessageRes)
   }
 
