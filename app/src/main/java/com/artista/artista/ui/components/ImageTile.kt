@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.components
 
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +40,7 @@ import com.artista.artista.ui.theme.Dimensions
  * @param imageDescription description of the picture for accessibility services
  * @param title first line of the band
  * @param subtitle second line of the band
+ * @param subtitleColor color of the subtitle
  * @param onClick called when the user taps the tile, or null for a tile that does nothing when
  *   tapped, so it is not announced as a button
  * @param titleTestTag test tag of the title text
@@ -54,6 +57,7 @@ fun ImageTile(
     imageDescription: String,
     title: String,
     subtitle: String,
+    subtitleColor: Color = ArtistaColors.OnArtworkTile,
     onClick: (() -> Unit)?,
     titleTestTag: String,
     subtitleTestTag: String,
@@ -103,7 +107,7 @@ fun ImageTile(
       Text(
           text = subtitle,
           style = MaterialTheme.typography.bodySmall,
-          color = ArtistaColors.OnArtworkTile,
+          color = subtitleColor,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.testTag(subtitleTestTag),
