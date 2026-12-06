@@ -66,6 +66,20 @@ class SavedArtistsRepository(private val userRepository: UserRepository) {
   suspend fun removeArtists(uid: UserId, artistIds: Set<ArtistId>) =
       update(uid, mustExist = false) { artists -> artists.filterNot { it in artistIds } }
 
+  /**
+   * Reads a user's current artist preferences, transforms them, and writes the updated profile.
+   *
+   * The read-modify-write operation is serialized so concurrent updates through this repository
+   * instance do not overwrite one another.
+   *
+   * @param uid identifier of the user whose preferences to update
+   * @param mustExist whether to throw [AppException.NotFound] when the user profile is missing;
+   *   when false, a missing profile makes this a no-op
+   * @param transform function that produces the updated artist IDs from the current IDs
+   * @return `Unit` after the profile is updated or the missing-profile no-op completes
+   * @throws AppException if reading or updating the user profile fails
+   * @author IJJA3141
+   */
   private suspend fun update(
       uid: UserId,
       mustExist: Boolean,
