@@ -652,7 +652,10 @@ class FriendListScreenTest {
     composeTestRule.runOnIdle { assertEquals(stopsBefore + 1, stops) }
   }
 
-  /** Verifies that the system back ends edit mode first, and leaves the screen once it is over. */
+  /**
+   * Verifies that the system back ends edit mode first, and once it is over, is no longer taken by
+   * the screen, so that it leaves it as usual through the navigation.
+   */
   @Test
   fun back_inEditMode_stopsEditingBeforeLeaving() {
     var stops = 0
@@ -666,19 +669,17 @@ class FriendListScreenTest {
           uiState = uiState.copy(isEditing = false)
         },
     )
+    val dispatcher = composeTestRule.activity.onBackPressedDispatcher
+    composeTestRule.runOnIdle { assertTrue(dispatcher.hasEnabledCallbacks()) }
 
     pressSystemBack()
 
     composeTestRule.runOnIdle {
       assertEquals(1, stops)
       assertEquals(0, backClicks)
+      assertFalse(dispatcher.hasEnabledCallbacks())
     }
     composeTestRule.onNodeWithTag(FriendListTestTags.EDIT_BUTTON).assertIsDisplayed()
-
-    pressSystemBack()
-
-    composeTestRule.waitUntil { backClicks == 1 }
-    composeTestRule.runOnIdle { assertEquals(1, stops) }
   }
 
   /** Verifies that in edit mode every card has a remove button reporting its friend. */
