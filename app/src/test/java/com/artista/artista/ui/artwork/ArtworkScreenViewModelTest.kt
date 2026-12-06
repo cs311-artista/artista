@@ -5,6 +5,7 @@ package com.artista.artista.ui.artwork
 
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
@@ -121,7 +122,7 @@ class ArtworkScreenViewModelTest {
             addressRepository,
             FakeLocationProvider(),
             FakeAuthRepository(FakeAuthUser(userId)),
-            userRepository,
+            SavedArtistsRepository(userRepository),
         )
     advanceUntilIdle()
 
