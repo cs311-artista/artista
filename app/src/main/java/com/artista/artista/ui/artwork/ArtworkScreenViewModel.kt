@@ -8,15 +8,21 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.artista.artista.model.artist.ArtistId
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.AuthRepository
+import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserId
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
@@ -26,6 +32,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * State of the human-readable address shown in place of the artwork coordinates.
@@ -109,6 +118,12 @@ internal fun distanceStateOf(meters: Double): ArtworkDistanceState =
  * @property errorMessageResId localized message for the most recent repository failure
  * @property addressState state of the address looked up from the artwork coordinates
  * @property distanceState state of the distance from the user to the artwork
+ * @property isArtistSaved true if the current user has saved the artwork's artist
+ * @property isArtistSaveInProgress true while an artist preference change is being persisted
+ * @property isArtistAuthenticated whether a user is signed in to save the artist
+ * @property isArtistPreferencesLoading whether saved artist preferences are being loaded
+ * @property hasArtistPreferencesLoadFailed whether loading saved artist preferences failed
+ * @property savedArtistIds artist identifiers saved by the current user
  * @author hixeum, Timz3rr
  */
 data class ArtworkScreenUIState(
@@ -121,6 +136,12 @@ data class ArtworkScreenUIState(
     @param:StringRes val errorMessageResId: Int? = null,
     val addressState: ArtworkAddressState = ArtworkAddressState.NoLocation,
     val distanceState: ArtworkDistanceState = ArtworkDistanceState.NoLocation,
+    val isArtistSaved: Boolean = false,
+    val isArtistSaveInProgress: Boolean = false,
+    val isArtistAuthenticated: Boolean = false,
+    val isArtistPreferencesLoading: Boolean = false,
+    val hasArtistPreferencesLoadFailed: Boolean = false,
+    val savedArtistIds: Set<ArtistId> = emptySet(),
 )
 
 /**
@@ -136,6 +157,8 @@ data class ArtworkScreenUIState(
  * @param addressRepository repository turning the artwork coordinates into a readable address
  * @param locationProvider provider of the user location, used to compute the distance to the
  *   artwork
+ * @param authRepository provides the current signed-in user for artist preferences
+ * @param userRepository stores the user's saved artist preferences
  * @author hixeum, Timz3rr
  */
 class ArtworkScreenViewModel(
@@ -144,6 +167,8 @@ class ArtworkScreenViewModel(
     private val savedArtworksRepository: SavedArtworksRepository,
     private val addressRepository: AddressRepository,
     private val locationProvider: LocationProvider,
+    private val authRepository: AuthRepository,
+    private val userRepository: UserRepository,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtworkScreenUIState())
@@ -156,9 +181,14 @@ class ArtworkScreenViewModel(
   private var addressJob: Job? = null
   // Declared before init for the same reason as addressJob.
   private var distanceJob: Job? = null
+  private var artistLoadJob: Job? = null
+  private var signedInUid: UserId? = null
+  private val pendingArtistSaveIds = mutableSetOf<Pair<UserId, ArtistId>>()
+  private val artistSaveMutex = Mutex()
 
   init {
     setArtwork(artworkId)
+    viewModelScope.launch { authRepository.authState.collect(::onAuthStateChanged) }
   }
 
   /**
@@ -281,6 +311,7 @@ class ArtworkScreenViewModel(
           artwork = artwork,
           isLoading = false,
           isSaved = isSaved,
+          isArtistSaved = artwork.artist?.uid in it.savedArtistIds,
           hasLoadFailed = false,
           loadErrorMessageResId = null,
           errorMessageResId = null,
@@ -408,6 +439,132 @@ class ArtworkScreenViewModel(
   }
 
   /**
+   * Toggles whether the current user's preferences include the artwork's artist.
+   *
+   * The UI changes optimistically and reverts if the profile update fails.
+   *
+   * @author IJJA3141
+   */
+  fun toggleSaveArtist() {
+    val state = _uiState.value
+    val artist = state.artwork?.artist ?: return
+    val uid = signedInUid ?: return
+    val repository = userRepository ?: return
+    if (
+        state.isArtistPreferencesLoading ||
+            state.hasArtistPreferencesLoadFailed ||
+            state.isArtistSaveInProgress ||
+            !pendingArtistSaveIds.add(uid to artist.uid)
+    )
+        return
+
+    val wasSaved = state.isArtistSaved
+    _uiState.update {
+      it.copy(
+          savedArtistIds =
+              if (wasSaved) it.savedArtistIds - artist.uid else it.savedArtistIds + artist.uid,
+          isArtistSaved = !wasSaved,
+          isArtistSaveInProgress = true,
+          errorMessageResId = null,
+      )
+    }
+    viewModelScope
+        .launchCatching(
+            tag = TAG,
+            onError = { error ->
+              if (signedInUid == uid) {
+                _uiState.update {
+                  it.copy(
+                      savedArtistIds =
+                          if (wasSaved) it.savedArtistIds + artist.uid
+                          else it.savedArtistIds - artist.uid,
+                      isArtistSaved = wasSaved,
+                      isArtistSaveInProgress = false,
+                      errorMessageResId = error.toMessageRes(),
+                  )
+                }
+              }
+            },
+        ) {
+          artistSaveMutex.withLock {
+            if (signedInUid != uid) return@withLock
+            val user =
+                findUser(repository, uid)
+                    ?: throw AppException.NotFound("No user profile exists for $uid")
+            val artistIds =
+                if (wasSaved) user.preference.artists - artist.uid
+                else (user.preference.artists + artist.uid).distinct()
+            repository.updateUser(
+                uid,
+                user.copy(preference = user.preference.copy(artists = artistIds)),
+            )
+          }
+        }
+        .invokeOnCompletion {
+          pendingArtistSaveIds.remove(uid to artist.uid)
+          if (signedInUid == uid) {
+            _uiState.update { it.copy(isArtistSaveInProgress = false) }
+          }
+        }
+  }
+
+  private fun onAuthStateChanged(authUser: AuthUser?) {
+    val uid = authUser?.uid
+    if (signedInUid == uid) return
+    artistLoadJob?.cancel()
+    signedInUid = uid
+    _uiState.update {
+      it.copy(
+          isArtistSaved = false,
+          savedArtistIds = emptySet(),
+          isArtistSaveInProgress = false,
+          isArtistAuthenticated = uid != null,
+          isArtistPreferencesLoading = uid != null,
+          hasArtistPreferencesLoadFailed = false,
+      )
+    }
+    uid?.let(::loadSavedArtist)
+  }
+
+  private fun loadSavedArtist(uid: UserId) {
+    val repository = userRepository ?: return
+    artistLoadJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              if (signedInUid == uid) {
+                _uiState.update {
+                  it.copy(
+                      isArtistPreferencesLoading = false,
+                      hasArtistPreferencesLoadFailed = true,
+                      errorMessageResId = error.toMessageRes(),
+                  )
+                }
+              }
+            },
+        ) {
+          val savedArtistIds = findUser(repository, uid)?.preference?.artists.orEmpty().toSet()
+          if (signedInUid == uid) {
+            _uiState.update {
+              it.copy(
+                  savedArtistIds = savedArtistIds,
+                  isArtistSaved = it.artwork?.artist?.uid in savedArtistIds,
+                  isArtistPreferencesLoading = false,
+                  hasArtistPreferencesLoadFailed = false,
+              )
+            }
+          }
+        }
+  }
+
+  private suspend fun findUser(repository: UserRepository, uid: UserId): User? =
+      try {
+        repository.getUser(uid)
+      } catch (_: AppException.NotFound) {
+        null
+      }
+
+  /**
    * Clears the repository error after the screen has displayed it.
    *
    * @author hixeum
@@ -428,6 +585,8 @@ class ArtworkScreenViewModel(
      * @param savedArtworksRepository the repository for managing saved artworks
      * @param addressRepository the repository turning coordinates into addresses
      * @param locationProvider the provider of the user location
+     * @param authRepository the repository for the current signed-in user
+     * @param userRepository the repository for saved artist preferences
      * @return factory capable of producing instances of [ArtworkScreenViewModel][cite: 1]
      */
     fun provideFactory(
@@ -436,6 +595,8 @@ class ArtworkScreenViewModel(
         savedArtworksRepository: SavedArtworksRepository,
         addressRepository: AddressRepository,
         locationProvider: LocationProvider,
+        authRepository: AuthRepository,
+        userRepository: UserRepository,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -447,6 +608,8 @@ class ArtworkScreenViewModel(
                   savedArtworksRepository,
                   addressRepository,
                   locationProvider,
+                  authRepository,
+                  userRepository,
               )
                   as T
             }

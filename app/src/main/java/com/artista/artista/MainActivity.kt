@@ -493,6 +493,8 @@ fun ArtistaNavHost(
                             savedArtworksRepository,
                             addressRepository,
                             locationProvider,
+                            authRepository,
+                            userRepository,
                         )
                 ),
             onBackClick = { navController.popBackStack() },
