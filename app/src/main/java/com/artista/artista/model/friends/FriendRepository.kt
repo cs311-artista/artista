@@ -55,4 +55,23 @@ interface FriendRepository {
    * @throws AppException.Unauthorized if nobody is signed in
    */
   suspend fun getFriends(): List<UserId>
+
+  /**
+   * Removes a user from the friends of the signed-in user. Removing someone who is not a friend
+   * changes nothing, e.g. a friend already removed from another device, or by a removal retried
+   * after its confirmation was lost.
+   *
+   * Friendship is one-way, so the removed user is not told, and keeps the signed-in user among
+   * their own friends if they added them.
+   *
+   * The removal is done once stored: when the backend cannot be reached, it fails rather than
+   * waiting for it or being kept to be stored later, so that callers can tell the user at once and
+   * nothing changes after they were told it failed.
+   *
+   * @param friendId identifier of the user to remove
+   * @throws AppException.InvalidInput if [friendId] is not a valid user id
+   * @throws AppException.Unauthorized if nobody is signed in
+   * @throws AppException.Network if the backend cannot be reached, e.g. offline
+   */
+  suspend fun removeFriend(friendId: UserId)
 }

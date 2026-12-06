@@ -78,8 +78,13 @@ sealed interface FriendsList {
  * @property codeResult result of the last friend code submitted
  * @property isAdding whether the user found is being added, so the add button cannot be tapped
  *   twice
- * @property errorMessageResId string resource of the message shown when looking up a code or adding
- *   a friend fails, or null when there is nothing to show
+ * @property errorMessageResId string resource of the message shown when looking up a code, loading,
+ *   adding or removing a friend fails, or null when there is nothing to show
+ * @property isEditing whether the friend list is in edit mode, where every friend can be removed
+ * @property pendingRemoval the friend the user asked to remove, whose removal waits for their
+ *   confirmation, or null when no confirmation is asked
+ * @property isRemoving whether the friend waiting for confirmation is being removed, so the removal
+ *   cannot be confirmed twice
  * @author hixeum
  */
 data class FriendListUiState(
@@ -87,11 +92,14 @@ data class FriendListUiState(
     val codeResult: FriendCodeResult = FriendCodeResult.None,
     val isAdding: Boolean = false,
     @param:StringRes val errorMessageResId: Int? = null,
+    val isEditing: Boolean = false,
+    val pendingRemoval: User? = null,
+    val isRemoving: Boolean = false,
 )
 
 /**
- * Loads the signed-in user's friends, looks up the user a friend code belongs to, and adds them to
- * the friends.
+ * Loads the signed-in user's friends, looks up the user a friend code belongs to and adds them to
+ * the friends, and removes friends after the user confirms it.
  *
  * The friends are loaded when the ViewModel is created, that is each time the screen opens, so that
  * names and pictures changed by friends since show up. Friendship is one-way: adding a user takes
@@ -133,7 +141,10 @@ class FriendListViewModel(
    */
   fun loadFriends() {
     loadJob?.cancel()
-    _uiState.update { it.copy(friendsList = FriendsList.Loading) }
+    // Edit mode works on the loaded list, so it ends while the list is replaced.
+    _uiState.update {
+      it.copy(friendsList = FriendsList.Loading, isEditing = false, pendingRemoval = null)
+    }
     loadJob =
         viewModelScope.launchCatching(
             TAG,
@@ -228,6 +239,87 @@ class FriendListViewModel(
     }
   }
 
+  /**
+   * Enters edit mode, where every friend can be removed. Does nothing without friends to edit,
+   * since the screen then offers no edit button.
+   */
+  fun startEditing() {
+    _uiState.update { state ->
+      val hasFriends = (state.friendsList as? FriendsList.Loaded)?.friends?.isNotEmpty() == true
+      if (hasFriends) state.copy(isEditing = true) else state
+    }
+  }
+
+  /**
+   * Leaves edit mode, e.g. with the done button or when the search bar opens. A confirmation still
+   * asked is dropped with it, unless the removal is already running.
+   */
+  fun stopEditing() {
+    _uiState.update {
+      it.copy(isEditing = false, pendingRemoval = if (it.isRemoving) it.pendingRemoval else null)
+    }
+  }
+
+  /**
+   * Asks the user to confirm the removal of a friend. Only possible in edit mode, where the remove
+   * buttons are shown.
+   *
+   * @param friend the friend to remove once confirmed
+   */
+  fun requestRemoval(friend: User) {
+    _uiState.update { state ->
+      if (state.isEditing && !state.isRemoving) state.copy(pendingRemoval = friend) else state
+    }
+  }
+
+  /** Drops the removal waiting for confirmation, keeping the friend. */
+  fun cancelRemoval() {
+    _uiState.update { if (it.isRemoving) it else it.copy(pendingRemoval = null) }
+  }
+
+  /**
+   * Removes the friend waiting for confirmation. They leave the list only once the removal is
+   * stored, so that a failure leaves the list as it was; it is then reported with an error message.
+   * Edit mode ends by itself once the last friend is removed, as there is nothing left to edit. If
+   * the last code result shows the friend removed, it offers to add them again.
+   */
+  fun confirmRemoval() {
+    val state = _uiState.value
+    val friend = state.pendingRemoval ?: return
+    if (state.isRemoving) return
+    _uiState.update { it.copy(isRemoving = true) }
+    viewModelScope.launchCatching(
+        TAG,
+        onError = { error ->
+          _uiState.update {
+            it.copy(
+                isRemoving = false,
+                pendingRemoval = null,
+                errorMessageResId = error.toMessageRes(),
+            )
+          }
+        },
+    ) {
+      friendRepository.removeFriend(friend.uid)
+      _uiState.update { current ->
+        val friendsList = current.friendsList.without(friend)
+        val hasFriendsLeft = (friendsList as? FriendsList.Loaded)?.friends?.isNotEmpty() == true
+        // The result of a code is kept while the bar is closed: without this, reopening it would
+        // still show the removed friend as one, with no add button.
+        val codeResult = current.codeResult
+        val showsRemovedFriend =
+            codeResult is FriendCodeResult.Found && codeResult.user.uid == friend.uid
+        current.copy(
+            friendsList = friendsList,
+            codeResult = if (showsRemovedFriend) codeResult.copy(canAdd = true) else codeResult,
+            isRemoving = false,
+            pendingRemoval = null,
+            isEditing = current.isEditing && hasFriendsLeft,
+        )
+      }
+    }
+  }
+
   /** Clears the error message once the screen has shown it. */
   fun clearErrorMessage() {
     _uiState.update { it.copy(errorMessageResId = null) }
@@ -270,6 +362,16 @@ class FriendListViewModel(
       if (this is FriendsList.Loaded) {
         FriendsList.Loaded(listOf(friend) + friends.filterNot { it.uid == friend.uid })
       } else this
+
+  /**
+   * Takes a removed friend out of the loaded list.
+   *
+   * @param friend the friend removed
+   * @return the list without the friend, or the list unchanged while it is not loaded
+   */
+  private fun FriendsList.without(friend: User): FriendsList =
+      if (this is FriendsList.Loaded) FriendsList.Loaded(friends.filterNot { it.uid == friend.uid })
+      else this
 
   /**
    * Finds the user a code belongs to, and whether they can be added.
