@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.ArtistaApp
+import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.FakeAuthRepository
@@ -60,6 +62,7 @@ class CurrentAppUserJourneyTest {
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
   private val timeoutMillis = 10_000L
+  private val journeyArtworks = mockArtworks.take(2)
 
   // The journey signs in and out for real, so it goes through the real AuthViewModel; only the two
   // seams behind it are faked, since no test can drive Credential Manager's account chooser and
@@ -116,14 +119,13 @@ class CurrentAppUserJourneyTest {
     openArtworkDetails()
     composeTestRule.waitForIdle()
 
-    // Save two artworks from their details screens and verify both appear in Saved Artworks.
-    saveArtworkAt(0)
+    // Save two specific artworks from their details screens and verify both appear in Saved
+    // Artworks. The Overview order is location-based, so these must not be selected by list index.
+    journeyArtworks.forEach(::saveArtwork)
     composeTestRule.waitForIdle()
-    saveArtworkAt(1)
+    openSavedArtworks(journeyArtworks)
     composeTestRule.waitForIdle()
-    openSavedArtworks()
-    composeTestRule.waitForIdle()
-    unsaveFromSavedArtworks()
+    unsaveFromSavedArtworks(journeyArtworks.first())
     composeTestRule.waitForIdle()
 
     // From Profile, verify that either the grid or empty state appears on ArtistPreferencesScreen
@@ -185,15 +187,14 @@ class CurrentAppUserJourneyTest {
   }
 
   /**
-   * Opens the artwork at [index] from Overview, saves it and returns to Overview.
+   * Opens [artwork] from Overview, saves it and returns to Overview.
    *
-   * @param index position of the artwork in the Overview list
+   * @param artwork artwork to save, identified independently of its position in the sorted list
    */
-  private fun saveArtworkAt(index: Int) {
-    composeTestRule
-        .onNodeWithTag(OverviewTestTags.ARTWORK_LIST)
-        .performScrollToNode(hasTestTag(OverviewTestTags.ARTWORK_ITEM))
-    composeTestRule.onAllNodesWithTag(OverviewTestTags.ARTWORK_ITEM)[index].performClick()
+  private fun saveArtwork(artwork: Artwork) {
+    val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(artwork.name.orEmpty())
+    composeTestRule.onNodeWithTag(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
+    composeTestRule.onNode(card).performClick()
     waitUntilDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
     composeTestRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON).performClick()
     composeTestRule.waitForIdle()
@@ -202,7 +203,7 @@ class CurrentAppUserJourneyTest {
   }
 
   /** Opens Saved Artworks and verifies that every artwork saved by the journey is displayed. */
-  private fun openSavedArtworks() {
+  private fun openSavedArtworks(artworks: List<Artwork>) {
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
     waitUntilDisplayed(UserProfileTestTags.SCREEN)
     composeTestRule
@@ -212,25 +213,21 @@ class CurrentAppUserJourneyTest {
     composeTestRule.onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON).performClick()
     waitUntilDisplayed(SavedArtworksTestTags.SCREEN)
 
-    mockArtworks.take(2).forEach { artwork ->
-      waitUntilDisplayed(ArtworkTileTestTags.tile(artwork))
-    }
+    artworks.forEach { artwork -> waitUntilDisplayed(ArtworkTileTestTags.tile(artwork)) }
     composeTestRule.onNodeWithTag(SavedArtworksTestTags.BACK_BUTTON).performClick()
     waitUntilDisplayed(UserProfileTestTags.SCREEN)
   }
 
   /** Removes the first artwork from Saved Artworks and verifies that its card disappears. */
-  private fun unsaveFromSavedArtworks() {
+  private fun unsaveFromSavedArtworks(artwork: Artwork) {
     composeTestRule
         .onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON)
         .performScrollTo()
         .assertIsDisplayed()
     composeTestRule.onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON).performClick()
     waitUntilDisplayed(SavedArtworksTestTags.SCREEN)
-    val savedArtworkCard = ArtworkTileTestTags.tile(mockArtworks.first())
-    composeTestRule
-        .onNodeWithTag(ArtworkTileTestTags.saveButton(mockArtworks.first()))
-        .performClick()
+    val savedArtworkCard = ArtworkTileTestTags.tile(artwork)
+    composeTestRule.onNodeWithTag(ArtworkTileTestTags.saveButton(artwork)).performClick()
     composeTestRule.waitForIdle()
     composeTestRule.waitUntil(timeoutMillis = timeoutMillis) {
       composeTestRule.onAllNodesWithTag(savedArtworkCard).fetchSemanticsNodes().isEmpty()

@@ -21,10 +21,12 @@ import com.artista.artista.model.artwork.ArtworkType
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.ui.artwork.ArtworkListCardTestTags
 import com.artista.artista.ui.artwork.ArtworkTileTestTags
 import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
@@ -328,6 +330,8 @@ class OverviewScreenLayoutTest {
             nearbyRepository,
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            FakeUserRepository(),
         )
     composeTestRule.setContent {
       ArtistaTheme(darkTheme = false) {
