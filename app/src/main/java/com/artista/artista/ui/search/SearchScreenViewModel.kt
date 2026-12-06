@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkCandidate
 import com.artista.artista.model.artwork.ArtworkId
@@ -22,9 +23,7 @@ import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
-import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
-import com.artista.artista.model.user.UserRepository
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlin.time.Duration.Companion.milliseconds
@@ -36,7 +35,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Immutable UI state displayed by the Search screen.
@@ -120,7 +118,7 @@ data class SearchScreenUiState(
  * @param wikiDataRepository searches Wikidata for submitted queries
  * @param locationClient provides the user's location for nearby artwork searches
  * @param authRepository provides the current signed-in user
- * @param userRepository stores the user's saved artist preferences
+ * @param savedArtistsRepository the user's saved artist preferences
  * @author IJJA3141
  */
 class SearchScreenViewModel(
@@ -128,7 +126,7 @@ class SearchScreenViewModel(
     private val wikiDataRepository: WikiDataRepository,
     private val locationClient: LocationProvider,
     private val authRepository: AuthRepository,
-    private val userRepository: UserRepository,
+    private val savedArtistsRepository: SavedArtistsRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(SearchScreenUiState())
   private val _pendingSaveIds = mutableSetOf<ArtworkId>()
@@ -416,18 +414,8 @@ class SearchScreenViewModel(
               }
             },
         ) {
-          artistSaveMutex.withLock {
-            if (signedInUid != uid) return@withLock
-            val user =
-                findUser(uid) ?: throw AppException.NotFound("No user profile exists for $uid")
-            val savedArtistIds =
-                if (wasSaved) user.preference.artists - artist.uid
-                else (user.preference.artists + artist.uid).distinct()
-            userRepository.updateUser(
-                uid,
-                user.copy(preference = user.preference.copy(artists = savedArtistIds)),
-            )
-          }
+          if (signedInUid != uid) return@launchCatching
+          savedArtistsRepository.setArtistSaved(uid, artist.uid, saved = !wasSaved)
         }
         .invokeOnCompletion {
           _pendingArtistSaveIds.remove(pendingId)
@@ -547,7 +535,7 @@ class SearchScreenViewModel(
               }
             },
         ) {
-          val savedArtistIds = findUser(uid)?.preference?.artists.orEmpty().toSet()
+          val savedArtistIds = savedArtistsRepository.getSavedArtistIds(uid).toSet()
           if (signedInUid == uid) {
             updateState {
               it.copy(
@@ -559,13 +547,6 @@ class SearchScreenViewModel(
           }
         }
   }
-
-  private suspend fun findUser(uid: UserId): User? =
-      try {
-        userRepository.getUser(uid)
-      } catch (_: AppException.NotFound) {
-        null
-      }
 
   // endregion
 
@@ -792,7 +773,7 @@ class SearchScreenViewModel(
         wikiDataRepository: WikiDataRepository,
         locationClient: LocationProvider,
         authRepository: AuthRepository,
-        userRepository: UserRepository,
+        savedArtistsRepository: SavedArtistsRepository,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -803,7 +784,7 @@ class SearchScreenViewModel(
                   wikiDataRepository,
                   locationClient,
                   authRepository,
-                  userRepository,
+                  savedArtistsRepository,
               )
                   as T
             }

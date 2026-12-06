@@ -25,6 +25,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.authentication.FakeAuthRepository
@@ -299,7 +300,7 @@ class ArtistPreferencesScreenTest {
         ArtistPreferencesViewModel(
             CatalogWikiDataRepository(testArtists),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     )
 
@@ -557,7 +558,7 @@ class ArtistPreferencesScreenTest {
         ArtistPreferencesViewModel(
             CatalogWikiDataRepository(catalog),
             FakeAuthRepository(initialUser = FakeAuthUser(UID)),
-            userRepository,
+            SavedArtistsRepository(userRepository),
         ),
         onBackClick,
     )
