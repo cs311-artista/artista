@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkFilter
 import com.artista.artista.model.artwork.ArtworkId
@@ -20,13 +21,10 @@ import com.artista.artista.model.artwork.locationOptions
 import com.artista.artista.model.artwork.museumOptions
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
-import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
-import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
-import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
@@ -105,7 +103,7 @@ data class OverviewUiState(
  * @param savedArtworksRepository repository used to load and update saved artworks
  * @param locationProvider provider used to obtain the user's location
  * @param authRepository repository used to observe the current user
- * @param userRepository repository used to load saved artist preferences
+ * @param savedArtistsRepository repository used to load saved artist preferences
  * @author patrickmcdan, hixeum
  */
 class OverviewViewModel(
@@ -113,7 +111,7 @@ class OverviewViewModel(
     private val savedArtworksRepository: SavedArtworksRepository,
     private val locationProvider: LocationProvider,
     private val authRepository: AuthRepository,
-    private val userRepository: UserRepository,
+    private val savedArtistsRepository: SavedArtistsRepository,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(OverviewUiState())
@@ -170,7 +168,7 @@ class OverviewViewModel(
               }
             },
         ) {
-          val savedArtistIds = findUser(userRepository, uid)?.preference?.artists.orEmpty().toSet()
+          val savedArtistIds = savedArtistsRepository.getSavedArtistIds(uid).toSet()
           if (signedInUid == uid) {
             _uiState.update { state ->
               val (artworks, closeSavedArtworks) =
@@ -184,13 +182,6 @@ class OverviewViewModel(
           }
         }
   }
-
-  private suspend fun findUser(repository: UserRepository, uid: UserId): User? =
-      try {
-        repository.getUser(uid)
-      } catch (_: AppException.NotFound) {
-        null
-      }
 
   /**
    * Reloads the signed-in user's saved artists so Overview reflects preference changes made on
@@ -511,7 +502,7 @@ class OverviewViewModel(
      * @param savedArtworksRepository repository used to access saved artworks
      * @param locationClient provider used to obtain the user's location
      * @param authRepository repository used to observe the current user
-     * @param userRepository repository used to load saved artist preferences
+     * @param savedArtistsRepository repository used to load saved artist preferences
      * @return factory that creates [OverviewViewModel] instances
      * @author patrickmcdan
      */
@@ -520,7 +511,7 @@ class OverviewViewModel(
         savedArtworksRepository: SavedArtworksRepository,
         locationClient: LocationProvider,
         authRepository: AuthRepository,
-        userRepository: UserRepository,
+        savedArtistsRepository: SavedArtistsRepository,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -531,7 +522,7 @@ class OverviewViewModel(
                   savedArtworksRepository,
                   locationClient,
                   authRepository,
-                  userRepository,
+                  savedArtistsRepository,
               )
                   as T
             }

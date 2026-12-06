@@ -28,6 +28,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artist.failingWikiDataRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
@@ -203,7 +204,7 @@ class OverviewScreenTest {
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     setOverviewContent(viewModel, onSavedArtworksClick = { savedArtworksRequested = true })
@@ -280,7 +281,7 @@ class OverviewScreenTest {
             repository,
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     setOverviewContent(viewModel)
@@ -326,7 +327,7 @@ class OverviewScreenTest {
             repository,
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     setOverviewContent(viewModel, onSearchClick = { searchRequested = true })
@@ -348,7 +349,7 @@ class OverviewScreenTest {
             repository,
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     setOverviewContent(viewModel)
@@ -486,7 +487,7 @@ class OverviewScreenTest {
             repository,
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     setOverviewContent(viewModel, onMapClick = onMapClick, onTabSelected = onTabSelected)
