@@ -11,6 +11,8 @@ import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.location.LocationProvider
@@ -19,6 +21,9 @@ import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.walking.distanceMeters
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +106,38 @@ class ArtworkScreenViewModelTest {
     val state = viewModel.uiState.value
     assertEquals(sampleArtwork, state.artwork)
     assertTrue(state.isSaved)
+  }
+
+  @Test
+  fun toggleSaveArtist_addsAndRemovesArtistFromUserPreferences() = runTest {
+    val userId = "artwork-screen-artist-user"
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    viewModel =
+        ArtworkScreenViewModel(
+            sampleArtwork.uid,
+            wikiDataRepository,
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+        )
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    viewModel.toggleSaveArtist()
+    assertTrue(viewModel.uiState.value.isArtistSaved)
+    advanceUntilIdle()
+    assertEquals(
+        listOf(sampleArtwork.artist!!.uid),
+        userRepository.getUser(userId).preference.artists,
+    )
+
+    viewModel.toggleSaveArtist()
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    advanceUntilIdle()
+    assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
   }
 
   @Test
