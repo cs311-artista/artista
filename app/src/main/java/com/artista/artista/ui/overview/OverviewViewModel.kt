@@ -46,7 +46,7 @@ enum class OverviewDisplayMode {
 /**
  * Immutable state displayed by the Overview screen.
  *
- * @property artworks artwork entries currently available to display
+ * @property artworks nearby artwork entries excluding those in [closeSavedArtworks]
  * @property savedArtworkIds identifiers of artworks saved by the user
  * @property remoteArtworkSearchRadiusKm the search radius used in which artworks should be fetched
  *   from the remote repository.
@@ -110,15 +110,16 @@ class OverviewViewModel(
 
   init {
     refreshUiState()
-    refreshSavedArtworkIds()
   }
 
   /**
-   * Refreshes the Overview state by loading artworks from the repository.
+   * Refreshes the Overview state by loading the nearby and the saved artworks from the
+   * repositories.
    *
-   * The state is loading until the load succeeds or fails, but only when no artworks are loaded
-   * yet. A call while a load is still running is ignored, so only one load updates the state at a
-   * time.
+   * Both sections are built from the saved artworks read by this load, in a single state update, so
+   * an artwork is never shown in both. The state is loading until the load succeeds or fails, but
+   * only when no artworks are loaded yet. A call while a load is still running is ignored, so only
+   * one load updates the state at a time. A failure to read the saved artworks fails the load.
    *
    * @author patrickmcdan, Timz3rr
    */
@@ -144,18 +145,23 @@ class OverviewViewModel(
                   ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
           val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, radiusKm)
 
-          allArtworks =
+          val loadedArtworks =
               artworkRepository.getArtworksNearLocation(
                   searchArea,
                   limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
               )
-          val displayableArtworks = filterArtworksWithImages(allArtworks)
+          val loadedSavedArtworks = savedArtworksRepository.getSavedArtworks()
+          allArtworks = loadedArtworks
+          savedArtworks = loadedSavedArtworks
+          val displayableArtworks = filterArtworksWithImages(loadedArtworks)
           _uiState.update { current ->
             val activeFilter = current.activeFilter
+            val (artworks, closeSavedArtworks) = artworkSections(userLocation, activeFilter)
             current.copy(
-                artworks = displayableArtworks.applyFilter(activeFilter),
+                artworks = artworks,
+                savedArtworkIds = savedArtworks.map { it.uid }.toSet(),
                 userLocation = userLocation,
-                closeSavedArtworks = closeSavedArtworks(userLocation, activeFilter),
+                closeSavedArtworks = closeSavedArtworks,
                 artistOptions = artistOptions(displayableArtworks),
                 museumOptions = museumOptions(displayableArtworks),
                 locationOptions = locationOptions(displayableArtworks),
@@ -167,8 +173,7 @@ class OverviewViewModel(
   }
 
   /**
-   * Reloads saved artworks from the repository, updating the bookmark state and the saved artworks
-   * close to the user.
+   * Reloads saved artworks from the repository, updating bookmark state and both artwork sections.
    *
    * Overview can remain on the navigation back stack while another screen changes saved artworks.
    * Calling this when Overview resumes keeps its bookmark state synchronized with those changes.
@@ -180,21 +185,27 @@ class OverviewViewModel(
           _uiState.update { it.copy(saveErrorMessageRes = error.toMessageRes()) }
         },
     ) {
+      // Wait for a running load: it provides the location and the nearby artworks that the sections
+      // are built from.
+      loadJob?.join()
       savedArtworks = savedArtworksRepository.getSavedArtworks()
       _uiState.update { state ->
+        val (artworks, closeSavedArtworks) = artworkSections(state.userLocation, state.activeFilter)
         state.copy(
             savedArtworkIds = savedArtworks.map { it.uid }.toSet(),
-            closeSavedArtworks = closeSavedArtworks(state.userLocation, state.activeFilter),
+            artworks = artworks,
+            closeSavedArtworks = closeSavedArtworks,
         )
       }
     }
   }
 
   /**
-   * Saves or removes an artwork and updates the bookmark state shown in Overview, including the
-   * saved artworks close to the user.
+   * Saves or removes an artwork and updates its bookmark state shown in Overview.
    *
-   * The update is optimistic and is rolled back if the repository write fails.
+   * The update is optimistic and is rolled back if the repository write fails. The artwork stays in
+   * its section until the next reload ([refreshUiState] or [refreshSavedArtworkIds]), so cards
+   * never move under the user's finger.
    *
    * @param artwork artwork whose saved status should be toggled
    */
@@ -205,17 +216,11 @@ class OverviewViewModel(
     val wasSaved = artwork.uid in _uiState.value.savedArtworkIds
 
     fun updateSavedState(isSaved: Boolean, errorMessageRes: Int? = null) {
-      // Kept in step with the bookmark so that the close saved artworks row reacts to the tap
-      // immediately instead of waiting for the next refresh from the repository.
-      savedArtworks =
-          savedArtworks.filterNot { it.uid == artwork.uid } +
-              if (isSaved) listOf(artwork) else emptyList()
       _uiState.update { state ->
         state.copy(
             savedArtworkIds =
                 if (isSaved) state.savedArtworkIds + artwork.uid
                 else state.savedArtworkIds - artwork.uid,
-            closeSavedArtworks = closeSavedArtworks(state.userLocation, state.activeFilter),
             saveErrorMessageRes = errorMessageRes,
         )
       }
@@ -261,10 +266,11 @@ class OverviewViewModel(
    */
   fun applyFilter(filter: ArtworkFilter) {
     _uiState.update { state ->
+      val (artworks, closeSavedArtworks) = artworkSections(state.userLocation, filter)
       state.copy(
           activeFilter = filter,
-          artworks = filterArtworksWithImages(allArtworks).applyFilter(filter),
-          closeSavedArtworks = closeSavedArtworks(state.userLocation, filter),
+          artworks = artworks,
+          closeSavedArtworks = closeSavedArtworks,
       )
     }
   }
@@ -316,6 +322,20 @@ class OverviewViewModel(
         .sortedBy { (_, distance) -> distance }
         .map { (artwork, _) -> artwork }
         .applyFilter(filter)
+  }
+
+  /** Builds the nearby list and the close saved row, leaving the row's artworks out of the list. */
+  private fun artworkSections(
+      userLocation: UserLocation?,
+      filter: ArtworkFilter,
+  ): Pair<List<Artwork>, List<Artwork>> {
+    val closeSavedArtworks = closeSavedArtworks(userLocation, filter)
+    val closeSavedArtworkIds = closeSavedArtworks.mapTo(mutableSetOf()) { it.uid }
+    val nearbyArtworks =
+        filterArtworksWithImages(allArtworks).applyFilter(filter).filterNot {
+          it.uid in closeSavedArtworkIds
+        }
+    return nearbyArtworks to closeSavedArtworks
   }
 
   private fun filterArtworksWithImages(artworks: List<Artwork>): List<Artwork> = artworks.filter {

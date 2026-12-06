@@ -330,10 +330,11 @@ private fun OverviewArtworks(
       horizontalArrangement = Arrangement.spacedBy(Dimensions.overviewGridItemSpacing),
       verticalArrangement = Arrangement.spacedBy(Dimensions.overviewGridItemSpacing),
   ) {
-    // Always the first item, even without close saved artworks: saved artworks usually load after
-    // the nearby ones, and a lazy grid keeps its first visible item anchored. Growing this item
-    // instead of inserting new ones above it keeps a user at the top on the close row, and leaves
-    // a user who scrolled down where they are.
+    // Always the first item, even without close saved artworks: when the user
+    // returns to Overview, saved artworks can arrive after the nearby ones are
+    // displayed, and a lazy grid keeps its first visible item anchored. Growing
+    // this item instead of inserting new ones above it keeps a user at the top on
+    // the close row, and leaves a user who scrolled down where they are.
     item(key = HEADER_KEY, span = { GridItemSpan(maxLineSpan) }) {
       OverviewArtworksHeader(
           uiState = uiState,
