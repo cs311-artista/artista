@@ -108,15 +108,15 @@ fun ArtworkListCard(
 
     // Crop keeps every card of the list the same height whatever the painting's proportions.
     ArtworkImage(
+        modifier =
+            Modifier.fillMaxWidth()
+                .aspectRatio(Dimensions.ARTWORK_LIST_CARD_IMAGE_ASPECT_RATIO)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
         imageUrl = artwork.imageUrl,
         contentDescription = stringResource(R.string.artwork_card_image_description, title),
         contentScale = ContentScale.Crop,
         imageTestTag = ArtworkListCardTestTags.image(artwork),
         fallbackTestTag = ArtworkListCardTestTags.imageFallback(artwork),
-        modifier =
-            Modifier.fillMaxWidth()
-                .aspectRatio(Dimensions.ARTWORK_LIST_CARD_IMAGE_ASPECT_RATIO)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
     )
 
     Column(

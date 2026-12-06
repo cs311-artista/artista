@@ -30,26 +30,25 @@ import coil3.compose.AsyncImagePainter
  * The rules were extracted from [com.artista.artista.ui.artwork.ArtworkImage], which keeps its icon
  * as a fallback: the loading logic is unchanged, only the fallback became a parameter.
  *
+ * @param modifier modifier applied to the container, which owns the size, the shape and the
  * @param imageUrl link of the image to download, or null when there is no image to show
  * @param contentDescription description of the image for accessibility services, applied only once
  *   the image has loaded
  * @param contentScale how the image is scaled inside the available area
  * @param imageTestTag test tag applied to the image
- * @param fallbackTestTag test tag applied to the fallback
- * @param modifier modifier applied to the container, which owns the size, the shape and the
- *   background of the area
+ * @param fallbackTestTag test tag applied to the fallback background of the area
  * @param fallback draws what the user sees while there is no image, given the modifier carrying
  *   [fallbackTestTag]
  * @author Timz3rr, timo-by
  */
 @Composable
 fun RemoteImage(
+    modifier: Modifier = Modifier,
     imageUrl: String?,
     contentDescription: String,
     contentScale: ContentScale,
     imageTestTag: String,
     fallbackTestTag: String,
-    modifier: Modifier = Modifier,
     fallback: @Composable (Modifier) -> Unit,
 ) {
   // Reset when the link changes, so a recycled card or the next user's profile never keeps the
