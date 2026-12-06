@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkCandidate
 import com.artista.artista.model.artwork.ArtworkType
@@ -733,7 +734,7 @@ class SearchScreenTest {
             wikiRepository,
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     advanceUntilIdle()
 
@@ -921,7 +922,7 @@ class SearchScreenTest {
             wikiRepository,
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     showSearchScreen(viewModel)
@@ -991,7 +992,7 @@ class SearchScreenTest {
           WithoutRemoteSuggestions(wikiDataRepository),
           FakeLocationProvider(),
           authRepository,
-          userRepository,
+          SavedArtistsRepository(userRepository),
       )
 
   private fun showSearchScreen(viewModel: SearchScreenViewModel) {

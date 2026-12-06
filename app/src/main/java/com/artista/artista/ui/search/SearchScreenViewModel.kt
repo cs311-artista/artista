@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkCandidate
 import com.artista.artista.model.artwork.ArtworkId
@@ -120,7 +121,7 @@ data class SearchScreenUiState(
  * @param wikiDataRepository searches Wikidata for submitted queries
  * @param locationClient provides the user's location for nearby artwork searches
  * @param authRepository provides the current signed-in user
- * @param userRepository stores the user's saved artist preferences
+ * @param savedArtistsRepository the user's saved artist preferences
  * @author IJJA3141
  */
 class SearchScreenViewModel(
@@ -128,7 +129,7 @@ class SearchScreenViewModel(
     private val wikiDataRepository: WikiDataRepository,
     private val locationClient: LocationProvider,
     private val authRepository: AuthRepository,
-    private val userRepository: UserRepository,
+    private val savedArtistsRepository: SavedArtistsRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(SearchScreenUiState())
   private val _pendingSaveIds = mutableSetOf<ArtworkId>()
@@ -401,40 +402,30 @@ class SearchScreenViewModel(
       )
     }
 
-    viewModelScope
-        .launchCatching(
-            tag = TAG,
-            onError = { error ->
+      viewModelScope
+          .launchCatching(
+              tag = TAG,
+              onError = { error ->
+                  if (signedInUid != uid) return@launchCatching
+                  updateState {
+                      it.copy(
+                          savedArtistIds =
+                              if (wasSaved) it.savedArtistIds + artist.uid
+                              else it.savedArtistIds - artist.uid,
+                          artistSaveErrorMessageResId = error.toMessageRes(),
+                      )
+                  }
+              },
+          ) {
               if (signedInUid != uid) return@launchCatching
-              updateState {
-                it.copy(
-                    savedArtistIds =
-                        if (wasSaved) it.savedArtistIds + artist.uid
-                        else it.savedArtistIds - artist.uid,
-                    artistSaveErrorMessageResId = error.toMessageRes(),
-                )
+              savedArtistsRepository.setArtistSaved(uid, artist.uid, saved = !wasSaved)
+          }
+          .invokeOnCompletion {
+              _pendingArtistSaveIds.remove(pendingId)
+              if (signedInUid == uid) {
+                  updateState { it.copy(pendingArtistIds = it.pendingArtistIds - artist.uid) }
               }
-            },
-        ) {
-          artistSaveMutex.withLock {
-            if (signedInUid != uid) return@withLock
-            val user =
-                findUser(uid) ?: throw AppException.NotFound("No user profile exists for $uid")
-            val savedArtistIds =
-                if (wasSaved) user.preference.artists - artist.uid
-                else (user.preference.artists + artist.uid).distinct()
-            userRepository.updateUser(
-                uid,
-                user.copy(preference = user.preference.copy(artists = savedArtistIds)),
-            )
           }
-        }
-        .invokeOnCompletion {
-          _pendingArtistSaveIds.remove(pendingId)
-          if (signedInUid == uid) {
-            updateState { it.copy(pendingArtistIds = it.pendingArtistIds - artist.uid) }
-          }
-        }
   }
 
   /** Clears the search error after the UI has shown it. */
@@ -547,7 +538,7 @@ class SearchScreenViewModel(
               }
             },
         ) {
-          val savedArtistIds = findUser(uid)?.preference?.artists.orEmpty().toSet()
+          val savedArtistIds = savedArtistsRepository.getSavedArtistIds(uid).toSet()
           if (signedInUid == uid) {
             updateState {
               it.copy(
@@ -559,13 +550,6 @@ class SearchScreenViewModel(
           }
         }
   }
-
-  private suspend fun findUser(uid: UserId): User? =
-      try {
-        userRepository.getUser(uid)
-      } catch (_: AppException.NotFound) {
-        null
-      }
 
   // endregion
 
@@ -792,7 +776,7 @@ class SearchScreenViewModel(
         wikiDataRepository: WikiDataRepository,
         locationClient: LocationProvider,
         authRepository: AuthRepository,
-        userRepository: UserRepository,
+        savedArtistsRepository: SavedArtistsRepository
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -803,7 +787,7 @@ class SearchScreenViewModel(
                   wikiDataRepository,
                   locationClient,
                   authRepository,
-                  userRepository,
+                  savedArtistsRepository,
               )
                   as T
             }
