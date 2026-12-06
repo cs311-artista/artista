@@ -222,7 +222,8 @@ fun FriendListScreen(
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
  * @param onRetryFriends Callback invoked when the user asks to load the friends again.
  * @param onStartEditing Callback invoked when the user taps the edit button.
- * @param onStopEditing Callback invoked when edit mode ends: the done button, or the bar opening.
+ * @param onStopEditing Callback invoked when edit mode ends: the done button, the system back, or
+ *   the bar opening.
  * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
  * @param onCancelRemoval Callback invoked when the user keeps the friend in the confirmation.
  * @param onConfirmRemoval Callback invoked when the user confirms the removal.
@@ -253,6 +254,10 @@ internal fun FriendListScreenContent(
 
   // The friend list is hidden behind the code result while the bar is open, so editing it ends.
   LaunchedEffect(isSearchOpen) { if (isSearchOpen) onStopEditing() }
+
+  // Back ends edit mode before leaving the screen, as users expect from a mode. Only enabled while
+  // editing: otherwise back must keep leaving the screen.
+  BackHandler(enabled = uiState.isEditing) { onStopEditing() }
 
   uiState.pendingRemoval?.let { friend ->
     RemoveFriendDialog(
