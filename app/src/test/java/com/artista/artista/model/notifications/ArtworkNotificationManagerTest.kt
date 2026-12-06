@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -257,6 +258,60 @@ class ArtworkNotificationManagerTest {
         listOf("art-1"),
         userRepository.storedUser(userId)?.preference?.notifyingArtworks,
     )
+  }
+
+  @Test
+  fun disable_whenGeofenceRegistrationIsCancelled_rethrowsCancellation() = runTest {
+    grantNearbyAlertPermissions()
+    val initialArtworks =
+        listOf(
+            NotifyingArtwork("art-1", "Artwork 1", 46.5, 6.6),
+            NotifyingArtwork("art-2", "Artwork 2", 46.6, 6.7),
+        )
+    cache.write(NotifyingArtworksSnapshot(userId, initialArtworks))
+    userRepository.store(
+        User(
+            uid = userId,
+            preference = UserPreference(notifyingArtworks = listOf("art-1", "art-2")),
+        )
+    )
+    val cancellation = CancellationException("Geofence registration cancelled")
+    coEvery { geofenceManager.register(any()) } throws cancellation
+
+    val thrown = runCatching { manager.disable("art-1") }.exceptionOrNull()
+
+    assertSame(cancellation, thrown)
+    assertEquals(listOf("art-2"), cache.read()?.artworks?.map { it.id })
+    assertEquals(
+        listOf("art-1", "art-2"),
+        userRepository.storedUser(userId)?.preference?.notifyingArtworks,
+    )
+  }
+
+  @Test
+  fun disable_whenPreferenceRemovalIsCancelled_rethrowsCancellation() = runTest {
+    grantNearbyAlertPermissions()
+    cache.write(
+        NotifyingArtworksSnapshot(
+            userId,
+            listOf(NotifyingArtwork("art-1", "Artwork 1", 46.5, 6.6)),
+        )
+    )
+    userRepository.store(
+        User(uid = userId, preference = UserPreference(notifyingArtworks = listOf("art-1")))
+    )
+    val cancellation = CancellationException("Preference removal cancelled")
+    userRepository.writeFailure = cancellation
+
+    val thrown = runCatching { manager.disable("art-1") }.exceptionOrNull()
+
+    assertSame(cancellation, thrown)
+    assertTrue(cache.read()?.artworks.isNullOrEmpty())
+    assertEquals(
+        listOf("art-1"),
+        userRepository.storedUser(userId)?.preference?.notifyingArtworks,
+    )
+    coVerify(exactly = 1) { geofenceManager.register(emptyList()) }
   }
 
   @Test
