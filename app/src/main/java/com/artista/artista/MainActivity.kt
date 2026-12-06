@@ -40,6 +40,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import coil3.compose.setSingletonImageLoaderFactory
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.SavedArtworksRepository
@@ -274,6 +275,7 @@ fun ArtistaNavHost(
     addressRepository: AddressRepository,
     authRepository: AuthRepository = AuthRepositoryProvider.repository,
     userRepository: UserRepository = UserRepositoryProvider.repository,
+    savedArtistsRepository: SavedArtistsRepository = SavedArtistsRepository(userRepository),
     navController: NavHostController = rememberNavController(),
     locationProvider: LocationProvider =
         UserLocationProvider(LocationServices.getFusedLocationProviderClient(LocalContext.current)),
@@ -344,7 +346,7 @@ fun ArtistaNavHost(
                             savedArtworksRepository,
                             locationProvider,
                             authRepository,
-                            userRepository,
+                            savedArtistsRepository,
                         )
                 ),
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
@@ -367,7 +369,7 @@ fun ArtistaNavHost(
                             wikiDataRepository,
                             locationProvider,
                             authRepository,
-                            userRepository,
+                            savedArtistsRepository
                         )
                 ),
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
@@ -453,7 +455,7 @@ fun ArtistaNavHost(
                         ArtistPreferencesViewModel.provideFactory(
                             wikiDataRepository = wikiDataRepository,
                             authRepository = authRepository,
-                            userRepository = userRepository,
+                            savedArtistsRepository = savedArtistsRepository,
                         )
                 ),
             onBackClick = { navigationActions.goBack() },
