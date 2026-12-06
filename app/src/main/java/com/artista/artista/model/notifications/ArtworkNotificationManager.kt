@@ -160,17 +160,20 @@ class ArtworkNotificationManagerImpl(
     val userId = currentUserId()
     updateMutex.withLock {
       val previous = cacheFor(userId)
+      if (!hasNearbyAlertPermissions()) {
+        geofenceManager.unregisterAll()
+        return@withLock
+      }
+
       val updated = previous.copy(artworks = previous.artworks.filterNot { it.id == artworkId })
       cache.write(updated)
       var geofenceFailure: Exception? = null
-      if (hasNearbyAlertPermissions()) {
-        try {
-          geofenceManager.register(updated.artworks)
-        } catch (cancellation: CancellationException) {
-          throw cancellation
-        } catch (exception: Exception) {
-          geofenceFailure = exception
-        }
+      try {
+        geofenceManager.register(updated.artworks)
+      } catch (cancellation: CancellationException) {
+        throw cancellation
+      } catch (exception: Exception) {
+        geofenceFailure = exception
       }
       try {
         userRepository.removeNotifyingArtwork(userId, artworkId)

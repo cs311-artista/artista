@@ -2,10 +2,14 @@
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.geofence
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.artista.artista.model.notifications.NotifyingArtworksCache
 import com.artista.artista.model.notifications.NotifyingArtworksCacheDataStore
 import com.artista.artista.model.notifications.notifyingArtworksDataStore
@@ -34,11 +38,30 @@ class BootReceiver(private val notifyingArtworksCache: NotifyingArtworksCache? =
           val cache =
               notifyingArtworksCache
                   ?: NotifyingArtworksCacheDataStore(appContext.notifyingArtworksDataStore)
-          val snapshot = cache.read()
-          GeofenceManager(appContext).register(snapshot?.artworks.orEmpty())
+          val geofenceManager = GeofenceManager(appContext)
+          if (hasNearbyAlertPermissions(appContext)) {
+            val snapshot = cache.read()
+            geofenceManager.register(snapshot?.artworks.orEmpty())
+          } else {
+            geofenceManager.unregisterAll()
+          }
         }
         .invokeOnCompletion { pending.finish() }
   }
+
+  private fun hasNearbyAlertPermissions(context: Context): Boolean {
+    val hasForegroundLocation = granted(context, Manifest.permission.ACCESS_FINE_LOCATION)
+    val hasBackgroundLocation =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    val hasNotifications =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            granted(context, Manifest.permission.POST_NOTIFICATIONS)
+    return hasForegroundLocation && hasBackgroundLocation && hasNotifications
+  }
+
+  private fun granted(context: Context, permission: String): Boolean =
+      ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
   private companion object {
     private var TAG = BootReceiver::class.java.simpleName

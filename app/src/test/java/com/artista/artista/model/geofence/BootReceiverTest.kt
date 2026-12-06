@@ -1,6 +1,9 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.geofence
 
+import android.Manifest
+import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -23,6 +26,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -46,6 +50,7 @@ class BootReceiverTest {
     every { LocationServices.getGeofencingClient(any<Context>()) } returns client
     every { client.removeGeofences(any<PendingIntent>()) } returns Tasks.forResult<Void>(null)
     every { client.addGeofences(any(), any()) } returns Tasks.forResult<Void>(null)
+    grantNearbyAlertPermissions()
   }
 
   @After fun tearDown() = unmockkAll()
@@ -63,6 +68,18 @@ class BootReceiverTest {
           any(),
       )
     }
+  }
+
+  @Test
+  fun `unregisters geofences instead of re-registering when notification permission is missing`() {
+    shadowOf(context.applicationContext as Application)
+        .denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    boot()
+    broadcast.awaitFinished()
+
+    verify(exactly = 1) { client.removeGeofences(any<PendingIntent>()) }
+    verify(exactly = 0) { client.addGeofences(any(), any()) }
   }
 
   @Test
@@ -118,5 +135,14 @@ class BootReceiverTest {
 
     boot()
     broadcast.awaitFinished()
+  }
+
+  private fun grantNearbyAlertPermissions() {
+    shadowOf(context.applicationContext as Application)
+        .grantPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+            Manifest.permission.POST_NOTIFICATIONS,
+        )
   }
 }
