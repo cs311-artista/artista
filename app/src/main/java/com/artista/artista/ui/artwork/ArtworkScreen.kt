@@ -74,7 +74,6 @@ import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
-import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.resources.C
 import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.map.formatDistance
@@ -704,15 +703,15 @@ internal fun ArtworkPreview() {
     // Ignore any exceptions during preview population
   }
 
-    val previewAuthRepository =
-        object : AuthRepository {
-            override val authState: Flow<AuthUser?> = flowOf(null)
+  val previewAuthRepository =
+      object : AuthRepository {
+        override val authState: Flow<AuthUser?> = flowOf(null)
 
-            override suspend fun signIn(idToken: String): Result<AuthUser> =
-                Result.failure(UnsupportedOperationException("Sign-in is not available in previews"))
+        override suspend fun signIn(idToken: String): Result<AuthUser> =
+            Result.failure(UnsupportedOperationException("Sign-in is not available in previews"))
 
-            override suspend fun signOut(): Result<Unit> = Result.success(Unit)
-        }
+        override suspend fun signOut(): Result<Unit> = Result.success(Unit)
+      }
 
   ArtistaTheme {
     ArtworkScreen(
@@ -735,7 +734,6 @@ internal fun ArtworkPreview() {
                     override fun locationUpdates(): Flow<UserLocation> = emptyFlow()
                   },
                   previewAuthRepository,
-                  UserRepositoryLocal(),
               )
             },
         modifier = Modifier,

@@ -368,10 +368,8 @@ class OverviewScreenLayoutTest {
             nearbyRepository,
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
-            FakeAuthRepository(),
-            SavedArtistsRepository(FakeUserRepository()),
             authRepository,
-            userRepository,
+            SavedArtistsRepository(userRepository),
         )
     composeTestRule.setContent {
       ArtistaTheme(darkTheme = false) {

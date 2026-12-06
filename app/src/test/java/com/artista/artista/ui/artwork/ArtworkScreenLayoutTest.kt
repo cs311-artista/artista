@@ -23,6 +23,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.Dimension
@@ -473,7 +474,7 @@ class ArtworkScreenLayoutTest {
             FakeAddressRepository(),
             locationProvider,
             authRepository,
-            userRepository,
+            SavedArtistsRepository(userRepository),
         )
     composeTestRule.setContent {
       MaterialTheme {
