@@ -62,7 +62,10 @@ class CurrentAppUserJourneyTest {
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
   private val timeoutMillis = 10_000L
-  private val journeyArtworks = mockArtworks.take(2)
+  private val imageBackedMockArtworks = mockArtworks.map {
+    it.copy(imageUrl = "https://example.com/image.jpg")
+  }
+  private val journeyArtworks = imageBackedMockArtworks.take(2)
 
   // The journey signs in and out for real, so it goes through the real AuthViewModel; only the two
   // seams behind it are faked, since no test can drive Credential Manager's account chooser and
@@ -77,8 +80,8 @@ class CurrentAppUserJourneyTest {
     grantLocationPermissions()
     val mockRepository = ArtworkRepositoryProvider.mockRepository
     mockRepository.clear()
-    ArtworkRepositoryProvider.populateAPI()
-    runBlocking { ArtworkRepositoryProvider.populateSaved(mockArtworks.drop(2).take(3)) }
+    ArtworkRepositoryProvider.populateAPI(imageBackedMockArtworks)
+    runBlocking { ArtworkRepositoryProvider.populateSaved(imageBackedMockArtworks.drop(2).take(3)) }
 
     composeTestRule.setContent {
       ArtistaApp(
