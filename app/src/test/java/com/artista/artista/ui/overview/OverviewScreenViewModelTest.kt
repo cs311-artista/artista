@@ -354,7 +354,7 @@ class OverviewScreenViewModelTest {
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     advanceUntilIdle()
@@ -397,7 +397,7 @@ class OverviewScreenViewModelTest {
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     advanceUntilIdle()
@@ -670,7 +670,7 @@ class OverviewScreenViewModelTest {
             savedRepository,
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     advanceUntilIdle()
@@ -920,7 +920,7 @@ class OverviewScreenViewModelTest {
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     advanceUntilIdle()
@@ -987,7 +987,7 @@ class OverviewScreenViewModelTest {
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     advanceUntilIdle()
@@ -1033,7 +1033,7 @@ class OverviewScreenViewModelTest {
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     advanceUntilIdle()
@@ -1146,7 +1146,7 @@ class OverviewScreenViewModelTest {
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     advanceUntilIdle()
