@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.R
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artist.failingWikiDataRepository
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.authentication.FakeAuthRepository
@@ -72,7 +73,7 @@ class OverviewScreenErrorTest {
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     composeTestRule.setContent { MaterialTheme { OverviewScreen(viewModel = viewModel) } }
@@ -97,7 +98,7 @@ class OverviewScreenErrorTest {
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
             authRepository,
-            userRepository,
+            SavedArtistsRepository(userRepository),
         )
 
     composeTestRule.setContent { MaterialTheme { OverviewScreen(viewModel = viewModel) } }
@@ -122,7 +123,7 @@ class OverviewScreenErrorTest {
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     composeTestRule.setContent { MaterialTheme { OverviewScreen(viewModel = viewModel) } }
@@ -154,7 +155,7 @@ class OverviewScreenErrorTest {
             repository,
             FakeLocationProvider(),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     val registry = RecordingActivityResultRegistry()
     val registryOwner = FakeActivityResultRegistryOwner(registry)
@@ -185,7 +186,7 @@ class OverviewScreenErrorTest {
             repository,
             FakeLocationProvider(errorType = AppException.PermissionsError()),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     val registry = RecordingActivityResultRegistry()
     val registryOwner = FakeActivityResultRegistryOwner(registry)
