@@ -152,6 +152,22 @@ class NotifyingArtworksCacheDataStoreTest {
   }
 
   @Test
+  fun read_snapshotWithInvalidArtworkCoordinatesThrowsInvalidData() {
+    listOf(
+            "{\"id\":\"art-1\",\"latitude\":90.1,\"longitude\":0}",
+            "{\"id\":\"art-1\",\"latitude\":0,\"longitude\":-180.1}",
+        )
+        .forEach { artworkJson ->
+          writeRawSnapshot("{\"userId\":\"user-1\",\"artworks\":[$artworkJson]}")
+
+          val error =
+              assertThrows(AppException.InvalidData::class.java) { runBlocking { cache.read() } }
+
+          assertEquals("Invalid artwork in notifying-artworks cache", error.message)
+        }
+  }
+
+  @Test
   fun read_storeFailureIsNotTreatedAsEmptyCache() {
     val failingStore = FailingDataStore(IllegalStateException("store unavailable"))
     val failingCache = NotifyingArtworksCacheDataStore(failingStore)
