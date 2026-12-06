@@ -1,6 +1,8 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.overview
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -12,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
@@ -22,14 +26,18 @@ import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.SearchArea
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
 import com.artista.artista.ui.artwork.ArtworkListCardTestTags
 import com.artista.artista.ui.artwork.ArtworkTileTestTags
 import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
+import com.artista.artista.ui.theme.ArtistaColors
 import com.artista.artista.ui.theme.ArtistaTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -82,6 +90,20 @@ class OverviewScreenLayoutTest {
         .onNodeWithTag(ArtworkListCardTestTags.title(starryNight), useUnmergedTree = true)
         .assertDoesNotExist()
     composeTestRule.onNodeWithTag(OverviewTestTags.NEARBY_ARTWORKS_TITLE).assertIsDisplayed()
+  }
+
+  /** Checks that the Overview tile highlights an artist saved in the user's preferences. */
+  @Test
+  fun overviewScreen_savedArtistHighlightsArtistName() {
+    val savedArtistId = starryNight.artist!!.uid
+    setOverviewContent(nearby = listOf(starryNight), savedArtistIds = setOf(savedArtistId))
+
+    val textLayouts = mutableListOf<TextLayoutResult>()
+    composeTestRule
+        .onNodeWithTag(ArtworkTileTestTags.artist(starryNight), useUnmergedTree = true)
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(textLayouts) }
+
+    assertEquals(ArtistaColors.InversePrimary, textLayouts.single().layoutInput.style.color)
   }
 
   /** Checks that the display mode button switches to list cards and back to tiles. */
@@ -300,6 +322,7 @@ class OverviewScreenLayoutTest {
   private fun setOverviewContent(
       nearby: List<Artwork>,
       saved: List<Artwork> = emptyList(),
+      savedArtistIds: Set<String> = emptySet(),
       onArtworkClick: (Artwork) -> Unit = {},
       savedGate: CompletableDeferred<Unit>? = null,
       nearbyGate: CompletableDeferred<Unit>? = null,
@@ -325,13 +348,27 @@ class OverviewScreenLayoutTest {
             return repository.getArtworksNearLocation(searchArea, typeValues, limit)
           }
         }
+    val userId = "overview-layout-user"
+    val authRepository =
+        FakeAuthRepository(if (savedArtistIds.isNotEmpty()) FakeAuthUser(uid = userId) else null)
+    val userRepository =
+        FakeUserRepository().apply {
+          if (savedArtistIds.isNotEmpty()) {
+            store(
+                User(
+                    uid = userId,
+                    preference = UserPreference(artists = savedArtistIds.toList()),
+                )
+            )
+          }
+        }
     val viewModel =
         OverviewViewModel(
             nearbyRepository,
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
-            FakeAuthRepository(),
-            FakeUserRepository(),
+            authRepository,
+            userRepository,
         )
     composeTestRule.setContent {
       ArtistaTheme(darkTheme = false) {
