@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkFilter
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
@@ -367,6 +368,8 @@ class OverviewScreenLayoutTest {
             nearbyRepository,
             savedRepository,
             FakeLocationProvider(providedLocation = USER),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             authRepository,
             userRepository,
         )

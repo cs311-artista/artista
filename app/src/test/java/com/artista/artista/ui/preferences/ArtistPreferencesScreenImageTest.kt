@@ -20,6 +20,7 @@ import coil3.test.FakeImageLoaderEngine
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.authentication.FakeAuthRepository
@@ -184,7 +185,7 @@ class ArtistPreferencesScreenImageTest {
         ArtistPreferencesViewModel(
             wikiDataRepository = ArtistsWikiDataRepository(artists),
             authRepository = FakeAuthRepository(FakeAuthUser(uid = USER_ID)),
-            userRepository = userRepository,
+            savedArtistsRepository = SavedArtistsRepository(userRepository),
         )
     composeTestRule.setContent {
       MaterialTheme {

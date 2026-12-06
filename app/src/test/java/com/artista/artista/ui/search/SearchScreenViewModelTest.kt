@@ -8,6 +8,7 @@ import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.ArtistCandidate
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkCandidate
 import com.artista.artista.model.artwork.ArtworkType
@@ -1212,7 +1213,7 @@ class SearchScreenViewModelTest {
             SearchTestData.wikiDataRepository(),
             FakeLocationProvider(errorType = AppException.PermissionsError()),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     assertThrows(IllegalArgumentException::class.java) {
@@ -1233,7 +1234,7 @@ class SearchScreenViewModelTest {
           wikiDataRepository,
           FakeLocationProvider(errorType = AppException.PermissionsError()),
           authRepository,
-          userRepository,
+          SavedArtistsRepository(userRepository),
       )
 
   /** Wiki repository whose artwork search is replaced by [search]. */

@@ -66,6 +66,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.artista.artista.R
 import com.artista.artista.model.artist.ArtistId
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
@@ -642,7 +643,7 @@ internal fun OverviewScreenPreview() {
         repository,
         UserLocationProvider(locationClient),
         previewAuthRepository,
-        UserRepositoryLocal(),
+        SavedArtistsRepository(UserRepositoryLocal()),
     )
   }
   ArtistaTheme { OverviewScreen(viewModel = viewModel) }
