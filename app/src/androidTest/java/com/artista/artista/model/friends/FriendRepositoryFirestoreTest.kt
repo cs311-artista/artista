@@ -49,11 +49,13 @@ class FriendRepositoryFirestoreTest {
     FirebaseEmulator.clearAccounts()
     userId = checkNotNull(auth.signInAnonymously().await().user).uid
     // The rules only let existing users be added.
-    FirebaseEmulator.createDocumentBypassingRules(
-        C.Constants.USER_COLLECTION_PATH,
-        FRIEND_ID,
-        """{"uid":{"stringValue":"$FRIEND_ID"}}""",
-    )
+    listOf(FRIEND_ID, OTHER_FRIEND_ID, MIDDLE_FRIEND_ID).forEach { id ->
+      FirebaseEmulator.createDocumentBypassingRules(
+          C.Constants.USER_COLLECTION_PATH,
+          id,
+          """{"uid":{"stringValue":"$id"}}""",
+      )
+    }
   }
 
   /** Leaves neither a session, data nor an account behind for the next test. */
@@ -114,6 +116,27 @@ class FriendRepositoryFirestoreTest {
     assertFalse(repository.isFriend("unknown-user"))
   }
 
+  /** Checks that a user without friends gets an empty list. */
+  @Test
+  fun getFriends_withoutFriends_isEmpty() = runTest {
+    assertEquals(emptyList<String>(), repository.getFriends())
+  }
+
+  /**
+   * Checks that friends are listed with the most recently added first, by the server time.
+   *
+   * They are added in an order that sorts their ids neither ascending nor descending, so the test
+   * fails if the friends are listed by id instead of by the time they were added.
+   */
+  @Test
+  fun getFriends_listsMostRecentFirst() = runTest {
+    repository.addFriend(OTHER_FRIEND_ID)
+    repository.addFriend(FRIEND_ID)
+    repository.addFriend(MIDDLE_FRIEND_ID)
+
+    assertEquals(listOf(MIDDLE_FRIEND_ID, FRIEND_ID, OTHER_FRIEND_ID), repository.getFriends())
+  }
+
   /** Returns the friends subcollection of the signed-in user. */
   private fun friendsCollection() =
       firestore
@@ -124,5 +147,11 @@ class FriendRepositoryFirestoreTest {
   private companion object {
     /** Id of an existing user, who is never signed in. */
     const val FRIEND_ID = "friend-user"
+
+    /** Id of a second existing user, to check the order of the friends. */
+    const val OTHER_FRIEND_ID = "other-friend-user"
+
+    /** Id of a third existing user, sorting between the other two, to check the order. */
+    const val MIDDLE_FRIEND_ID = "middle-friend-user"
   }
 }

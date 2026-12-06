@@ -5,8 +5,13 @@ package com.artista.artista.ui.profile
 import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.NativeClipboard
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -455,19 +460,22 @@ class UserProfileScreenTest {
   @Test
   fun shareFriendCodeButton_click_copiesFriendCode() {
     val user = userNamed("Alice")
-    setProfileContentFor(user)
+    val viewModel = signedOutViewModel().apply { setUser(user) }
+    // A clipboard recording what the screen copies. Reading Android's real clipboard is refused to
+    // a window without focus, which the test's window does not always have on CI.
+    val clipboard =
+        RecordingClipboard(composeTestRule.activity.getSystemService(ClipboardManager::class.java))
+    composeTestRule.setContent {
+      CompositionLocalProvider(LocalClipboard provides clipboard) {
+        MaterialTheme { UserProfileScreen(onLogoutClick = {}, userProfileViewModel = viewModel) }
+      }
+    }
 
     composeTestRule.onNodeWithTag(UserProfileTestTags.SHARE_FRIEND_CODE_BUTTON).performClick()
-    composeTestRule.waitForIdle()
 
-    // Read on the main thread, from the focused activity: Android refuses clipboard reads to apps
-    // in the background.
-    var copied: CharSequence? = null
-    composeTestRule.runOnUiThread {
-      val clipboard = composeTestRule.activity.getSystemService(ClipboardManager::class.java)
-      copied = clipboard.primaryClip?.getItemAt(0)?.text
+    composeTestRule.runOnIdle {
+      assertEquals(user.uid, clipboard.entry?.clipData?.getItemAt(0)?.text?.toString())
     }
-    assertEquals(user.uid, copied.toString())
   }
 
   /**
@@ -998,6 +1006,23 @@ class UserProfileScreenTest {
    */
   private fun signedOutViewModel(): UserProfileViewModel =
       UserProfileViewModel(FakeAuthRepository(), UserRepositoryLocal(), UsernameCacheInMemory())
+
+  /**
+   * Compose clipboard keeping what is copied in memory instead of handing it to Android, so a test
+   * can read it back whether or not its window has focus.
+   *
+   * @param nativeClipboard Android's clipboard, only exposed because the interface requires it
+   */
+  private class RecordingClipboard(override val nativeClipboard: NativeClipboard) : Clipboard {
+    /** The last entry copied, or null when nothing was copied. */
+    var entry: ClipEntry? = null
+
+    override suspend fun getClipEntry(): ClipEntry? = entry
+
+    override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+      entry = clipEntry
+    }
+  }
 
   private fun setProfileContent(
       viewModel: UserProfileViewModel = signedOutViewModel(),

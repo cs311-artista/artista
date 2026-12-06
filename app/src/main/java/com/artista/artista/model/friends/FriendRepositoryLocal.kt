@@ -15,14 +15,17 @@ import com.artista.artista.model.user.requireValidUserId
  */
 class FriendRepositoryLocal(private val currentUserId: () -> UserId?) : FriendRepository {
 
-  /** Friends of every user, by user id, so that switching users keeps each one's friends apart. */
-  private val friendsByUser: MutableMap<UserId, MutableSet<UserId>> = mutableMapOf()
+  /**
+   * Friends of every user, by user id, so that switching users keeps each one's friends apart. Each
+   * set keeps the order friends were added in, the most recent last.
+   */
+  private val friendsByUser: MutableMap<UserId, LinkedHashSet<UserId>> = mutableMapOf()
 
   override suspend fun addFriend(friendId: UserId) {
     requireValidUserId(friendId)
     val userId = signedInUserId()
     if (friendId == userId) throw AppException.InvalidInput("Users cannot add themselves")
-    val added = friendsByUser.getOrPut(userId) { mutableSetOf() }.add(friendId)
+    val added = friendsByUser.getOrPut(userId) { LinkedHashSet() }.add(friendId)
     if (!added) throw AppException.AlreadyExists("This user already is a friend")
   }
 
@@ -30,6 +33,9 @@ class FriendRepositoryLocal(private val currentUserId: () -> UserId?) : FriendRe
     requireValidUserId(friendId)
     return friendsByUser[signedInUserId()]?.contains(friendId) ?: false
   }
+
+  override suspend fun getFriends(): List<UserId> =
+      friendsByUser[signedInUserId()]?.toList()?.asReversed().orEmpty()
 
   /** Returns the signed-in user's id, or rejects access when signed out, as Firestore does. */
   private fun signedInUserId(): UserId =

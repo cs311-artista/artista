@@ -108,6 +108,7 @@
     <string name="friends_search_close">Close friend search</string>
     <string name="friends_search_clear">Clear code</string>
     <string name="friends_code_not_found">No user found with this code</string>
+    <string name="friends_load_error">Your friends couldn\'t be loaded.</string>
     <!-- Friend card -->
     <string name="friend_card_unnamed">Unnamed user</string>
     <string name="friend_card_picture_description">Profile picture of %1$s</string>
