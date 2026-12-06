@@ -370,6 +370,7 @@ private fun OverviewArtworks(
         ArtworkListCard(
             artwork = artwork,
             isSaved = isSaved,
+            isArtistSaved = artwork.artist?.uid in uiState.savedArtistIds,
             onClick = onArtworkClick,
             onSaveClick = onSaveClick,
             onMapClick = onMapClick,

@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.artwork
 
 import androidx.compose.foundation.background
@@ -75,6 +76,7 @@ object ArtworkListCardTestTags {
  * @param artwork artwork shown by the card
  * @param isSaved whether [artwork] is currently saved, which selects the bookmark icon and its
  *   description
+ * @param isArtistSaved whether [artwork]'s artist is among the user's saved artists
  * @param onClick called with [artwork] when the user taps the card to open its details
  * @param onSaveClick called with [artwork] when the user taps the bookmark to save or unsave it
  * @param onMapClick called with [artwork] when the user taps the map button
@@ -86,6 +88,7 @@ object ArtworkListCardTestTags {
 fun ArtworkListCard(
     artwork: Artwork,
     isSaved: Boolean,
+    isArtistSaved: Boolean = false,
     onClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
@@ -104,7 +107,7 @@ fun ArtworkListCard(
               .clickable { onClick(artwork) }
               .testTag(ArtworkListCardTestTags.card(artwork))
   ) {
-    ArtworkListCardHeader(artwork = artwork)
+    ArtworkListCardHeader(artwork = artwork, isArtistSaved = isArtistSaved)
 
     // Crop keeps every card of the list the same height whatever the painting's proportions.
     ArtworkImage(
@@ -186,7 +189,7 @@ fun ArtworkListCard(
  * @author hixeum
  */
 @Composable
-private fun ArtworkListCardHeader(artwork: Artwork) {
+private fun ArtworkListCardHeader(artwork: Artwork, isArtistSaved: Boolean) {
   Row(
       modifier =
           Modifier.fillMaxWidth()
@@ -215,7 +218,9 @@ private fun ArtworkListCardHeader(artwork: Artwork) {
     Text(
         text = artwork.artist?.name ?: stringResource(R.string.artwork_unknown_artist),
         style = MaterialTheme.typography.headlineSmall,
-        color = OverviewPalette.content,
+        color =
+            if (isArtistSaved && artwork.artist != null) MaterialTheme.colorScheme.primary
+            else OverviewPalette.content,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag(ArtworkListCardTestTags.artist(artwork)),

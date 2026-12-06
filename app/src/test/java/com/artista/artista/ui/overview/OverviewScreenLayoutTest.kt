@@ -107,6 +107,24 @@ class OverviewScreenLayoutTest {
     assertEquals(ArtistaColors.InversePrimary, textLayouts.single().layoutInput.style.color)
   }
 
+  /** Checks that the list layout also highlights an artist saved in the user's preferences. */
+  @Test
+  fun overviewScreen_listMode_savedArtistHighlightsArtistName() {
+    val savedArtistId = starryNight.artist!!.uid
+    setOverviewContent(nearby = listOf(starryNight), savedArtistIds = setOf(savedArtistId))
+    composeTestRule.onNodeWithTag(OverviewTestTags.DISPLAY_MODE_BUTTON).performClick()
+
+    val textLayouts = mutableListOf<TextLayoutResult>()
+    composeTestRule
+        .onNodeWithTag(ArtworkListCardTestTags.artist(starryNight), useUnmergedTree = true)
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(textLayouts) }
+
+    assertEquals(
+        ArtistaColors.Primary,
+        textLayouts.single().layoutInput.style.color,
+    )
+  }
+
   /** Checks that the display mode button switches to list cards and back to tiles. */
   @Test
   fun overviewScreen_displayModeButton_switchesBetweenGridAndList() {
