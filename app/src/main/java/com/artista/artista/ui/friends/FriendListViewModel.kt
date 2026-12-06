@@ -280,7 +280,8 @@ class FriendListViewModel(
   /**
    * Removes the friend waiting for confirmation. They leave the list only once the removal is
    * stored, so that a failure leaves the list as it was; it is then reported with an error message.
-   * Edit mode ends by itself once the last friend is removed, as there is nothing left to edit.
+   * Edit mode ends by itself once the last friend is removed, as there is nothing left to edit. If
+   * the last code result shows the friend removed, it offers to add them again.
    */
   fun confirmRemoval() {
     val state = _uiState.value
@@ -303,8 +304,14 @@ class FriendListViewModel(
       _uiState.update { current ->
         val friendsList = current.friendsList.without(friend)
         val hasFriendsLeft = (friendsList as? FriendsList.Loaded)?.friends?.isNotEmpty() == true
+        // The result of a code is kept while the bar is closed: without this, reopening it would
+        // still show the removed friend as one, with no add button.
+        val codeResult = current.codeResult
+        val showsRemovedFriend =
+            codeResult is FriendCodeResult.Found && codeResult.user.uid == friend.uid
         current.copy(
             friendsList = friendsList,
+            codeResult = if (showsRemovedFriend) codeResult.copy(canAdd = true) else codeResult,
             isRemoving = false,
             pendingRemoval = null,
             isEditing = current.isEditing && hasFriendsLeft,

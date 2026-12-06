@@ -511,6 +511,36 @@ class FriendListViewModelTest {
     assertTrue(viewModel.uiState.value.isEditing)
   }
 
+  /** Checks that a code result showing the removed friend offers to add them again. */
+  @Test
+  fun confirmRemoval_ofFriendShownByCode_offersToAddThemAgain() {
+    createViewModel()
+    submit(OTHER_ID)
+    viewModel.addFoundUser()
+    runPendingCoroutines()
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+
+    assertEquals(FriendCodeResult.Found(OTHER_USER, canAdd = true), result())
+  }
+
+  /** Checks that removing a friend leaves a code result showing someone else as it is. */
+  @Test
+  fun confirmRemoval_ofAnotherFriend_keepsTheCodeResult() {
+    loadWithFriends(OTHER_ID, THIRD_ID)
+    submit(THIRD_ID)
+    viewModel.startEditing()
+    viewModel.requestRemoval(OTHER_USER)
+
+    viewModel.confirmRemoval()
+    runPendingCoroutines()
+
+    assertEquals(FriendCodeResult.Found(THIRD_USER, canAdd = false), result())
+  }
+
   /** Checks that the friend stays on the list until the removal is stored. */
   @Test
   fun confirmRemoval_keepsTheFriendUntilStored() {
