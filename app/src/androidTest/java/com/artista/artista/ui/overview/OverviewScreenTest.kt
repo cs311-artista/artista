@@ -148,7 +148,7 @@ class OverviewScreenTest {
             repository,
             FakeLocationProvider(providedLocation = userLocation),
             FakeAuthRepository(),
-            FakeUserRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     setOverviewContent(viewModel)
