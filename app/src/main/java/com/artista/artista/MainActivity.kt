@@ -55,17 +55,14 @@ import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthRepositoryProvider
 import com.artista.artista.model.friends.FriendRepository
 import com.artista.artista.model.friends.FriendRepositoryProvider
-import com.artista.artista.model.geofence.GeofenceManager
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.AddressRepositoryGeocoder
 import com.artista.artista.model.notifications.ArtworkNotificationManager
-import com.artista.artista.model.notifications.ArtworkNotificationManagerImpl
+import com.artista.artista.model.notifications.ArtworkNotificationManagerProvider
 import com.artista.artista.model.notifications.NotificationAwareSavedArtworksRepository
 import com.artista.artista.model.notifications.NotificationChannels
-import com.artista.artista.model.notifications.NotifyingArtworksCacheDataStore
-import com.artista.artista.model.notifications.notifyingArtworksDataStore
 import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.user.UserRepositoryProvider
 import com.artista.artista.model.user.UsernameCacheDataStore
@@ -169,7 +166,8 @@ class MainActivity : ComponentActivity() {
  * given a store of its own, scoped to this branch, which is cleared with it.
  *
  * @param authViewModel the authentication ViewModel holding the session; injectable so a test can
- *   drive the gate with a fake repository
+ *   drive the gate with a fake repository. Should not be set outside tests: in production, the
+ *   activity handles creation from it's context and [ArtworkNotificationManager].
  * @param credentialProvider the seam used to obtain a Google ID token; injectable so a test never
  *   reaches the real account chooser
  * @param wikiDataRepository source of the artworks
@@ -178,7 +176,9 @@ class MainActivity : ComponentActivity() {
  * @param addressRepository source of the readable addresses of the artwork coordinates
  * @param locationProvider source of the user's current location; injectable so a test never reaches
  *   the real location
- * @param notificationManager coordinates notification preferences and geofences
+ * @param notificationManager coordinates notification preferences and geofences; injectable for
+ *   testing purposes. Should not be set outside tests: in production, the activity handles creation
+ *   from it's context.
  * @author hixeum, Timz3rr
  */
 @Composable
@@ -196,21 +196,11 @@ fun ArtistaApp(
         UserLocationProvider(LocationServices.getFusedLocationProviderClient(LocalContext.current)),
     notificationManager: ArtworkNotificationManager? = null,
 ) {
-  val appContext = LocalContext.current.applicationContext
+  val context = LocalContext.current
   val configuredNotificationManager =
       notificationManager
-          ?: if (authViewModel == null) {
-            remember(appContext, savedArtworksRepository) {
-              ArtworkNotificationManagerImpl(
-                  context = appContext,
-                  authRepository = AuthRepositoryProvider.repository,
-                  userRepository = UserRepositoryProvider.repository,
-                  savedArtworksRepository = savedArtworksRepository,
-                  cache = NotifyingArtworksCacheDataStore(appContext.notifyingArtworksDataStore),
-                  geofenceManager = GeofenceManager(appContext),
-              )
-            }
-          } else null
+          ?: if (authViewModel == null) ArtworkNotificationManagerProvider.get(context) else null
+
   val resolvedAuthViewModel =
       authViewModel
           ?: viewModel(
