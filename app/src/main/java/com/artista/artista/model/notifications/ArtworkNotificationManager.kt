@@ -218,7 +218,9 @@ class ArtworkNotificationManagerImpl(
       val notifying =
           user.preference.notifyingArtworks.distinct().mapNotNull { artworkId ->
             val artwork = savedById[artworkId] ?: return@mapNotNull null
-            val location = artwork.location ?: return@mapNotNull null
+            val location =
+                artwork.location?.takeIf { hasValidCoordinates(it.latitude, it.longitude) }
+                    ?: return@mapNotNull null
             NotifyingArtwork(
                 id = artwork.uid,
                 name = artwork.name,
