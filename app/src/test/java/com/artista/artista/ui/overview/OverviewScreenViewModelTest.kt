@@ -146,7 +146,7 @@ class OverviewScreenViewModelTest {
             ArtworkRepositoryLocal(),
             FakeLocationProvider(providedLocation = USER),
             FakeAuthRepository(FakeAuthUser(uid)),
-            SavedArtistsRepository(FakeUserRepository()),
+            SavedArtistsRepository(userRepository),
         )
 
     advanceUntilIdle()

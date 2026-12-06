@@ -23,9 +23,7 @@ import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
-import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
-import com.artista.artista.model.user.UserRepository
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlin.time.Duration.Companion.milliseconds
@@ -37,7 +35,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Immutable UI state displayed by the Search screen.
@@ -402,30 +399,30 @@ class SearchScreenViewModel(
       )
     }
 
-      viewModelScope
-          .launchCatching(
-              tag = TAG,
-              onError = { error ->
-                  if (signedInUid != uid) return@launchCatching
-                  updateState {
-                      it.copy(
-                          savedArtistIds =
-                              if (wasSaved) it.savedArtistIds + artist.uid
-                              else it.savedArtistIds - artist.uid,
-                          artistSaveErrorMessageResId = error.toMessageRes(),
-                      )
-                  }
-              },
-          ) {
+    viewModelScope
+        .launchCatching(
+            tag = TAG,
+            onError = { error ->
               if (signedInUid != uid) return@launchCatching
-              savedArtistsRepository.setArtistSaved(uid, artist.uid, saved = !wasSaved)
-          }
-          .invokeOnCompletion {
-              _pendingArtistSaveIds.remove(pendingId)
-              if (signedInUid == uid) {
-                  updateState { it.copy(pendingArtistIds = it.pendingArtistIds - artist.uid) }
+              updateState {
+                it.copy(
+                    savedArtistIds =
+                        if (wasSaved) it.savedArtistIds + artist.uid
+                        else it.savedArtistIds - artist.uid,
+                    artistSaveErrorMessageResId = error.toMessageRes(),
+                )
               }
+            },
+        ) {
+          if (signedInUid != uid) return@launchCatching
+          savedArtistsRepository.setArtistSaved(uid, artist.uid, saved = !wasSaved)
+        }
+        .invokeOnCompletion {
+          _pendingArtistSaveIds.remove(pendingId)
+          if (signedInUid == uid) {
+            updateState { it.copy(pendingArtistIds = it.pendingArtistIds - artist.uid) }
           }
+        }
   }
 
   /** Clears the search error after the UI has shown it. */
@@ -776,7 +773,7 @@ class SearchScreenViewModel(
         wikiDataRepository: WikiDataRepository,
         locationClient: LocationProvider,
         authRepository: AuthRepository,
-        savedArtistsRepository: SavedArtistsRepository
+        savedArtistsRepository: SavedArtistsRepository,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")

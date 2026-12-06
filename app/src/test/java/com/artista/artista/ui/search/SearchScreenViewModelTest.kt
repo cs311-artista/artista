@@ -1213,7 +1213,7 @@ class SearchScreenViewModelTest {
             SearchTestData.wikiDataRepository(),
             FakeLocationProvider(errorType = AppException.PermissionsError()),
             FakeAuthRepository(),
-          SavedArtistsRepository(FakeUserRepository()),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     assertThrows(IllegalArgumentException::class.java) {

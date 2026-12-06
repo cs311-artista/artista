@@ -369,7 +369,7 @@ fun ArtistaNavHost(
                             wikiDataRepository,
                             locationProvider,
                             authRepository,
-                            savedArtistsRepository
+                            savedArtistsRepository,
                         )
                 ),
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },

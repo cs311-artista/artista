@@ -12,10 +12,7 @@ import com.artista.artista.model.artist.getArtistsFromList
 import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
-import com.artista.artista.model.error.AppException
-import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
-import com.artista.artista.model.user.UserRepository
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlinx.coroutines.Job
@@ -110,7 +107,7 @@ data class ArtistPreferencesUiState(
 class ArtistPreferencesViewModel(
     private val wikiDataRepository: WikiDataRepository,
     private val authRepository: AuthRepository,
-    private val savedArtistsRepository: SavedArtistsRepository
+    private val savedArtistsRepository: SavedArtistsRepository,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtistPreferencesUiState())
@@ -247,25 +244,25 @@ class ArtistPreferencesViewModel(
     val artistIds = state.deselectedArtists
 
     _uiState.update { it.copy(deselectedArtists = emptySet(), removingArtists = artistIds) }
-      viewModelScope.launchCatching(
-          tag = TAG,
-          onError = { error ->
-              // A user who signed out meanwhile no longer sees these artists, so nothing comes back.
-              if (signedInUid != uid) return@launchCatching
-              _uiState.update {
-                  it.copy(removingArtists = emptySet(), messageResId = error.toMessageRes())
-              }
-          },
-      ) {
-          savedArtistsRepository.removeArtists(uid, artistIds)
+    viewModelScope.launchCatching(
+        tag = TAG,
+        onError = { error ->
+          // A user who signed out meanwhile no longer sees these artists, so nothing comes back.
           if (signedInUid != uid) return@launchCatching
-          _uiState.update { s ->
-              s.copy(
-                  savedArtists = s.savedArtists.filterNot { it.uid in artistIds },
-                  removingArtists = emptySet(),
-              )
+          _uiState.update {
+            it.copy(removingArtists = emptySet(), messageResId = error.toMessageRes())
           }
+        },
+    ) {
+      savedArtistsRepository.removeArtists(uid, artistIds)
+      if (signedInUid != uid) return@launchCatching
+      _uiState.update { s ->
+        s.copy(
+            savedArtists = s.savedArtists.filterNot { it.uid in artistIds },
+            removingArtists = emptySet(),
+        )
       }
+    }
   }
 
   /**
@@ -304,13 +301,17 @@ class ArtistPreferencesViewModel(
     fun provideFactory(
         wikiDataRepository: WikiDataRepository,
         authRepository: AuthRepository,
-        savedArtistsRepository: SavedArtistsRepository
+        savedArtistsRepository: SavedArtistsRepository,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
           override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(ArtistPreferencesViewModel::class.java)) {
-              return ArtistPreferencesViewModel(wikiDataRepository, authRepository, savedArtistsRepository)
+              return ArtistPreferencesViewModel(
+                  wikiDataRepository,
+                  authRepository,
+                  savedArtistsRepository,
+              )
                   as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

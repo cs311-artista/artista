@@ -50,8 +50,12 @@ class ArtistPreferencesViewModelTest {
 
   @Before
   fun setUp() {
-    viewModel = ArtistPreferencesViewModel(artworkRepository, authRepository,
-      SavedArtistsRepository(userRepository))
+    viewModel =
+        ArtistPreferencesViewModel(
+            artworkRepository,
+            authRepository,
+            SavedArtistsRepository(userRepository),
+        )
   }
 
   /** Verifies that nothing is shown or loaded while nobody is signed in. */
@@ -995,7 +999,11 @@ class ArtistPreferencesViewModelTest {
   @Test
   fun provideFactory_createsArtistPreferencesViewModel() {
     val factory =
-        ArtistPreferencesViewModel.provideFactory(artworkRepository, authRepository, SavedArtistsRepository(userRepository))
+        ArtistPreferencesViewModel.provideFactory(
+            artworkRepository,
+            authRepository,
+            SavedArtistsRepository(userRepository),
+        )
 
     assertNotNull(factory.create(ArtistPreferencesViewModel::class.java))
   }

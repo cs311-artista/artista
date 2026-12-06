@@ -21,13 +21,10 @@ import com.artista.artista.model.artwork.locationOptions
 import com.artista.artista.model.artwork.museumOptions
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
-import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
-import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
-import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
@@ -175,8 +172,8 @@ class OverviewViewModel(
               }
             },
         ) {
-          val savedArtistIds =savedArtistsRepository.getSavedArtistIds(uid).toSet()
-            if (signedInUid == uid) {
+          val savedArtistIds = savedArtistsRepository.getSavedArtistIds(uid).toSet()
+          if (signedInUid == uid) {
             _uiState.update { state ->
               state.copy(
                   savedArtistIds = savedArtistIds,
