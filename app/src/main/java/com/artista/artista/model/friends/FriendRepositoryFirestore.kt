@@ -102,18 +102,29 @@ class FriendRepositoryFirestore(
   }
 
   /**
-   * Removes a user from the friends of the signed-in user.
+   * Removes a user from the friends of the signed-in user. Removing someone who is not a friend
+   * changes nothing.
+   *
+   * The removal needs the server: offline, it fails after Firestore's retries, within seconds,
+   * rather than being stored for later.
    *
    * @param friendId identifier of the user to remove
    * @throws AppException.InvalidInput if [friendId] is not a valid user id
    * @throws AppException.Unauthorized if no user is authenticated
+   * @throws AppException.Network if the server cannot be reached, e.g. offline
    * @throws AppException if Firestore cannot complete the deletion
    */
   override suspend fun removeFriend(friendId: UserId): Unit = translateFirestoreErrors {
     requireValidUserId(friendId)
-    // Deleting a document that does not exist succeeds, so removing someone who is not a friend
-    // changes nothing without a read to check first.
-    friendDocument(currentUserId(), friendId).delete().await()
+    val document = friendDocument(currentUserId(), friendId)
+    // A transaction rather than a plain delete: offline, a delete only completes once the server
+    // confirms it, so it would wait until the device is back online, while a transaction fails.
+    // Failing also means nothing is left queued to remove the friend later, after the user was told
+    // the removal failed.
+    db.runTransaction { transaction ->
+          if (transaction.get(document).exists()) transaction.delete(document)
+        }
+        .await()
   }
 
   /** Returns the authenticated user's id, or rejects access when signed out. */

@@ -159,6 +159,28 @@ class FriendRepositoryFirestoreTest {
     assertEquals(listOf(FRIEND_ID), repository.getFriends())
   }
 
+  /**
+   * Checks that removing a friend while offline fails instead of waiting for the network, and
+   * leaves nothing queued: the friend is still one once back online.
+   */
+  @Test
+  fun removeFriend_offline_throwsNetworkAndKeepsTheFriend() = runBlocking {
+    repository.addFriend(FRIEND_ID)
+
+    firestore.disableNetwork().await()
+    try {
+      repository.removeFriend(FRIEND_ID)
+      fail("Expected AppException.Network")
+    } catch (_: AppException.Network) {
+      // Expected: the server cannot be reached.
+    } finally {
+      firestore.enableNetwork().await()
+    }
+
+    assertTrue(repository.isFriend(FRIEND_ID))
+    assertEquals(listOf(FRIEND_ID), repository.getFriends())
+  }
+
   /** Returns the friends subcollection of the signed-in user. */
   private fun friendsCollection() =
       firestore
