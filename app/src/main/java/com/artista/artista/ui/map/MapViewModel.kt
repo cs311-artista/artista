@@ -64,13 +64,15 @@ data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Floa
  * @property isFollowingUser Indicates whether the map is following the user's location.
  * @property lastCamera The last camera position, or null if not available.
  * @property pendingCamera The pending camera position, or null if not available.
+ * @property searchOrigin Custom point artworks are searched around, or null to search around the user
+ * @property isLoadingRemoteArtworks Covers the remote artwork request
  * @author Felix Burchardt
  */
 data class MapViewUiState(
     val userLocation: UserLocation? = null,
     val savedArtworks: List<Artwork> = listOf(),
     val remoteArtworks: List<Artwork> = listOf(),
-    val remoteArtworkSearchRadiusKm: Double? = null,
+    val remoteArtworkSearchRadiusKm: Double = C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
     val hasLocationPermission: Boolean = false,
     @param:StringRes val errorMsg: Int? = null,
     val selectedArtwork: Artwork? = null,
@@ -78,6 +80,8 @@ data class MapViewUiState(
     val isFollowingUser: Boolean = true,
     val lastCamera: MapCamera? = null,
     val pendingCamera: MapCamera? = null,
+    val searchOrigin: Coordinate? = null,
+    val isLoadingRemoteArtworks: Boolean = false,
 )
 
 /**
