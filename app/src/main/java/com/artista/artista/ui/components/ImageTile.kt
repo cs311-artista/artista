@@ -40,7 +40,6 @@ import com.artista.artista.ui.theme.Dimensions
  * @param imageDescription description of the picture for accessibility services
  * @param title first line of the band
  * @param subtitle second line of the band
- * @param subtitleColor color of the subtitle
  * @param onClick called when the user taps the tile, or null for a tile that does nothing when
  *   tapped, so it is not announced as a button
  * @param titleTestTag test tag of the title text
@@ -48,6 +47,7 @@ import com.artista.artista.ui.theme.Dimensions
  * @param imageTestTag test tag of the picture
  * @param fallbackTestTag test tag of the icon shown while the picture is missing or loading
  * @param modifier modifier applied to the tile, e.g. its width or its test tag
+ * @param subtitleColor color of the subtitle
  * @param overlay content drawn over the picture, such as buttons; nothing by default
  * @author krfpn
  */
@@ -57,13 +57,13 @@ fun ImageTile(
     imageDescription: String,
     title: String,
     subtitle: String,
-    subtitleColor: Color = ArtistaColors.OnArtworkTile,
     onClick: (() -> Unit)?,
     titleTestTag: String,
     subtitleTestTag: String,
     imageTestTag: String,
     fallbackTestTag: String,
     modifier: Modifier = Modifier,
+    subtitleColor: Color = ArtistaColors.OnArtworkTile,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
   Box(

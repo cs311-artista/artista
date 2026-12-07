@@ -69,23 +69,23 @@ object ArtworkTileTestTags {
  * @param artwork artwork shown by the tile
  * @param isSaved whether [artwork] is currently saved, which selects the bookmark icon and its
  *   description
- * @param isArtistSaved whether [artwork]'s artist is among the user's saved artists
  * @param onClick called with [artwork] when the user taps the tile to open its details
  * @param onSaveClick called with [artwork] when the user taps the bookmark to save or unsave it
  * @param onMapClick called with [artwork] when the user taps the map button
  * @param modifier modifier applied to the tile; a test tag set here replaces
  *   [ArtworkTileTestTags.tile]
+ * @param isArtistSaved whether [artwork]'s artist is among the user's saved artists
  * @author Timz3rr, hixeum
  */
 @Composable
 fun ArtworkTile(
     artwork: Artwork,
     isSaved: Boolean,
-    isArtistSaved: Boolean = false,
     onClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
     modifier: Modifier = Modifier,
+    isArtistSaved: Boolean = false,
 ) {
   // The title also names the artwork in the image and button descriptions, so they always match.
   val title = artwork.name ?: stringResource(R.string.artwork_unknown_title)
