@@ -170,6 +170,8 @@ internal const val KEYBOARD_HIDE_TIMEOUT_MS = 500L
  *   shown in a toast.
  * @param modifier Modifier applied to the screen container.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
+ * @param onFriendClick Callback invoked with the friend whose card the user tapped, outside edit
+ *   mode.
  * @author hixeum
  */
 @Composable
@@ -178,6 +180,7 @@ fun FriendListScreen(
     friendListViewModel: FriendListViewModel,
     modifier: Modifier = Modifier,
     onTabSelected: (Tab) -> Unit = {},
+    onFriendClick: (User) -> Unit = {},
 ) {
   val uiState by friendListViewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
@@ -207,6 +210,7 @@ fun FriendListScreen(
       onConfirmRemoval = friendListViewModel::confirmRemoval,
       modifier = modifier,
       onTabSelected = onTabSelected,
+      onFriendClick = onFriendClick,
   )
 }
 
@@ -228,6 +232,8 @@ fun FriendListScreen(
  * @param onCancelRemoval Callback invoked when the user keeps the friend in the confirmation.
  * @param onConfirmRemoval Callback invoked when the user confirms the removal.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
+ * @param onFriendClick Callback invoked with the friend whose card the user tapped, outside edit
+ *   mode.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -245,6 +251,7 @@ internal fun FriendListScreenContent(
     onCancelRemoval: () -> Unit = {},
     onConfirmRemoval: () -> Unit = {},
     onTabSelected: (Tab) -> Unit = {},
+    onFriendClick: (User) -> Unit = {},
 ) {
   // Whether the search bar is open, kept here rather than next to the bar, because the top bar
   // needs it too: its edit button is only offered while the friend list is shown. Saveable so that
@@ -339,6 +346,7 @@ internal fun FriendListScreenContent(
         isSearchOpen = isSearchOpen,
         onSearchOpenChange = { isSearchOpen = it },
         onRequestRemoval = onRequestRemoval,
+        onFriendClick = onFriendClick,
         modifier = Modifier.padding(innerPadding),
     )
   }
@@ -360,6 +368,7 @@ internal fun FriendListScreenContent(
  * @param isSearchOpen whether the search bar is open, once settled
  * @param onSearchOpenChange Callback invoked when the search bar settles open or closed.
  * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
+ * @param onFriendClick Callback invoked with the friend whose card the user tapped.
  * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  */
 @Composable
@@ -372,6 +381,7 @@ private fun FriendListContent(
     isSearchOpen: Boolean,
     onSearchOpenChange: (Boolean) -> Unit,
     onRequestRemoval: (User) -> Unit,
+    onFriendClick: (User) -> Unit,
     modifier: Modifier = Modifier,
 ) {
   val density = LocalDensity.current
@@ -594,6 +604,7 @@ private fun FriendListContent(
               openSearchAction = openAction,
               onRetry = onRetryFriends,
               onRequestRemoval = onRequestRemoval,
+              onFriendClick = onFriendClick,
           )
         }
       }
@@ -616,6 +627,8 @@ private fun FriendListContent(
  * @param openSearchAction accessibility action opening the search bar
  * @param onRetry Callback invoked when the user asks to load the friends again.
  * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
+ * @param onFriendClick Callback invoked with the friend whose card the user tapped, outside edit
+ *   mode.
  */
 @Composable
 private fun FriendsListContent(
@@ -624,6 +637,7 @@ private fun FriendsListContent(
     openSearchAction: CustomAccessibilityAction,
     onRetry: () -> Unit,
     onRequestRemoval: (User) -> Unit,
+    onFriendClick: (User) -> Unit,
 ) {
   when (friendsList) {
     FriendsList.Loading ->
@@ -718,6 +732,8 @@ private fun FriendsListContent(
                             }
                         else null,
                     cardSemantics = { customActions = listOf(openSearchAction) },
+                    // In edit mode a tap belongs to the remove button, so the cards stay inert.
+                    onClick = if (isEditing) null else ({ onFriendClick(friend) }),
                 )
               }
             }
