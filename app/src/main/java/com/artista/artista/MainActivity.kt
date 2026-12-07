@@ -263,7 +263,10 @@ fun ArtistaApp(
  * @param addressRepository source of the readable addresses of the artwork coordinates
  * @param authRepository source of the signed-in user
  * @param userRepository storage of user profiles and preferences
- * @param friendRepository supplies the storage of the signed-in user's friends
+ * @param friendRepository supplies the storage of the signed-in user's friends; a function, unlike
+ *   the other repositories, so the Firestore repository is only built once the friend list opens. A
+ *   plain default would build it as soon as the graph is shown, and fail wherever Firebase is not
+ *   initialised, as in `ArtistaAppSessionGateTest`.
  * @param navController Controller used to manage destinations in the root graph.
  * @param startDestination Route displayed when the graph is first opened.
  * @param hasLocationPermissions checks whether location access is already granted; injectable so a
