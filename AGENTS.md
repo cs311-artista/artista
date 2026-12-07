@@ -6,14 +6,94 @@ Writing them down also helps the human team agree on how we build.
 
 ## The app
 
-A Kotlin/Android Artista app (`com.artista.artista`), built with an **MVVM** architecture.
+A Kotlin/Android Artista app (`com.artista.artista`), built with an **MVVM** architecture: users discover
+artworks around them on a map, save artworks and favourite artists, and share them with friends.
 
-- `model/` holds the data and repositories (Firestore, Location, ...).
-- `ui/` holds the screens and their **ViewModels**.
+- **Architecture diagram**: [`resources/architecture_v2.png`](resources/architecture_v2.png) shows the modules
+  and how they interact. The [Application Architectural Design](https://github.com/cs311-artista/artista/wiki/Application-Architectural-Design)
+  wiki page explains it.
+- Source root: `app/src/main/java/com/artista/artista/`. Tests mirror the same packages under `app/src/test/`
+  (unit and Robolectric) and `app/src/androidTest/` (instrumented). Fakes shared by both test sets
+  (`FakeAuthRepository`, `FakeSavedArtworksRepository`, ...) live in `app/src/sharedTest/`: reuse them before writing new ones.
 
-## Architecture rules
+## Repository map
 
-- Keep the **MVVM** separation. ViewModels never receive a concrete implementation: they depend on repository interfaces.
+Use this index to find what already exists before creating anything. Keep it up to date when you add,
+move or remove a package.
+
+Root files:
+
+- `MainActivity.kt`: the app entry point and the navigation host that wires every screen to its ViewModel.
+- `resources/C.kt`: app-wide constants ("like `R`, but `C`"): notification channels, geofence radius, test tags.
+
+`model/` (data and repositories, no Android UI):
+
+- `artist/`: the `Artist` model, artist search (`RemoteArtistRepository`) and the user's favourite artists (`SavedArtistsRepository`).
+- `artwork/`: the `Artwork` model and filters, remote artwork search, Wikidata metadata (`WikiDataRepository`), the user's saved artworks (`SavedArtworksRepository`), image loading.
+- `authentication/`: sign-in and the current user (`AuthRepository`, Firebase implementation).
+- `error/`: `AppException`, the app's typed errors, and the translation of Firestore exceptions into them.
+- `friends/`: friend relations and friend codes (`FriendRepository`).
+- `geofence/`: geofences around artworks and the receivers that react to them (nearby-artwork alerts).
+- `location/`: the user's current location (`UserLocationProvider`).
+- `map/`: coordinates, locations and reverse geocoding into addresses (`AddressRepository`).
+- `notifications/`: notification channels and posting notifications.
+- `user/`: the `User` profile and preferences (`UserRepository`), username validation and cache.
+- `walking/`: walking routes between two coordinates (`WalkingRouteRepository`).
+
+`ui/` (screens, their ViewModels and composables):
+
+- `artwork/`: the artwork detail screen, the saved artworks screen, and artwork cards, tiles and filters.
+- `authentication/`: the sign-in screen and Google credential handling.
+- `components/`: **shared composables** reused by several screens (`ArtistCard`, `ImageTile`, `RemoteImage`).
+- `error/`: `launchCatching` and `toMessageRes`, the shared error handling for ViewModels.
+- `friend/`: a friend's profile screen (their favourite artists and saved artworks).
+- `friends/`: the friend list screen (search by friend code, add and remove friends) and `FriendCard`.
+- `location/`: location and background-location permission checks.
+- `map/`: the map screen, its markers, walking routes and Google Maps navigation.
+- `navigation/`: navigation actions, the bottom navigation menu and the back button.
+- `overview/`: the home screen listing nearby and saved artworks.
+- `permission/`: the screen that explains and requests the location permission.
+- `preferences/`: the favourite artists screen.
+- `profile/`: the current user's profile screen and profile picture picker.
+- `search/`: the search screen (saved, nearby and Wikidata suggestions).
+- `shared/`: **legacy** map helpers (`ArtworkMarker`, `CameraAnimation`). Put new shared composables in `components/`.
+- `theme/`: colors, dimensions, typography and palettes.
+
+## Starting a feature
+
+Build on what exists instead of writing it again:
+
+1. **Read the spec.** Specs live in the **GitHub issue** of the feature: its description and acceptance
+   criteria are the source of truth for what to build. Read it (`gh issue view <number>`) or ask the developer
+   to paste it. If no issue was given, ask for one before coding instead of guessing the intent.
+2. **Read the architecture diagram** (`resources/architecture_v2.png`) to see where the feature fits.
+3. **Check the repository map** above for an existing package, repository, ViewModel or composable that
+   already covers part of the feature, and read it.
+4. **Only create something new when nothing existing fits.** Extend the feature's existing package rather
+   than opening a sibling one (e.g. no `ui/artworks/` next to `ui/artwork/`).
+
+## Code conventions
+
+These conventions are used everywhere in the code; follow them in new code.
+
+- **MVVM**: ViewModels never receive a concrete implementation: they depend on repository interfaces.
+- **Repository pattern**: each data source is a set of classes in its `model/` package:
+  - `XRepository`: the interface that ViewModels depend on;
+  - `XRepositoryFirestore` (or `XRepositoryRemote` for a web API): the real implementation;
+  - `XRepositoryLocal`: an in-memory implementation that behaves like the real one, used in tests,
+    previews and demos;
+  - `XRepositoryProvider`: an `object` holding the single instance the app uses, so every screen shares it.
+- **ViewModel creation**: each ViewModel exposes its own factory in a `companion object`, as
+  `fun provideFactory(...): ViewModelProvider.Factory`, taking the repository interfaces it needs.
+  The navigation host passes the providers' repositories in; tests pass `…Local` ones or the fakes from `sharedTest/`.
+- **Error handling**:
+  - repositories throw an `AppException` (`model/error/`), translating the raw exceptions they receive;
+  - ViewModels launch work with `launchCatching` (`ui/error/LaunchCatching.kt`) instead of writing try/catch;
+  - the UI turns the error into a message with `toMessageRes()` (`ui/error/ErrorMessages.kt`).
+- **Shared composables** go in `ui/components/`. Composables used by a single feature stay in that feature's package.
+- **Dimensions and colors**: declare them in `ui/theme/Dimensions.kt` and `ui/theme/Color.kt`, and use those
+  instead of hardcoding values in screens.
+- **Test tags** are declared in a `…TestTags` object next to the screen they belong to.
 
 ## Language and documentation
 
@@ -84,7 +164,7 @@ Commits are made by humans. We follow **Conventional Commits**:
 - **Tests are required; TDD is encouraged**: writing them before the implementation is recommended, not mandatory.
 - **All new code comes with tests**, in the **same PR** as the feature.
 - **UI tests identify elements by test tags** (`Modifier.testTag(...)`), never by pixel positions or screen coordinates.
-- Keep **one `@Preview` per screen**; previews count against coverage, so cover the other states with UI tests.
+- Keep **one `@Preview` per screen**, showing its main state. Previews are tested like the rest of the code.
 - Read failing tests carefully and iterate until they pass.
 
 ## Definition of done
@@ -101,7 +181,16 @@ Commits are made by humans. We follow **Conventional Commits**:
 
 - Make one **bounded, reviewable** change per PR. If it sprawls across unrelated files, split it.
 - Read the failing tests carefully and iterate until `./gradlew check` passes.
-- Declare dimensions in `ui/theme/Dimensions.kt` and colors in `ui/theme/Color.kt`, and use those instead of hardcoding values in screens.
+
+## No dead code
+
+Dead code confuses the next agent and the reviewers, and lowers code quality.
+
+- **Delete what you replace**: when new code supersedes a class, function or composable, remove the old one
+  and its tests in the same PR.
+- Leave **no unused** classes, functions, parameters, imports, resources or test tags behind.
+- Never merge **stubs that throw** (`TODO()`, `NotImplementedError`) or placeholder implementations.
+- No commented-out code: git history keeps the old version.
 
 ## Agent boundaries
 
