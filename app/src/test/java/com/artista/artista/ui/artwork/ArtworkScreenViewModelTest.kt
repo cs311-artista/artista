@@ -33,6 +33,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -159,6 +160,74 @@ class ArtworkScreenViewModelTest {
     assertFalse(viewModel.uiState.value.isArtistSaved)
     advanceUntilIdle()
     assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
+  }
+
+  @Test
+  fun toggleSaveArtist_whenPreferenceUpdateFails_revertsOptimisticState() = runTest {
+    val userId = "artwork-screen-save-failure-user"
+    val backingRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    val userRepository =
+        object : UserRepository by backingRepository {
+          override suspend fun updateUser(userId: String, newValue: User) {
+            throw AppException.Network()
+          }
+        }
+    viewModel =
+        artistSaveViewModel(
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+        )
+    advanceUntilIdle()
+    viewModel.clearErrorMessage()
+
+    viewModel.toggleSaveArtist()
+    assertTrue(viewModel.uiState.value.isArtistSaved)
+    assertTrue(viewModel.uiState.value.isArtistSaveInProgress)
+
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+  }
+
+  @Test
+  fun toggleSaveArtist_whenUserChangesBeforeFailure_doesNotRestorePreviousUsersState() = runTest {
+    val firstUserId = "artwork-screen-first-save-user"
+    val secondUserId = "artwork-screen-second-save-user"
+    val updateResult = CompletableDeferred<Unit>()
+    val backingRepository =
+        FakeUserRepository().apply {
+          store(User(uid = firstUserId, preference = UserPreference()))
+          store(User(uid = secondUserId, preference = UserPreference()))
+        }
+    val userRepository =
+        object : UserRepository by backingRepository {
+          override suspend fun updateUser(userId: String, newValue: User) {
+            updateResult.await()
+          }
+        }
+    val authRepository = FakeAuthRepository(FakeAuthUser(firstUserId))
+    viewModel = artistSaveViewModel(authRepository, userRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSaveArtist()
+    runCurrent()
+    assertTrue(viewModel.uiState.value.isArtistSaved)
+
+    authRepository.setAuthState(FakeAuthUser(secondUserId))
+    runCurrent()
+    assertTrue(viewModel.uiState.value.isArtistAuthenticated)
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+
+    updateResult.completeExceptionally(AppException.Network())
+    advanceUntilIdle()
+
+    assertEquals(emptySet<String>(), viewModel.uiState.value.savedArtistIds)
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(null, viewModel.uiState.value.errorMessageResId)
   }
 
   @Test
