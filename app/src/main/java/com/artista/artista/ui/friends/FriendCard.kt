@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -71,8 +70,6 @@ typealias FriendCardAction = @Composable () -> Unit
  * @param modifier modifier applied to the card, e.g. to give each card of a list its own test tag.
  * @param action content of the corner slot, sized [Dimensions.friendCardActionSize], or null for no
  *   action. Use one of [FriendCardActions], so that the same action looks the same everywhere.
- * @param cardSemantics extra semantics of the picture and name, which screen readers read as one
- *   item, e.g. accessibility actions offered on every card of a list.
  * @author hixeum
  */
 @Composable
@@ -81,7 +78,6 @@ fun FriendCard(
     photoUrl: String?,
     modifier: Modifier = Modifier,
     action: FriendCardAction? = null,
-    cardSemantics: SemanticsPropertyReceiver.() -> Unit = {},
 ) {
   val displayedName = displayedName(name)
   val actionOverhang = actionSlotOverhang()
@@ -92,7 +88,7 @@ fun FriendCard(
             Modifier.fillMaxWidth()
                 .padding(top = actionOverhang, end = actionOverhang)
                 // Picture and name are read as one item; the action stays a separate button.
-                .semantics(mergeDescendants = true, properties = cardSemantics)
+                .semantics(mergeDescendants = true) {}
                 .testTag(FriendCardTestTags.CARD),
         shape = RoundedCornerShape(Dimensions.cornerRadiusMedium),
         color = MaterialTheme.colorScheme.surface,

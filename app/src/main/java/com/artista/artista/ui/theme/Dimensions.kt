@@ -220,10 +220,6 @@ internal object Dimensions {
   // Friend list screen.
   val friendSearchHorizontalPadding = 16.dp
   val friendSearchVerticalPadding = 8.dp
-  /** Height of the area revealed above the content when the search bar is fully pulled down. */
-  val friendSearchRevealHeight = standardControlHeight + friendSearchVerticalPadding * 2
-  /** How far the landing hint pulls the content down, enough to show part of the search bar. */
-  val friendSearchHintOffset = 32.dp
 
   /** Space between the search bar and the result of the friend code below it. */
   val friendCodeResultTopPadding = 16.dp

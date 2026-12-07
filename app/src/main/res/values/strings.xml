@@ -105,7 +105,6 @@
     <string name="friends_title">Friends</string>
     <string name="friends_empty_message">Connect with your friends</string>
     <string name="friends_search_placeholder">Add friend by code</string>
-    <string name="friends_search_close">Close friend search</string>
     <string name="friends_search_clear">Clear code</string>
     <string name="friends_code_not_found">No user found with this code</string>
     <string name="friends_load_error">Your friends couldn\'t be loaded.</string>
