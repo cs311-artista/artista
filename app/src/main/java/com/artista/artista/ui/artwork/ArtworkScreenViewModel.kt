@@ -314,8 +314,8 @@ class ArtworkScreenViewModel(
       return
     }
     // A saved artwork carries the address stored with it, so it shows even offline, without a
-    // lookup.
-    if (artwork.address != null) {
+    // lookup. A blank one is looked up again, since it would show as an empty address.
+    if (!artwork.address.isNullOrBlank()) {
       _uiState.update { it.copy(addressState = ArtworkAddressState.Found(artwork.address)) }
       return
     }

@@ -99,9 +99,10 @@ class AddressRepositoryGeocoder(
         geocoder.getFromLocation(coordinate.latitude, coordinate.longitude, MAX_RESULTS).orEmpty()
       }
 
-  // Both lookups end here, so an empty result and an address without text are handled once.
+  // Both lookups end here, so an empty result and an address without text are handled once. A blank
+  // line counts as no address, so it is never shown or stored with a saved artwork.
   private fun firstAddressLine(addresses: List<Address>): String =
-      addresses.firstOrNull()?.getAddressLine(0)
+      addresses.firstOrNull()?.getAddressLine(0)?.takeIf(String::isNotBlank)
           ?: throw AppException.NotFound("No address known for this coordinate")
 
   private companion object {

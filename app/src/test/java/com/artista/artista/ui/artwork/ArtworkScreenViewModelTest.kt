@@ -884,6 +884,26 @@ class ArtworkScreenViewModelTest {
     )
   }
 
+  /**
+   * Checks that a blank stored address is not shown: the address is looked up again and replaces
+   * the blank one.
+   */
+  @Test
+  fun setArtwork_whenStoredAddressIsBlank_looksItUpAndStoresIt() = runTest {
+    savedRepository.saveArtwork(locatedArtwork.copy(address = " "))
+    viewModel = located(addressRepository)
+    advanceUntilIdle()
+
+    assertEquals(
+        ArtworkAddressState.Found(FakeAddressRepository.DEFAULT_ADDRESS),
+        viewModel.uiState.value.addressState,
+    )
+    assertEquals(
+        FakeAddressRepository.DEFAULT_ADDRESS,
+        savedRepository.getSavedArtwork(locatedArtwork.uid)?.address,
+    )
+  }
+
   /** Checks that a failed address lookup for a saved artwork stores no address. */
   @Test
   fun setArtwork_whenAddressLookupFailsForSavedArtwork_storesNoAddress() = runTest {
