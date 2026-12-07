@@ -61,7 +61,7 @@ connection is restored.
 
 ## App Mockup
 
-The app mockup is designed on [Figma](https://www.figma.com/design/KqbZRf6ksgbnecninyG9DO/Test-Figma-Tim?node-id=0-1&t=YUptO7e5b8sIyKuj-1).
+The app mockup is designed on [Figma](https://www.figma.com/design/KqbZRf6ksgbnecninyG9DO/Artista-Dev?node-id=846-852).
 
 ---
 
