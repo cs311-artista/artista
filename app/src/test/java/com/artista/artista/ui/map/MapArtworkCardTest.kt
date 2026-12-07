@@ -38,6 +38,7 @@ import com.artista.artista.ui.theme.ArtistaTheme
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -343,7 +344,7 @@ class MapArtworkCardTest {
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_DETAILS).performClick()
     composeTestRule.waitForIdle()
 
-    assertTrue(!wrongCallbackInvoked)
+    assertFalse(wrongCallbackInvoked)
     assertTrue(rightCallbackInvoked)
   }
 
@@ -370,7 +371,7 @@ class MapArtworkCardTest {
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_WRAPPER).performClick()
     composeTestRule.waitForIdle()
 
-    assertTrue(!wrongCallbackInvoked)
+    assertFalse(wrongCallbackInvoked)
     assertTrue(rightCallbackInvoked)
   }
 
@@ -397,7 +398,7 @@ class MapArtworkCardTest {
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_WRAPPER).performClick()
     composeTestRule.waitForIdle()
 
-    assertTrue(!wrongCallbackInvoked)
+    assertFalse(wrongCallbackInvoked)
     assertTrue(rightCallbackInvoked)
   }
 
@@ -422,7 +423,7 @@ class MapArtworkCardTest {
         .performClick()
     composeTestRule.waitForIdle()
 
-    assertTrue(!wrongCallbackInvoked)
+    assertFalse(wrongCallbackInvoked)
     assertTrue(rightCallbackInvoked)
   }
 

@@ -5,7 +5,6 @@ package com.artista.artista.ui.map
 
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -233,7 +232,8 @@ internal fun focusedArtworkNotDisplayed(
  *
  * @param mapViewModel ViewModel containing the latest user location.
  * @param onNavigationBarTabSelected called when a navigation bar tab is selected
- * @param onDetailsButtonClicked called when the selected artwork's details action is pressed
+ * @param onDetailsButtonClicked called when the selected artwork's details button, the displayed
+ *   image, it's fallback or the image placeholder is pressed
  * @param hasLocationPermissions returns true when the user has granted location permissions. Made
  *   injectable for testing and should not be changed for production.
  * @author 5kyPhy, patrickmcdan
@@ -528,7 +528,8 @@ internal fun routeBounds(
  * @param recalculationUiState state of the route recalculation: whether the button is offered, its
  *   loading and cooldown states, and the error of a failed request
  * @param hasArrived whether the user is within the arrival threshold of the destination
- * @param onDetailsButtonClicked called when the selected artwork's details action is pressed
+ * @param onDetailsButtonClicked called when the selected artwork's details button, the displayed
+ *   image, it's fallback or the image placeholder is pressed
  * @param modifier modifier applied to the overlay
  * @author patrickmcdan
  */
@@ -808,7 +809,8 @@ private fun GoogleMapsRouteCard(
  * @param showDetails whether the details action is part of the header
  * @param onNavigate called when the send action is pressed
  * @param onDismiss called when the close action is pressed
- * @param onDetails called when the details action is pressed
+ * @param onDetails called when the details action, artwork image, it's fallback or the image
+ *   placeholder is tapped
  * @param cardTestTag stable tag identifying the header in this state
  * @param modifier modifier applied to the column containing both surfaces
  * @param secondLine optional line under the name, such as the loading indicator or the ETA
@@ -907,9 +909,8 @@ private fun ArtworkCard(
       Spacer(modifier = Modifier.height(Dimensions.mapArtworkCardImageSpacing))
       if (imageUrl == null) {
         Card(
-            modifier =
-                Modifier.testTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER_WRAPPER)
-                    .clickable(enabled = true) { onDetails() }
+            modifier = Modifier.testTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER_WRAPPER),
+            onClick = onDetails,
         ) {
           ArtworkCardEmptyImage()
         }
@@ -918,8 +919,8 @@ private fun ArtworkCard(
             modifier =
                 Modifier.fillMaxWidth()
                     .height(Dimensions.mapArtworkCardImageHeight)
-                    .testTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_WRAPPER)
-                    .clickable(enabled = true) { onDetails() },
+                    .testTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_WRAPPER),
+            onClick = onDetails,
             colors =
                 CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
