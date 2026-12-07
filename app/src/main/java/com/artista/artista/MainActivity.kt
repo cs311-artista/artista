@@ -48,6 +48,7 @@ import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.artwork.createArtworkImageLoader
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthRepositoryProvider
+import com.artista.artista.model.friends.FriendRepository
 import com.artista.artista.model.friends.FriendRepositoryProvider
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.location.UserLocationProvider
@@ -69,6 +70,8 @@ import com.artista.artista.ui.authentication.AuthSession
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.GoogleCredentialProvider
 import com.artista.artista.ui.authentication.rememberGoogleCredentialProvider
+import com.artista.artista.ui.friend.FriendScreen
+import com.artista.artista.ui.friend.FriendScreenViewModel
 import com.artista.artista.ui.friends.FriendListScreen
 import com.artista.artista.ui.friends.FriendListViewModel
 import com.artista.artista.ui.location.hasUserLocationPermissions
@@ -260,6 +263,7 @@ fun ArtistaApp(
  * @param addressRepository source of the readable addresses of the artwork coordinates
  * @param authRepository source of the signed-in user
  * @param userRepository storage of user profiles and preferences
+ * @param friendRepository supplies the storage of the signed-in user's friends
  * @param navController Controller used to manage destinations in the root graph.
  * @param startDestination Route displayed when the graph is first opened.
  * @param hasLocationPermissions checks whether location access is already granted; injectable so a
@@ -276,6 +280,7 @@ fun ArtistaNavHost(
     authRepository: AuthRepository = AuthRepositoryProvider.repository,
     userRepository: UserRepository = UserRepositoryProvider.repository,
     savedArtistsRepository: SavedArtistsRepository = SavedArtistsRepository(userRepository),
+    friendRepository: () -> FriendRepository = { FriendRepositoryProvider.repository },
     navController: NavHostController = rememberNavController(),
     locationProvider: LocationProvider =
         UserLocationProvider(LocationServices.getFusedLocationProviderClient(LocalContext.current)),
@@ -439,13 +444,45 @@ fun ArtistaNavHost(
                 viewModel(
                     factory =
                         FriendListViewModel.provideFactory(
-                            authRepository = AuthRepositoryProvider.repository,
-                            userRepository = UserRepositoryProvider.repository,
-                            friendRepository = FriendRepositoryProvider.repository,
+                            authRepository = authRepository,
+                            userRepository = userRepository,
+                            friendRepository = friendRepository(),
                         )
                 ),
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
+            onFriendClick = { friend ->
+              navController.navigate(Screen.Friend.createRoute(friend.uid))
+            },
         )
+      }
+      // In the profile graph, under the friend list, so the Profile tab stays selected and back
+      // returns to the list.
+      composable(
+          route = Screen.Friend.route,
+          arguments =
+              listOf(navArgument(Screen.Friend.FRIEND_UID_ARGUMENT) { type = NavType.StringType }),
+      ) { backStackEntry ->
+        val friendUid = backStackEntry.arguments?.getString(Screen.Friend.FRIEND_UID_ARGUMENT)
+
+        if (friendUid != null) {
+          FriendScreen(
+              viewModel =
+                  viewModel(
+                      factory =
+                          FriendScreenViewModel.provideFactory(
+                              friendUid = friendUid,
+                              userRepository = userRepository,
+                              savedArtworksRepository = savedArtworksRepository,
+                              artistRepository = wikiDataRepository,
+                          )
+                  ),
+              onBackClick = { navigationActions.goBack() },
+              onArtworkClick = { artwork ->
+                navController.navigate(Screen.ArtworkDetails.createRoute(artwork.uid))
+              },
+              onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
+          )
+        }
       }
       composable(Screen.ArtistPreferences.route) {
         ArtistPreferencesScreen(

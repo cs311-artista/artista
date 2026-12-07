@@ -8,6 +8,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -21,12 +22,25 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.mockArtworks
+import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
+import com.artista.artista.model.friends.FriendRepository
+import com.artista.artista.model.friends.FriendRepositoryLocal
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
+import com.artista.artista.resources.C
 import com.artista.artista.ui.artwork.ArtworkTestTags
+import com.artista.artista.ui.friend.FriendScreenTestTags
+import com.artista.artista.ui.friends.FriendCardTestTags
+import com.artista.artista.ui.friends.FriendListTestTags
+import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Screen
+import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.permission.LocationPermissionTestTags
 import com.artista.artista.ui.search.SearchScreenTestTags
@@ -132,6 +146,69 @@ class ArtistaNavHostTest {
   }
 
   /**
+   * Verifies that tapping a friend's card opens the friend screen for that friend's uid, with the
+   * Profile tab still selected.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun friendCardClick_opensThatFriendsScreen() {
+    showFriendList()
+
+    composeTestRule.onNodeWithTag(FriendCardTestTags.CARD).performClick()
+
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Profile)).assertIsSelected()
+    composeTestRule.runOnIdle {
+      assertEquals(Screen.Friend.route, navController.currentDestination?.route)
+      assertEquals(
+          FRIEND.uid,
+          navController.currentBackStackEntry
+              ?.arguments
+              ?.getString(Screen.Friend.FRIEND_UID_ARGUMENT),
+      )
+    }
+  }
+
+  /**
+   * Verifies that tapping one of the friend's saved artworks opens the details of that artwork.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun friendScreenArtworkClick_opensThatArtworksDetails() {
+    val artwork = mockArtworks.first()
+    showFriendList()
+    composeTestRule.onNodeWithTag(FriendCardTestTags.CARD).performClick()
+
+    val tileTag = FriendScreenTestTags.artworkTile(artwork.uid)
+    composeTestRule.waitUntil(5_000) {
+      composeTestRule.onAllNodesWithTag(tileTag).fetchSemanticsNodes().isNotEmpty()
+    }
+    composeTestRule.onNodeWithTag(tileTag).performSemanticsAction(SemanticsActions.OnClick)
+
+    assertArtworkDetailsOf(artwork.uid)
+  }
+
+  /**
+   * Verifies that the back arrow of the friend screen returns to the friend list.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun friendScreenBack_returnsToFriendList() {
+    showFriendList()
+    composeTestRule.onNodeWithTag(FriendCardTestTags.CARD).performClick()
+
+    composeTestRule.onNodeWithTag(FriendScreenTestTags.BACK_BUTTON).performClick()
+
+    composeTestRule.onNodeWithTag(FriendListTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.runOnIdle {
+      assertEquals(Screen.FriendList.route, navController.currentDestination?.route)
+    }
+  }
+
+  /**
    * Verifies that the graph opens on the explanation instead of Overview while location access is
    * missing, so the system dialog is never shown without context.
    */
@@ -154,7 +231,7 @@ class ArtistaNavHostTest {
   }
 
   /**
-   * Verifies that Not now shows the consequence without launching, and that Continue from there
+   * Verifies that Not now shows the consequence, without launching, and that Continue from there
    * opens Overview and pops the explanation.
    */
   @Test
@@ -247,9 +324,19 @@ class ArtistaNavHostTest {
    *
    * @param hasLocationPermissions decides whether the graph skips the location explanation; it
    *   defaults to granted so the tests about artwork navigation start on Overview
-   * @author timo-by
+   * @param authRepository source of the signed-in user
+   * @param userRepository storage of the user profiles
+   * @param friendRepository storage of the signed-in user's friends
+   * @param startDestination route of the graph the host opens on
+   * @author timo-by, krfpn
    */
-  private fun showNavHost(hasLocationPermissions: (Context) -> Boolean = { true }) {
+  private fun showNavHost(
+      hasLocationPermissions: (Context) -> Boolean = { true },
+      authRepository: AuthRepository = FakeAuthRepository(),
+      userRepository: UserRepository = FakeUserRepository(),
+      friendRepository: FriendRepository = FriendRepositoryLocal { null },
+      startDestination: String = C.Constants.OVERVIEW_GRAPH_ROUTE,
+  ) {
     val registryOwner = FakeActivityResultRegistryOwner(registry)
     composeTestRule.setContent {
       CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
@@ -261,11 +348,35 @@ class ArtistaNavHostTest {
             savedArtworksRepository = repository,
             walkingRouteRepository = WalkingRouteRepositoryRemote(),
             addressRepository = FakeAddressRepository(),
-            authRepository = FakeAuthRepository(),
-            userRepository = FakeUserRepository(),
+            authRepository = authRepository,
+            userRepository = userRepository,
+            friendRepository = { friendRepository },
+            startDestination = startDestination,
             hasLocationPermissions = hasLocationPermissions,
         )
       }
+    }
+  }
+
+  /**
+   * Helper to show the graph on the friend list of a signed-in user whose only friend is [FRIEND],
+   * who has saved the first mock artwork, and waits until the friend's card is displayed.
+   *
+   * @author krfpn
+   */
+  private fun showFriendList() {
+    val friends = FriendRepositoryLocal { OWN_UID }
+    runBlocking { friends.addFriend(FRIEND.uid) }
+    repository.putSavedArtworksOfUser(FRIEND.uid, listOf(mockArtworks.first()))
+    showNavHost(
+        authRepository = FakeAuthRepository(FakeAuthUser(uid = OWN_UID)),
+        userRepository = FakeUserRepository().apply { store(FRIEND) },
+        friendRepository = friends,
+        startDestination = C.Constants.PROFILE_GRAPH_ROUTE,
+    )
+    composeTestRule.runOnIdle { navController.navigate(Screen.FriendList.route) }
+    composeTestRule.waitUntil(5_000) {
+      composeTestRule.onAllNodesWithTag(FriendCardTestTags.CARD).fetchSemanticsNodes().isNotEmpty()
     }
   }
 
@@ -289,5 +400,12 @@ class ArtistaNavHostTest {
   private companion object {
     /** Name the details destination declares for the identifier of the artwork it displays. */
     const val ARTWORK_ID_ARGUMENT = "artworkId"
+
+    /** Uid of the signed-in user whose friend list is shown. */
+    const val OWN_UID = "own-uid"
+
+    /** The signed-in user's only friend. */
+    val FRIEND =
+        User(uid = "friend-uid", userName = "Berthe Morisot", preference = UserPreference())
   }
 }
