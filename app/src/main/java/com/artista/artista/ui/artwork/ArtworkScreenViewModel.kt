@@ -133,13 +133,15 @@ data class ArtworkScreenUIState(
     @param:StringRes val errorMessageResId: Int? = null,
     val addressState: ArtworkAddressState = ArtworkAddressState.NoLocation,
     val distanceState: ArtworkDistanceState = ArtworkDistanceState.NoLocation,
-    val isArtistSaved: Boolean = false,
     val isArtistSaveInProgress: Boolean = false,
     val isArtistAuthenticated: Boolean = false,
     val isArtistPreferencesLoading: Boolean = false,
     val hasArtistPreferencesLoadFailed: Boolean = false,
     val savedArtistIds: Set<ArtistId> = emptySet(),
-)
+) {
+  val isArtistSaved: Boolean
+    get() = artwork?.artist?.uid in savedArtistIds
+}
 
 /**
  * ViewModel managing UI state and persistence operations for [ArtworkScreen][cite: 1].
@@ -164,8 +166,8 @@ class ArtworkScreenViewModel(
     private val savedArtworksRepository: SavedArtworksRepository,
     private val addressRepository: AddressRepository,
     private val locationProvider: LocationProvider,
-    private val authRepository: AuthRepository? = null,
-    private val savedArtistsRepository: SavedArtistsRepository? = null,
+    private val authRepository: AuthRepository,
+    private val savedArtistsRepository: SavedArtistsRepository,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtworkScreenUIState())
@@ -180,13 +182,10 @@ class ArtworkScreenViewModel(
   private var distanceJob: Job? = null
   private var artistLoadJob: Job? = null
   private var signedInUid: UserId? = null
-  private val pendingArtistSaveIds = mutableSetOf<Pair<UserId, ArtistId>>()
 
   init {
     setArtwork(artworkId)
-    authRepository?.let { repository ->
-      viewModelScope.launch { repository.authState.collect(::onAuthStateChanged) }
-    }
+    viewModelScope.launch { authRepository.authState.collect(::onAuthStateChanged) }
   }
 
   /**
@@ -252,7 +251,7 @@ class ArtworkScreenViewModel(
   ): Artwork? =
       try {
         savedArtworksRepository.read()
-      } catch (appException: AppException.Unauthorized) {
+      } catch (_: AppException.Unauthorized) {
         null
       }
 
@@ -309,7 +308,6 @@ class ArtworkScreenViewModel(
           artwork = artwork,
           isLoading = false,
           isSaved = isSaved,
-          isArtistSaved = artwork.artist?.uid in it.savedArtistIds,
           hasLoadFailed = false,
           loadErrorMessageResId = null,
           errorMessageResId = null,
@@ -447,12 +445,10 @@ class ArtworkScreenViewModel(
     val state = _uiState.value
     val artist = state.artwork?.artist ?: return
     val uid = signedInUid ?: return
-    val repository = savedArtistsRepository ?: return
     if (
         state.isArtistPreferencesLoading ||
             state.hasArtistPreferencesLoadFailed ||
-            state.isArtistSaveInProgress ||
-            !pendingArtistSaveIds.add(uid to artist.uid)
+            state.isArtistSaveInProgress
     )
         return
 
@@ -461,7 +457,6 @@ class ArtworkScreenViewModel(
       it.copy(
           savedArtistIds =
               if (wasSaved) it.savedArtistIds - artist.uid else it.savedArtistIds + artist.uid,
-          isArtistSaved = !wasSaved,
           isArtistSaveInProgress = true,
           errorMessageResId = null,
       )
@@ -476,7 +471,6 @@ class ArtworkScreenViewModel(
                       savedArtistIds =
                           if (wasSaved) it.savedArtistIds + artist.uid
                           else it.savedArtistIds - artist.uid,
-                      isArtistSaved = wasSaved,
                       isArtistSaveInProgress = false,
                       errorMessageResId = error.toMessageRes(),
                   )
@@ -485,15 +479,10 @@ class ArtworkScreenViewModel(
             },
         ) {
           if (signedInUid == uid) {
-            repository.setArtistSaved(uid, artist.uid, saved = !wasSaved)
+            savedArtistsRepository.setArtistSaved(uid, artist.uid, saved = !wasSaved)
           }
         }
-        .invokeOnCompletion {
-          pendingArtistSaveIds.remove(uid to artist.uid)
-          if (signedInUid == uid) {
-            _uiState.update { it.copy(isArtistSaveInProgress = false) }
-          }
-        }
+        .invokeOnCompletion { _uiState.update { it.copy(isArtistSaveInProgress = false) } }
   }
 
   private fun onAuthStateChanged(authUser: AuthUser?) {
@@ -503,9 +492,7 @@ class ArtworkScreenViewModel(
     signedInUid = uid
     _uiState.update {
       it.copy(
-          isArtistSaved = false,
           savedArtistIds = emptySet(),
-          isArtistSaveInProgress = false,
           isArtistAuthenticated = uid != null,
           isArtistPreferencesLoading = uid != null,
           hasArtistPreferencesLoadFailed = false,
@@ -536,7 +523,6 @@ class ArtworkScreenViewModel(
             _uiState.update {
               it.copy(
                   savedArtistIds = savedArtistIds,
-                  isArtistSaved = it.artwork?.artist?.uid in savedArtistIds,
                   isArtistPreferencesLoading = false,
                   hasArtistPreferencesLoadFailed = false,
               )

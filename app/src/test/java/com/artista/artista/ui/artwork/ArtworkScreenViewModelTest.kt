@@ -110,6 +110,19 @@ class ArtworkScreenViewModelTest {
   }
 
   @Test
+  fun isArtistSaved_isDerivedFromArtworkAndSavedArtistIds() {
+    val state =
+        ArtworkScreenUIState(
+            artwork = sampleArtwork,
+            savedArtistIds = setOf(sampleArtwork.artist!!.uid),
+        )
+
+    assertTrue(state.isArtistSaved)
+    assertFalse(state.copy(savedArtistIds = emptySet()).isArtistSaved)
+    assertFalse(state.copy(artwork = sampleArtwork.copy(artist = null)).isArtistSaved)
+  }
+
+  @Test
   fun toggleSaveArtist_addsAndRemovesArtistFromUserPreferences() = runTest {
     val userId = "artwork-screen-artist-user"
     val userRepository =
@@ -129,7 +142,11 @@ class ArtworkScreenViewModelTest {
     assertFalse(viewModel.uiState.value.isArtistSaved)
     viewModel.toggleSaveArtist()
     assertTrue(viewModel.uiState.value.isArtistSaved)
+    assertTrue(viewModel.uiState.value.isArtistSaveInProgress)
+    viewModel.toggleSaveArtist()
+    assertTrue(viewModel.uiState.value.isArtistSaved)
     advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
     assertEquals(
         listOf(sampleArtwork.artist!!.uid),
         userRepository.getUser(userId).preference.artists,
