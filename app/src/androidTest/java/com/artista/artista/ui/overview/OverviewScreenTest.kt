@@ -475,7 +475,6 @@ class OverviewScreenTest {
 
   private fun setOverviewContent(
       artworks: List<Artwork>,
-      saved: List<Artwork> = emptyList(),
       onMapClick: (Artwork) -> Unit = {},
       onTabSelected: (Tab) -> Unit = {},
   ) {
