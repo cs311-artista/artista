@@ -290,6 +290,13 @@ internal object Dimensions {
   val mapRouteOverlaySpacing = 8.dp
   const val MAP_ROUTE_CAMERA_PADDING = 180
   const val POLY_LINE_WIDTH = 10f
+
+  // MAP search overlays,
+  val mapSearchCircleStrokeWidth = 1.5.dp
+  val mapSearchAreaCardHeight = 72.dp // card incl. progress line, used for contentPadding
+  val mapSearchAreaProgressHeight = 4.dp
+  val mapSearchAreaCardHorizontalPadding = 16.dp
+  val mapSearchAreaCardSpacing = 8.dp // gap between recenter button and card
 }
 
 /**
