@@ -657,26 +657,73 @@ class OverviewScreenViewModelTest {
     assertTrue(artwork.uid in viewModel.uiState.value.savedArtworkIds)
   }
 
-  /** Verifies that a failure to read the saved artworks fails the load. */
+  /** Verifies that saved-artwork read failures do not block nearby artworks from loading. */
   @Test
-  fun overviewViewModel_whenSavedArtworksCannotBeRead_exposesLoadError() = runTest {
+  fun overviewViewModel_whenSavedArtworksCannotBeRead_exposesSaveErrorAndLoadsNearbyArtworks() =
+      runTest {
+        val nearbyArtwork = artwork(name = "The Starry Night", artistName = "Vincent van Gogh")
+        val artworkRepository =
+            object : WikiDataRepository by ArtworkRepositoryLocal() {
+              override suspend fun getArtworksNearLocation(
+                  searchArea: SearchArea,
+                  typeValues: List<ArtworkType>,
+                  limit: Int,
+              ): List<Artwork> = listOf(nearbyArtwork)
+            }
+        val savedRepository =
+            object : SavedArtworksRepository by ArtworkRepositoryLocal() {
+              override suspend fun getSavedArtworks(): List<Artwork> = throw AppException.Network()
+            }
+        val viewModel =
+            OverviewViewModel(
+                artworkRepository,
+                savedRepository,
+                FakeLocationProvider(),
+                FakeAuthRepository(),
+                SavedArtistsRepository(FakeUserRepository()),
+            )
+
+        advanceUntilIdle()
+
+        assertEquals(listOf(nearbyArtwork), viewModel.uiState.value.artworks)
+        assertEquals(null, viewModel.uiState.value.errorMessageRes)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertEquals(R.string.error_network, viewModel.uiState.value.saveErrorMessageRes)
+        assertTrue(viewModel.uiState.value.savedArtworkIds.isEmpty())
+      }
+
+  /** Verifies that a failed refresh of the saved artworks keeps the previously loaded ones. */
+  @Test
+  fun overviewViewModel_whenSavedArtworksReadFailsOnRefresh_keepsPreviousSavedArtworks() = runTest {
+    val close = artworkAt("Near", latitudeOffset = 0.001)
+    val localRepository = ArtworkRepositoryLocal()
+    localRepository.saveArtwork(close)
+    var failReads = false
     val savedRepository =
-        object : SavedArtworksRepository by ArtworkRepositoryLocal() {
-          override suspend fun getSavedArtworks(): List<Artwork> = throw AppException.Network()
+        object : SavedArtworksRepository by localRepository {
+          override suspend fun getSavedArtworks(): List<Artwork> =
+              if (failReads) throw AppException.Network() else localRepository.getSavedArtworks()
         }
     val viewModel =
         OverviewViewModel(
-            ArtworkRepositoryLocal(),
+            nearbyRepository(listOf(close)),
             savedRepository,
-            FakeLocationProvider(),
+            FakeLocationProvider(providedLocation = USER),
             FakeAuthRepository(),
             SavedArtistsRepository(FakeUserRepository()),
         )
+    advanceUntilIdle()
+    assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
 
+    failReads = true
+    viewModel.refreshUiState()
     advanceUntilIdle()
 
-    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageRes)
-    assertFalse(viewModel.uiState.value.isLoading)
+    assertEquals(listOf(close), viewModel.uiState.value.closeSavedArtworks)
+    assertTrue(close.uid in viewModel.uiState.value.savedArtworkIds)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+    assertEquals(null, viewModel.uiState.value.errorMessageRes)
+    assertEquals(R.string.error_network, viewModel.uiState.value.saveErrorMessageRes)
   }
 
   /**

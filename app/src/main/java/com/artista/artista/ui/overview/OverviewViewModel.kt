@@ -21,6 +21,7 @@ import com.artista.artista.model.artwork.locationOptions
 import com.artista.artista.model.artwork.museumOptions
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
+import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
@@ -203,13 +204,14 @@ class OverviewViewModel(
   }
 
   /**
-   * Refreshes the Overview state by loading the nearby and the saved artworks from the
-   * repositories.
+   * Refreshes the Overview state by loading nearby and saved artworks from the repositories.
    *
    * Both sections are built from the saved artworks read by this load, in a single state update, so
-   * an artwork is never shown in both. The state is loading until the load succeeds or fails, but
-   * only when no artworks are loaded yet. A call while a load is still running is ignored, so only
-   * one load updates the state at a time. A failure to read the saved artworks fails the load.
+   * an artwork is never shown in both. A failure to read saved artworks is reported as a save error
+   * and leaves the previous saved-artworks snapshot in place, while nearby artworks still load. The
+   * state is loading until the nearby load succeeds or fails, but only when no artworks are loaded
+   * yet. A call while a load is still running is ignored, so only one load updates the state at a
+   * time.
    *
    * @author patrickmcdan, Timz3rr
    */
@@ -240,7 +242,13 @@ class OverviewViewModel(
                   searchArea,
                   limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
               )
-          val loadedSavedArtworks = savedArtworksRepository.getSavedArtworks()
+          val loadedSavedArtworks =
+              try {
+                savedArtworksRepository.getSavedArtworks()
+              } catch (exception: AppException) {
+                _uiState.update { it.copy(saveErrorMessageRes = exception.toMessageRes()) }
+                savedArtworks
+              }
           allArtworks = loadedArtworks
           savedArtworks = loadedSavedArtworks
           val displayableArtworks = filterArtworksWithImages(loadedArtworks)
