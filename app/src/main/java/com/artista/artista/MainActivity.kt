@@ -458,8 +458,7 @@ fun ArtistaNavHost(
             },
         )
       }
-      // In the profile graph, under the friend list, so the Profile tab stays selected and back
-      // returns to the list.
+      // Grouped with the other screens opened from the profile.
       composable(
           route = Screen.Friend.route,
           arguments =
