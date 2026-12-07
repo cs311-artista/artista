@@ -110,6 +110,25 @@ class ArtworkTileTest {
     )
   }
 
+  /**
+   * Checks that a saved-artist flag does not highlight the fallback when the artwork has no artist.
+   */
+  @Test
+  fun artworkTile_withoutArtist_keepsDefaultColorEvenWhenArtistIsSaved() {
+    val artworkWithoutArtist = artwork.copy(artist = null)
+    val colors = mutableListOf<TextLayoutResult>()
+    setTileContent(artworkWithoutArtist, isArtistSaved = true)
+
+    composeTestRule
+        .onNodeWithTag(
+            ArtworkTileTestTags.artist(artworkWithoutArtist),
+            useUnmergedTree = true,
+        )
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(colors) }
+
+    assertEquals(ArtistaColors.OnArtworkTile, colors.single().layoutInput.style.color)
+  }
+
   /** Checks that an artwork without a name or an artist shows the unknown title and artist. */
   @Test
   fun artworkTile_withoutNameAndArtist_displaysFallbackTexts() {
