@@ -51,6 +51,26 @@ sealed class Screen(
   /** The screen listing the friends of the user. */
   data object FriendList : Screen("friend_list", "Friends")
 
+  /**
+   * The read-only profile of one friend, opened from the friend list.
+   *
+   * @author krfpn
+   */
+  data object Friend : Screen("friend/{friendUid}", "Friend") {
+
+    /** Name of the route argument carrying the uid of the friend to display. */
+    const val FRIEND_UID_ARGUMENT = "friendUid"
+
+    /**
+     * Builds the route used to open the profile of a specific friend.
+     *
+     * @param friendUid identifier of the friend to display
+     * @return route containing the friend's identifier
+     * @author krfpn
+     */
+    fun createRoute(friendUid: String): String = "friend/$friendUid"
+  }
+
   /** The artist preferences screen. */
   data object ArtistPreferences : Screen("artist_preferences", "Artist Preferences")
 
