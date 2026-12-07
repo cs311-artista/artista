@@ -15,7 +15,7 @@ want to know whether any works from her favorite artist are currently displayed
 nearby, but finding this information can be time-consuming and fragmented.
 
 Artista solves this problem by helping users locate artworks geographically
-and discover where they can see them, whether in a museum or gallery. Users can search for specific artists or artworks, access information such as creation history, year, and materials used, and receive notifications when works from artists they follow are exhibited nearby.
+and discover where they can see them, whether in a museum or gallery. Users can search for specific artists or artworks, access information such as creation history, year, and materials used, and turn on notifications for individual artworks so they are alerted when they are near one. Users can also add their friends with a friend code and visit their pages to see their favourite artists and saved artworks.
 
 ---
 
@@ -31,10 +31,11 @@ In terms of the architectural structure of the app itself, it follows the [MVVM 
 
 ## Multi-User Support & Community
 
-Users can sign-in using Google through Firebase Authentication. They can
-receive notifications about works by those artists based on their location and
-proximity. Their account also allows them to track their progress by seeing
-which artworks they have already visited, together with key information such as the creation history, year, and materials used.
+Users sign in with Google through Firebase Authentication. Their account keeps
+their saved artworks and favourite artists. For each saved artwork, they can
+turn on a notification that alerts them when they are close to it. They can add
+friends using a friend code and open a friend's page to see that friend's
+favourite artists and saved artworks.
 
 ---
 
@@ -52,8 +53,9 @@ GPS is a core part of Artista because the app is designed around the geographica
 ## Offline Mode
 
 In offline mode, users can still access the artworks they have previously saved including their main details such as the artist, title, year, and
-description. They can also browse their personal collection and previously saved exhibitions or places.
-Without an internet connection, users cannot search for new artworks but actions performed offline, such as saving an already available artwork, can be synchronized with Firebase once the connection is restored.
+description. Without an internet connection, users cannot search for new artworks, but actions performed offline,
+such as saving an already available artwork or changing their username, are synchronized with Firebase once the
+connection is restored.
 
 ---
 
@@ -67,7 +69,7 @@ The app mockup is designed on [Figma](https://www.figma.com/design/KqbZRf6ksgbne
 
 - Alex Estella ([@IJJA3141](https://github.com/IJJA3141))
 - Felix Burchardt ([@5kyPhy](https://github.com/5kyPhy))
-- Kaio Freitas Pereira Nascimento ([@krfpn](https://github.com/krfpn))
+- Kaio Rodrigo Freitas Pereira Nascimento ([@krfpn](https://github.com/krfpn))
 - Maksim Romanov ([@hixeum](https://github.com/hixeum))
 - Patrick McDaniel ([@patrickmcdan](https://github.com/patrickmcdan))
 - Timothee Guitard ([@Timz3rr](https://github.com/Timz3rr))
