@@ -1,3 +1,4 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.map
 
 import androidx.annotation.StringRes
@@ -536,7 +537,14 @@ class MapViewModel(
     loadRemoteArtworks(origin)
   }
 
-  /** Searches around [origin]. Returns false, doing nothing, while a route is active. */
+  /**
+   * Sets [origin] as the center for nearby artwork searches, stops following the user, and reloads
+   * remote artworks. Does nothing while a route is active.
+   *
+   * @param origin coordinate around which artworks should be searched
+   * @return true if the origin was set, or false if a route is active
+   * @author IJJA3141
+   */
   fun setSearchOrigin(origin: Coordinate): Boolean {
     if (isRouteActive) return false
 
@@ -554,7 +562,13 @@ class MapViewModel(
     return true
   }
 
-  /** Goes back to searching around the user. Returns false while a route is active. */
+  /**
+   * Clears the custom search origin and resumes searching around the user. If no custom origin is
+   * set, the current state is left unchanged. Does nothing while a route is active.
+   *
+   * @return true if the origin was reset or already clear, or false if a route is active
+   * @author IJJA3141
+   */
   fun resetSearchOrigin(): Boolean {
     if (isRouteActive) return false
     if (_uiState.value.searchOrigin == null) return true
@@ -572,7 +586,12 @@ class MapViewModel(
   }
 
   /**
-   * Sets the search radius, clamped to the allowed range. Returns false while a route is active.
+   * Sets the nearby artwork search radius, clamped to the allowed range, and reloads remote
+   * artworks if the effective value changes. Does nothing while a route is active.
+   *
+   * @param km requested search radius in kilometers
+   * @return true if the radius was accepted, including when unchanged, or false if a route is active
+   * @author IJJA3141
    */
   fun setSearchRadiusKm(km: Double): Boolean {
     if (isRouteActive) return false
