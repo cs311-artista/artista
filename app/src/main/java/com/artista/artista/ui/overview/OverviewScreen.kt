@@ -291,7 +291,8 @@ fun OverviewScreen(
           actionTestTag = OverviewTestTags.CLEAR_FILTERS_BUTTON,
           modifier = contentModifier.testTag(OverviewTestTags.EMPTY_FILTER_RESULTS),
       )
-    } else if (uiState.hasNoNearbyArtworks && uiState.closeSavedArtworks.isEmpty()) {
+    } else if (uiState.artworks.isEmpty() && uiState.closeSavedArtworks.isEmpty()) {
+      // A filter hiding everything was handled above, so no filter is active here.
       NoNearbyArtworksMessage(onSavedArtworksClick, contentModifier)
     } else {
       OverviewArtworks(
@@ -661,11 +662,6 @@ private fun NoNearbyArtworksMessage(
       modifier = modifier.testTag(OverviewTestTags.EMPTY_NEARBY_ARTWORKS),
   )
 }
-
-// With a filter active, the filter may be what hides the nearby artworks, so the "nothing around
-// you" message would be wrong there.
-private val OverviewUiState.hasNoNearbyArtworks: Boolean
-  get() = artworks.isEmpty() && !activeFilter.isActive()
 
 private const val GRID_COLUMNS = 2
 private const val LIST_COLUMNS = 1
