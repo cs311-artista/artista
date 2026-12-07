@@ -3,9 +3,9 @@ package com.artista.artista.ui.friends
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
@@ -29,15 +29,18 @@ class FriendListScreenFriendClickTest {
 
   @get:Rule val composeTestRule = createComposeRule()
 
-  /** Verifies that tapping a friend's card reports that friend. */
+  /**
+   * Verifies that tapping a friend's card reports that friend. The second card is tapped, so that a
+   * list where every card reported the first friend would fail.
+   */
   @Test
   fun friendCardClick_reportsThatFriend() {
     val clicked = mutableListOf<User>()
     setContent(isEditing = false, onFriendClick = { clicked += it })
 
-    composeTestRule.onNodeWithTag(FriendCardTestTags.CARD).performClick()
+    composeTestRule.onAllNodesWithTag(FriendCardTestTags.CARD)[1].performClick()
 
-    composeTestRule.runOnIdle { assertEquals(listOf(FRIEND), clicked) }
+    composeTestRule.runOnIdle { assertEquals(listOf(SECOND_FRIEND), clicked) }
   }
 
   /** Verifies that in edit mode the cards cannot be opened, so a tap only targets removal. */
@@ -46,12 +49,12 @@ class FriendListScreenFriendClickTest {
     setContent(isEditing = true)
 
     composeTestRule
-        .onNodeWithTag(FriendCardTestTags.CARD)
-        .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        .onAllNodesWithTag(FriendCardTestTags.CARD)
+        .assertAll(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
   }
 
   /**
-   * Displays the friend list holding [FRIEND].
+   * Displays the friend list holding [FIRST_FRIEND] and [SECOND_FRIEND], in that order.
    *
    * @param isEditing whether the list is in edit mode
    * @param onFriendClick invoked with the friend whose card is tapped
@@ -62,7 +65,7 @@ class FriendListScreenFriendClickTest {
         FriendListScreenContent(
             uiState =
                 FriendListUiState(
-                    friendsList = FriendsList.Loaded(listOf(FRIEND)),
+                    friendsList = FriendsList.Loaded(listOf(FIRST_FRIEND, SECOND_FRIEND)),
                     isEditing = isEditing,
                 ),
             onBackClick = {},
@@ -73,6 +76,9 @@ class FriendListScreenFriendClickTest {
   }
 
   private companion object {
-    val FRIEND = User(uid = "friend-uid", userName = "Claude Monet", preference = UserPreference())
+    val FIRST_FRIEND =
+        User(uid = "first-friend", userName = "Claude Monet", preference = UserPreference())
+    val SECOND_FRIEND =
+        User(uid = "second-friend", userName = "Berthe Morisot", preference = UserPreference())
   }
 }
