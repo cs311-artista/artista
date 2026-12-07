@@ -25,6 +25,7 @@ import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.distanceMeters
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -155,6 +156,110 @@ class ArtworkScreenViewModelTest {
     viewModel.toggleSaveArtist()
     assertFalse(viewModel.uiState.value.isArtistSaved)
     advanceUntilIdle()
+    assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
+  }
+
+  @Test
+  fun toggleSaveArtist_whenSignedOut_doesNothing() = runTest {
+    val userId = "artwork-screen-signed-out-user"
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    viewModel = artistSaveViewModel(FakeAuthRepository(), userRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSaveArtist()
+
+    assertFalse(viewModel.uiState.value.isArtistAuthenticated)
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
+  }
+
+  @Test
+  fun toggleSaveArtist_whileArtistPreferencesAreLoading_doesNothing() = runTest {
+    val userId = "artwork-screen-loading-user"
+    val userResult = CompletableDeferred<User>()
+    var profileReadCount = 0
+    val userRepository =
+        object : UserRepository by FakeUserRepository() {
+          override suspend fun getUser(userId: String): User {
+            profileReadCount++
+            return userResult.await()
+          }
+        }
+    viewModel =
+        artistSaveViewModel(
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+        )
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isArtistAuthenticated)
+    assertTrue(viewModel.uiState.value.isArtistPreferencesLoading)
+    val readsBeforeToggle = profileReadCount
+    viewModel.toggleSaveArtist()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(readsBeforeToggle, profileReadCount)
+
+    userResult.complete(User(uid = userId, preference = UserPreference()))
+    advanceUntilIdle()
+    assertEquals(readsBeforeToggle, profileReadCount)
+  }
+
+  @Test
+  fun toggleSaveArtist_whenArtistPreferencesFailedToLoad_doesNothing() = runTest {
+    val userId = "artwork-screen-failed-load-user"
+    var profileReadCount = 0
+    val userRepository =
+        object : UserRepository by FakeUserRepository() {
+          override suspend fun getUser(userId: String): User {
+            profileReadCount++
+            throw AppException.Network()
+          }
+        }
+    viewModel =
+        artistSaveViewModel(
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+        )
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isArtistAuthenticated)
+    assertTrue(viewModel.uiState.value.hasArtistPreferencesLoadFailed)
+    val readsBeforeToggle = profileReadCount
+    viewModel.toggleSaveArtist()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(readsBeforeToggle, profileReadCount)
+  }
+
+  @Test
+  fun toggleSaveArtist_whenArtworkHasNoArtist_doesNothing() = runTest {
+    val userId = "artwork-screen-no-artist-user"
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    val artistlessRepository =
+        object : WikiDataRepository by wikiDataRepository {
+          override suspend fun getArtwork(uid: ArtworkId): Artwork =
+              sampleArtwork.copy(artist = null)
+        }
+    viewModel =
+        artistSaveViewModel(
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+            artistlessRepository,
+        )
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isArtistAuthenticated)
+    assertEquals(null, viewModel.uiState.value.artwork?.artist)
+    viewModel.toggleSaveArtist()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
     assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
   }
 
@@ -989,6 +1094,21 @@ class ArtworkScreenViewModelTest {
         locationProvider,
     )
   }
+
+  private fun artistSaveViewModel(
+      authRepository: FakeAuthRepository,
+      userRepository: UserRepository,
+      artworkRepository: WikiDataRepository = wikiDataRepository,
+  ): ArtworkScreenViewModel =
+      ArtworkScreenViewModel(
+          sampleArtwork.uid,
+          artworkRepository,
+          savedRepository,
+          addressRepository,
+          FakeLocationProvider(),
+          authRepository,
+          SavedArtistsRepository(userRepository),
+      )
 
   private companion object {
     // The haversine result is deterministic; the delta only absorbs floating-point noise.
