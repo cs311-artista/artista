@@ -90,6 +90,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
   }
 
@@ -277,6 +279,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     assertTrue(viewModel.uiState.value.isLoading)
@@ -304,6 +308,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     assertTrue(viewModel.uiState.value.isLoading)
@@ -335,6 +341,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     firstResult.completeExceptionally(AppException.Network())
     advanceUntilIdle()
@@ -470,6 +478,8 @@ class ArtworkScreenViewModelTest {
                 failingSavedRepository,
                 addressRepository,
                 FakeLocationProvider(),
+                FakeAuthRepository(),
+                SavedArtistsRepository(FakeUserRepository()),
             )
 
         advanceUntilIdle()
@@ -756,6 +766,8 @@ class ArtworkScreenViewModelTest {
             ),
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     advanceUntilIdle()
 
@@ -781,6 +793,8 @@ class ArtworkScreenViewModelTest {
             ),
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     advanceUntilIdle()
 
@@ -845,6 +859,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             countingProvider,
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     advanceUntilIdle()
 
@@ -1058,6 +1074,8 @@ class ArtworkScreenViewModelTest {
           CacheFirstSavedRepository(cached, fresh, pendingSave),
           addressRepository,
           locationProvider,
+          FakeAuthRepository(),
+          SavedArtistsRepository(FakeUserRepository()),
       )
 
   /**
@@ -1092,6 +1110,8 @@ class ArtworkScreenViewModelTest {
         savedRepository,
         addressRepository,
         locationProvider,
+        FakeAuthRepository(),
+        SavedArtistsRepository(FakeUserRepository()),
     )
   }
 

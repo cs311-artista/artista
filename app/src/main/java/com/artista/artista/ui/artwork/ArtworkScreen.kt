@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.artista.artista.R
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.mockArtworks
@@ -74,6 +75,7 @@ import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.resources.C
 import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.map.formatDistance
@@ -734,6 +736,7 @@ internal fun ArtworkPreview() {
                     override fun locationUpdates(): Flow<UserLocation> = emptyFlow()
                   },
                   previewAuthRepository,
+                  SavedArtistsRepository(UserRepositoryLocal()),
               )
             },
         modifier = Modifier,
