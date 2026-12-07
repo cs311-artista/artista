@@ -179,6 +179,13 @@ data class RouteRecalculationUiState(
     get() = isAvailable && !isLoading && !isCoolingDown
 }
 
+internal fun isRouteInProgress(routeUiState: RouteUiState, hasArrived: Boolean): Boolean =
+    when (routeUiState) {
+      RouteUiState.Loading -> true
+      is RouteUiState.Success -> !hasArrived
+      else -> false
+    }
+
 /**
  * Provides the user location to the map screen.
  *
@@ -207,12 +214,7 @@ class MapViewModel(
   private val _hasArrived = MutableStateFlow(false)
 
   private val isRouteActive: Boolean
-    get() =
-        when (_routeUiState.value) {
-          RouteUiState.Loading -> true
-          is RouteUiState.Success -> !_hasArrived.value
-          else -> false
-        }
+    get() = isRouteInProgress(_routeUiState.value, _hasArrived.value)
 
   /** Exposes the latest map state for reactive UI rendering. */
   val uiStateFlow: StateFlow<MapViewUiState> = _uiState.asStateFlow()
@@ -577,6 +579,7 @@ class MapViewModel(
       it.copy(
           searchOrigin = null,
           remoteArtworks = emptyList(),
+          remoteArtworkSearchRadiusKm = C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
       )
     }
 
@@ -590,7 +593,8 @@ class MapViewModel(
    * artworks if the effective value changes. Does nothing while a route is active.
    *
    * @param km requested search radius in kilometers
-   * @return true if the radius was accepted, including when unchanged, or false if a route is active
+   * @return true if the radius was accepted, including when unchanged, or false if a route is
+   *   active
    * @author IJJA3141
    */
   fun setSearchRadiusKm(km: Double): Boolean {
@@ -934,6 +938,7 @@ class MapViewModel(
 
   companion object {
     private var TAG = MapViewModel::class.java.simpleName
+
     private fun UserLocation.toCoordinate() = Coordinate(latitude, longitude)
 
     /**
