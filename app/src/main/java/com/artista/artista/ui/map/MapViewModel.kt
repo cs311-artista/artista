@@ -28,6 +28,7 @@ import com.artista.artista.model.walking.trimPath
 import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
+import com.artista.artista.ui.map.MapViewModel.Companion.toCoordinate
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 import kotlinx.coroutines.Job
@@ -51,6 +52,14 @@ const val RECALCULATE_COOLDOWN_MS = 15_000L
 data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Float)
 
 /**
+ * Asks the map to fit the search circle on screen.
+ *
+ * @property center center of the search circle
+ * @property radiusKm radius of the search circle in kilometers
+ */
+data class SearchAreaFit(val center: Coordinate, val radiusKm: Double)
+
+/**
  * Stores the location state displayed by the map.
  *
  * @property userLocation Latest known user location, or null while location is unavailable.
@@ -66,6 +75,8 @@ data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Floa
  * @property searchOrigin Custom point artworks are searched around, or null to search around the
  *   user
  * @property isLoadingRemoteArtworks Covers the remote artwork request
+ * @property searchCircleCenter Chooses the center of the search circle: the custom origin when set,
+ *   otherwise the user.
  * @author Felix Burchardt
  */
 data class MapViewUiState(
@@ -82,7 +93,11 @@ data class MapViewUiState(
     val pendingCamera: MapCamera? = null,
     val searchOrigin: Coordinate? = null,
     val isLoadingRemoteArtworks: Boolean = false,
-)
+    val pendingSearchAreaFit: SearchAreaFit? = null,
+) {
+  val searchCircleCenter: Coordinate?
+    get() = searchOrigin ?: userLocation?.toCoordinate()
+}
 
 /**
  * Describes the outcome of a walking route request.
@@ -560,6 +575,7 @@ class MapViewModel(
           searchOrigin = origin,
           remoteArtworks = emptyList(),
           isFollowingUser = false,
+          pendingSearchAreaFit = SearchAreaFit(origin, it.remoteArtworkSearchRadiusKm),
       )
     }
 
@@ -611,10 +627,13 @@ class MapViewModel(
 
     if (clamped == _uiState.value.remoteArtworkSearchRadiusKm) return true
 
-    _uiState.update {
-      it.copy(
+    _uiState.update { state ->
+      state.copy(
           remoteArtworkSearchRadiusKm = clamped,
           remoteArtworks = emptyList(),
+          pendingSearchAreaFit =
+              state.searchCircleCenter?.let { SearchAreaFit(it, clamped) }
+                  ?: state.pendingSearchAreaFit,
       )
     }
 
@@ -925,6 +944,15 @@ class MapViewModel(
   }
 
   /**
+   * Consumes the pending area fit
+   *
+   * @author IJJA3141
+   */
+  fun consumeSearchAreaFit() {
+    _uiState.update { it.copy(pendingSearchAreaFit = null) }
+  }
+
+  /**
    * Selects [artwork], stops following the user and asks the camera to move to it.
    *
    * @param artwork artwork whose card should be shown
@@ -947,7 +975,7 @@ class MapViewModel(
   companion object {
     private var TAG = MapViewModel::class.java.simpleName
 
-    private fun UserLocation.toCoordinate() = Coordinate(latitude, longitude)
+    internal fun UserLocation.toCoordinate() = Coordinate(latitude, longitude)
 
     /**
      * Creates a factory for a map ViewModel with its repository dependencies.
