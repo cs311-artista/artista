@@ -4,6 +4,7 @@ package com.artista.artista.ui.overview
 
 import android.app.Instrumentation
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -34,6 +35,7 @@ import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.ui.artwork.ArtworkFilterTestTags
 import com.artista.artista.ui.artwork.ArtworkListCardTestTags
@@ -41,6 +43,7 @@ import com.artista.artista.ui.artwork.ArtworkTileTestTags
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.theme.ArtistaTheme
+import kotlin.collections.emptyList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -61,6 +64,7 @@ class OverviewScreenTest {
 
   private companion object {
     const val SAVE_OPERATION_TIMEOUT_MILLIS = 5_000L
+    const val TEST_IMAGE_URL = "https://example.com/image.jpg"
   }
 
   private final val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -122,6 +126,42 @@ class OverviewScreenTest {
         .onNodeWithTag(OverviewTestTags.ARTWORK_ITEM)
         .assertTextContains("The Starry Night")
         .assertTextContains("Vincent van Gogh")
+  }
+
+  /**
+   * Verifies that the real view model shows the close saved row together with the empty message.
+   */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun overviewScreen_whenOnlyNearbyArtworkIsSaved_showsCloseSavedRowAndEmptyMessage() {
+    val userLocation = UserLocation(latitude = 0.0, longitude = 0.0)
+    // The artwork is saved and nearby, but without an image the nearby list hides it, so only the
+    // saved row remains.
+    val savedArtwork =
+        artwork(name = "Example", artistName = "Local Artist")
+            .copy(imageUrl = null, location = Location(0.0, 0.0, "Nearby"))
+    val repository = ArtworkRepositoryLocal()
+    runBlocking { repository.saveArtwork(savedArtwork) }
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(providedLocation = userLocation),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
+        )
+
+    setOverviewContent(viewModel)
+
+    // Saved artworks load after the nearby ones, so wait for the row, the last thing to appear.
+    composeTestRule.waitUntilExactlyOneExists(
+        hasTestTag(OverviewTestTags.CLOSE_SAVED_ARTWORKS),
+        3_000,
+    )
+    composeTestRule.onNodeWithTag(OverviewTestTags.EMPTY_NEARBY_ARTWORKS).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(ArtworkTileTestTags.title(savedArtwork), useUnmergedTree = true)
+        .assertIsDisplayed()
   }
 
   /** Verifies that the overview map action reports the tapped artwork. */
@@ -488,5 +528,6 @@ class OverviewScreenTest {
           museum = null,
           location = null,
           dimension = null,
+          imageUrl = TEST_IMAGE_URL,
       )
 }

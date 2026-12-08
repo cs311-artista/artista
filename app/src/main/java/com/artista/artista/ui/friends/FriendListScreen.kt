@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.friends
 
 import android.widget.Toast
@@ -133,18 +134,18 @@ internal const val KEYBOARD_HIDE_TIMEOUT_MS = 500L
  * In the search bar, the user submits a friend code shared with them. The result of that code takes
  * the place of the friends until the field is emptied.
  *
+ * @param modifier Modifier applied to the screen container.
  * @param onBackClick Callback invoked when the user taps the back arrow.
  * @param friendListViewModel ViewModel looking up friend codes and adding friends; its failures are
  *   shown in a toast.
- * @param modifier Modifier applied to the screen container.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
  * @author hixeum
  */
 @Composable
 fun FriendListScreen(
+    modifier: Modifier = Modifier,
     onBackClick: () -> Unit,
     friendListViewModel: FriendListViewModel,
-    modifier: Modifier = Modifier,
     onTabSelected: (Tab) -> Unit = {},
 ) {
   val uiState by friendListViewModel.uiState.collectAsStateWithLifecycle()
@@ -182,9 +183,9 @@ fun FriendListScreen(
  * Friend list screen drawn from its state, without a ViewModel, so that previews and UI tests can
  * show any state.
  *
+ * @param modifier Modifier applied to the screen container.
  * @param uiState state to display
  * @param onBackClick Callback invoked when the user taps the back arrow.
- * @param modifier Modifier applied to the screen container.
  * @param onSubmitCode Callback invoked with the code submitted with the keyboard's search key.
  * @param onClearCode Callback invoked once the field is emptied, so the last result is forgotten.
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
@@ -200,9 +201,9 @@ fun FriendListScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FriendListScreenContent(
+    modifier: Modifier = Modifier,
     uiState: FriendListUiState,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier,
     onSubmitCode: (String) -> Unit = {},
     onClearCode: () -> Unit = {},
     onAddClick: () -> Unit = {},
@@ -314,6 +315,7 @@ internal fun FriendListScreenContent(
  * Content of the friend list: the search bar, above the friends or the result of the code
  * submitted.
  *
+ * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  * @param uiState state holding the friends and the result of the code submitted
  * @param onSubmitCode Callback invoked with the code submitted with the keyboard's search key.
  * @param onClearCode Callback invoked once the field is emptied.
@@ -321,10 +323,10 @@ internal fun FriendListScreenContent(
  * @param onRetryFriends Callback invoked when the user asks to load the friends again.
  * @param isSearching whether the result of a code is shown instead of the friends
  * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
- * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  */
 @Composable
 private fun FriendListContent(
+    modifier: Modifier = Modifier,
     uiState: FriendListUiState,
     onSubmitCode: (String) -> Unit,
     onClearCode: () -> Unit,
@@ -332,7 +334,6 @@ private fun FriendListContent(
     onRetryFriends: () -> Unit,
     isSearching: Boolean,
     onRequestRemoval: (User) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val focusManager = LocalFocusManager.current
   val queryState = rememberTextFieldState()
@@ -495,17 +496,17 @@ private fun FriendsListContent(
  * little to one side and the other, quickly. The wiggle grows when it starts and settles back to
  * straight when it stops, rather than starting or stopping at once.
  *
+ * @param modifier Modifier applied to the wiggling container, e.g. the list's item animation.
  * @param active whether the content wiggles
  * @param index position of the content in its list: neighbours swing in opposite directions and at
  *   slightly different paces, so that a list does not wiggle as one block
- * @param modifier Modifier applied to the wiggling container, e.g. the list's item animation.
  * @param content the content to wiggle
  */
 @Composable
 private fun Wiggling(
+    modifier: Modifier = Modifier,
     active: Boolean,
     index: Int,
-    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
   // How strong the wiggle is, from 0 (straight) to 1, so that it eases in and out.
@@ -769,16 +770,16 @@ private fun rememberAddedPulse(user: User, canAdd: Boolean): State<Float> {
  * Field in which the user pastes the code a friend shared with them, styled like the search bars of
  * the Overview and Search screens.
  *
+ * @param modifier Modifier applied to the field.
  * @param state Text typed or pasted in the field.
  * @param onSearch Callback invoked with the code when the user taps the keyboard's search key.
- * @param modifier Modifier applied to the field.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FriendSearchField(
+    modifier: Modifier = Modifier,
     state: TextFieldState,
     onSearch: (String) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val containerColor = CardDefaults.cardColors().containerColor
   SearchBarDefaults.InputField(

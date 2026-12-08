@@ -231,11 +231,11 @@ private fun MultiSelectField(
 
 @Composable
 private fun YearField(
+    modifier: Modifier = Modifier,
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
     tag: String,
-    modifier: Modifier = Modifier,
 ) {
   OutlinedTextField(
       value = value,

@@ -109,6 +109,13 @@ class ArtworkRepositoryLocal : SavedArtworksRepository, WikiDataRepository {
     return artworksSaved.values.toList()
   }
 
+  override suspend fun saveArtworkAddress(uid: ArtworkId, address: String) {
+    val saved =
+        getSavedArtwork(uid)
+            ?: throw AppException.NotFound("No artwork matching uid $uid was found")
+    artworksSaved[uid] = saved.copy(address = address)
+  }
+
   override suspend fun getSavedArtwork(uid: ArtworkId): Artwork? {
     if (uid.isBlank()) throw AppException.InvalidInput("uid is empty")
     return artworksSaved[uid]

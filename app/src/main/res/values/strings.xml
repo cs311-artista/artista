@@ -26,9 +26,6 @@
     <string name="artwork_no_artist">No artist available</string>
     <string name="artwork_distance_loading">Computing distance…</string>
     <string name="artwork_no_distance">No distance available</string>
-    <string name="artwork_card_map">Map</string>
-    <string name="artwork_card_save">Save</string>
-    <string name="artwork_card_saved">Saved</string>
     <string name="artwork_card_image_description">Image of %1$s</string>
 
     <!-- Artwork details screen -->
@@ -90,7 +87,7 @@
     <string name="map_artwork_dismiss">Dismiss artwork</string>
     <string name="map_artwork_no_image">No image available</string>
     <string name="map_recenter">Recenter on your location</string>
-    <string name="map_route_loading">Finding a walking route...</string>
+    <string name="map_route_loading">Finding a walking route…</string>
     <string name="map_route_no_route">No route found.</string>
     <string name="map_route_recalculate">Recalculate route</string>
     <string name="map_route_arrived">You\'ve arrived</string>
@@ -121,7 +118,7 @@
     <!-- Saved artworks screen -->
     <string name="saved_artworks_title">Saved Artworks</string>
     <string name="saved_artworks_empty">You have no saved artworks yet.</string>
-    <string name="saved_artworks_loading">Loading saved artworks...</string>
+    <string name="saved_artworks_loading">Loading saved artworks…</string>
     <string name="saved_artworks_load_error_state">Your saved artworks couldn\'t be loaded.</string>
     <string name="artwork_save">Save %1$s</string>
     <string name="artwork_unsave">Remove %1$s from saved artworks</string>
@@ -158,12 +155,14 @@
     <!-- Overview screen -->
     <string name="overview_load_error">Oops! We couldn\'t load artworks around you right now.</string>
     <string name="overview_saved_artworks_action">Saved artworks</string>
+    <string name="overview_no_nearby_artworks">No artworks around you yet.</string>
     <string name="overview_search_placeholder">Search artworks or artists</string>
     <string name="overview_close_saved_artworks_title">One of your favorites is close!</string>
     <string name="overview_nearby_artworks_title">Nearby artworks you might like.</string>
     <string name="overview_show_as_list">Show artworks as a list</string>
     <string name="overview_show_as_grid">Show artworks as a grid</string>
     <string name="overview_empty_filter_results">No artwork was found.\nTry to lessen the filters.</string>
+    <string name="overview_no_other_nearby_artworks_match_filters">No other nearby artworks match your filters.</string>
     <string name="overview_clear_filters">Clear filters</string>
     <string name="search_artwork_placeholder">Search artworks</string>
     <string name="search_artist_placeholder">Search artists</string>

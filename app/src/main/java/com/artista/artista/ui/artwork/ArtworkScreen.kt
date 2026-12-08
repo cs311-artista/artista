@@ -220,8 +220,8 @@ fun ArtworkScreen(
   ) { innerPadding ->
     if (hasLoadFailed) {
       ArtworkLoadErrorState(
-          onRetry = artworkScreenViewModel::retryArtwork,
           modifier = Modifier.fillMaxSize().padding(innerPadding),
+          onRetry = artworkScreenViewModel::retryArtwork,
       )
       return@Scaffold
     }
@@ -371,14 +371,14 @@ fun ArtworkScreen(
 /**
  * Displays that the artwork could not be loaded, centered in the screen, with a Try again pill.
  *
- * @param onRetry called when the user taps Try again
  * @param modifier optional layout modifier for the error state container
+ * @param onRetry called when the user taps Try again
  * @author krfpn
  */
 @Composable
 private fun ArtworkLoadErrorState(
-    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit,
 ) {
   Column(
       modifier = modifier.padding(horizontal = Dimensions.artworkDetailsContentHorizontalPadding),
@@ -423,14 +423,14 @@ private fun ArtworkLoadErrorState(
 /**
  * Displays the location of an artwork as a human-readable address, or a message when there is none.
  *
- * @param addressState state of the address looked up from the artwork coordinates
  * @param modifier optional layout modifier for the card container
+ * @param addressState state of the address looked up from the artwork coordinates
  * @author Timz3rr
  */
 @Composable
 fun ArtworkLocationField(
-    addressState: ArtworkAddressState,
     modifier: Modifier = Modifier,
+    addressState: ArtworkAddressState,
 ) {
   // Loading keeps the card: the address is expected to appear in it, unlike the two states
   // where there is none to show.
@@ -459,16 +459,16 @@ fun ArtworkLocationField(
  * Displays the distance from the user to an artwork, or nothing when the artwork has no
  * coordinates.
  *
+ * @param modifier optional layout modifier for the field container
  * @param distanceState state of the distance from the user to the artwork
  * @param locale locale used to format the distance
- * @param modifier optional layout modifier for the field container
  * @author Timz3rr
  */
 @Composable
 fun ArtworkDistanceField(
+    modifier: Modifier = Modifier,
     distanceState: ArtworkDistanceState,
     locale: Locale,
-    modifier: Modifier = Modifier,
 ) {
   // Loading keeps the card: the distance is expected to appear in it, unlike when it is unknown.
   val value =
@@ -492,18 +492,18 @@ fun ArtworkDistanceField(
  * Displays a single property of an artwork: its label and value in a borderless card when the value
  * is known, or a single muted line saying it is unavailable otherwise.
  *
+ * @param modifier optional layout modifier for the field container
  * @param label header label identifying the artwork property
  * @param value value text to display, or null if the artwork has none
  * @param unavailableText text displayed alone, without card nor label, when [value] is null
- * @param modifier optional layout modifier for the field container
  * @author hixeum, Timz3rr
  */
 @Composable
 fun ArtworkFieldItem(
+    modifier: Modifier = Modifier,
     label: String,
     value: String?,
     unavailableText: String,
-    modifier: Modifier = Modifier,
 ) {
   if (value == null) {
     // Same horizontal padding as the card content, so the line aligns with the values above it.
