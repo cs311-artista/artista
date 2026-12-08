@@ -502,7 +502,6 @@ class ArtworkScreenViewModel(
   }
 
   private fun loadSavedArtist(uid: UserId) {
-    val repository = savedArtistsRepository ?: return
     artistLoadJob =
         viewModelScope.launchCatching(
             tag = TAG,
@@ -518,7 +517,7 @@ class ArtworkScreenViewModel(
               }
             },
         ) {
-          val savedArtistIds = repository.getSavedArtistIds(uid).toSet()
+          val savedArtistIds = savedArtistsRepository.getSavedArtistIds(uid).toSet()
           if (signedInUid == uid) {
             _uiState.update {
               it.copy(
