@@ -194,6 +194,9 @@ object MapScreenTestTags {
   /** Tag identifying the reset search origin button. */
   const val SEARCH_ORIGIN_RESET_BUTTON = "map_search_origin_reset_button"
 
+  /** Tag identifying the search area loading indicator. */
+  const val SEARCH_AREA_PROGRESS = "map_search_area_progress"
+
   /** Tag identifying the custom search origin marker. */
   const val SEARCH_ORIGIN_MARKER = "map_search_origin_marker"
 
@@ -669,7 +672,7 @@ internal fun SearchAreaCard(
     ) {
       if (isLoading) {
         LinearProgressIndicator(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag(MapScreenTestTags.SEARCH_AREA_PROGRESS),
         )
       }
     }

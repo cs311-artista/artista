@@ -101,7 +101,6 @@
     <string name="map_route_google_maps_action">Open in Google Maps</string>
     <string name="map_route_google_maps_unavailable">No app is available to open directions.</string>
     <string name="map_route_google_maps_dismiss">Dismiss suggestion</string>
-    <string name="map_search_area_label">Search radius</string>
     <string name="map_search_radius_km">%1$d km</string>
     <string name="map_search_origin_reset">Back to my location</string>
     <string name="map_search_origin_marker">Search area center</string>

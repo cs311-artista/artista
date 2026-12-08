@@ -153,6 +153,7 @@ class MapScreenTest {
     setMapScreenContent()
 
     composeTestRule.onNodeWithTag(MapScreenTestTags.MAP).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(MapScreenTestTags.SEARCH_AREA_CARD).assertIsDisplayed()
   }
 
   /** Verifies that the map screen displays its bottom navigation bar. */

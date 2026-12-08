@@ -4,6 +4,7 @@ package com.artista.artista.ui.map
 
 import android.Manifest
 import androidx.compose.ui.graphics.toArgb
+import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.resources.C
 import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
@@ -51,6 +52,54 @@ class MapScreenTest {
     assertEquals(userLocation.latitude, camera.target.latitude, COORDINATE_TOLERANCE)
     assertEquals(userLocation.longitude, camera.target.longitude, COORDINATE_TOLERANCE)
     assertEquals(C.Constants.USER_LOCATION_ZOOM, camera.zoom)
+  }
+
+  /**
+   * Verifies that a custom search origin takes precedence over the user location.
+   *
+   * @author IJJA3141
+   */
+  @Test
+  fun searchCircleCenter_withCustomOrigin_prefersOrigin() {
+    val origin = Coordinate(45.5, 7.6)
+    val userLocation = UserLocation(46.5, 6.6)
+
+    assertEquals(origin, searchCircleCenter(origin, userLocation))
+  }
+
+  /**
+   * Verifies that the user location centers the search circle when no origin is set.
+   *
+   * @author IJJA3141
+   */
+  @Test
+  fun searchCircleCenter_withoutCustomOrigin_usesUserLocation() {
+    val userLocation = UserLocation(46.5, 6.6)
+
+    assertEquals(
+        Coordinate(userLocation.latitude, userLocation.longitude),
+        searchCircleCenter(searchOrigin = null, userLocation = userLocation),
+    )
+  }
+
+  /**
+   * Verifies that the search circle has no center until a location is known.
+   *
+   * @author IJJA3141
+   */
+  @Test
+  fun searchCircleCenter_withoutOriginOrUserLocation_returnsNull() {
+    assertEquals(null, searchCircleCenter(searchOrigin = null, userLocation = null))
+  }
+
+  /**
+   * Verifies that kilometers are converted to meters for the map circle.
+   *
+   * @author IJJA3141
+   */
+  @Test
+  fun searchRadiusMeters_convertsKilometersToMeters() {
+    assertEquals(2500.0, searchRadiusMeters(2.5f), 0.0)
   }
 
   /** Verifies that permission requests include fine and coarse location access. */
