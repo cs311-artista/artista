@@ -72,6 +72,14 @@ class AddressRepositoryGeocoderTest {
     assertGetAddressThrows<AppException.NotFound>()
   }
 
+  /** Checks that an address whose line is blank throws [AppException.NotFound]. */
+  @Test
+  fun getAddress_withBlankAddressLine_throwsNotFound() = runTest {
+    shadowOf(geocoder).setFromLocation(listOf(address(" ")))
+
+    assertGetAddressThrows<AppException.NotFound>()
+  }
+
   /** Checks that a failure reported by the geocoding service throws [AppException.Network]. */
   @Test
   fun getAddress_whenGeocoderFails_throwsNetwork() = runTest {

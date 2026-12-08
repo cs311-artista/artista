@@ -118,7 +118,12 @@ class FriendScreenTest {
         )
     composeTestRule.setContent {
       MaterialTheme {
-        FriendScreen(viewModel, onBackClick = {}, onArtworkClick = {}, onTabSelected = {})
+        FriendScreen(
+            viewModel = viewModel,
+            onBackClick = {},
+            onArtworkClick = {},
+            onTabSelected = {},
+        )
       }
     }
     composeTestRule.onNodeWithTag(FriendScreenTestTags.LOAD_ERROR_STATE).assertIsDisplayed()

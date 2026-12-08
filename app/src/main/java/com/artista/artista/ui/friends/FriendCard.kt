@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.friends
 
 import androidx.compose.animation.AnimatedContent
@@ -66,10 +67,10 @@ typealias FriendCardAction = @Composable () -> Unit
  * The card has no outer margin of its own: a list places it with
  * [Dimensions.friendCardListHorizontalPadding], so that it is narrower than the search bar.
  *
+ * @param modifier modifier applied to the card, e.g. to give each card of a list its own test tag.
  * @param name the user's display name, or null when they have not chosen one; a blank or missing
  *   name is replaced by a generic label.
  * @param photoUrl link of the user's profile picture, or null to show the placeholder.
- * @param modifier modifier applied to the card, e.g. to give each card of a list its own test tag.
  * @param action content of the corner slot, sized [Dimensions.friendCardActionSize], or null for no
  *   action. Use one of [FriendCardActions], so that the same action looks the same everywhere.
  * @param cardSemantics extra semantics of the picture and name, which screen readers read as one
@@ -80,9 +81,9 @@ typealias FriendCardAction = @Composable () -> Unit
  */
 @Composable
 fun FriendCard(
+    modifier: Modifier = Modifier,
     name: String?,
     photoUrl: String?,
-    modifier: Modifier = Modifier,
     action: FriendCardAction? = null,
     cardSemantics: SemanticsPropertyReceiver.() -> Unit = {},
     onClick: (() -> Unit)? = null,
