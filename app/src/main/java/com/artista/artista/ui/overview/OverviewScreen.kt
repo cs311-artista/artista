@@ -310,22 +310,22 @@ fun OverviewScreen(
  * Both sections live in one lazy grid so that the whole screen scrolls together, the full-width
  * header spanning every column.
  *
+ * @param modifier modifier applied to the lazy grid
  * @param uiState state providing the artworks, their saved status and the display mode
  * @param onArtworkClick called when an artwork is selected to open its details
  * @param onSaveClick called when an artwork's bookmark is selected
  * @param onMapClick called when an artwork's map action is selected
  * @param onDisplayModeClick called when the user switches between the grid and the list
- * @param modifier modifier applied to the lazy grid
  * @author hixeum
  */
 @Composable
 private fun OverviewArtworks(
+    modifier: Modifier = Modifier,
     uiState: OverviewUiState,
     onArtworkClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
     onDisplayModeClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val isGrid = uiState.displayMode == OverviewDisplayMode.GRID
   LazyVerticalGrid(
@@ -464,16 +464,16 @@ private fun CloseSavedArtworksRow(
  * The button shows the icon of the current layout, as in the V2 mockup, and its description names
  * the layout it switches to.
  *
+ * @param modifier modifier applied to the header row
  * @param displayMode layout currently used by the nearby artworks
  * @param onDisplayModeClick called when the user taps the layout button
- * @param modifier modifier applied to the header row
  * @author hixeum
  */
 @Composable
 private fun NearbyArtworksHeader(
+    modifier: Modifier = Modifier,
     displayMode: OverviewDisplayMode,
     onDisplayModeClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     OverviewSectionTitle(
@@ -505,12 +505,12 @@ private fun NearbyArtworksHeader(
 /**
  * Displays the title of an overview section.
  *
- * @param text title to display
  * @param modifier modifier applied to the text
+ * @param text title to display
  * @author hixeum
  */
 @Composable
-private fun OverviewSectionTitle(text: String, modifier: Modifier = Modifier) {
+private fun OverviewSectionTitle(modifier: Modifier = Modifier, text: String) {
   Text(
       text = text,
       style = MaterialTheme.typography.bodyLarge,
@@ -522,14 +522,14 @@ private fun OverviewSectionTitle(text: String, modifier: Modifier = Modifier) {
 /**
  * Displays a non-editable search control that delegates search navigation to its caller.
  *
- * @param onClick callback invoked when the search control is selected
  * @param modifier modifier applied to the search control
+ * @param onClick callback invoked when the search control is selected
  * @author patrickmcdan
  */
 @Composable
 private fun OverviewSearchBar(
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit,
 ) {
   Surface(
       modifier =
@@ -569,20 +569,20 @@ private fun OverviewSearchBar(
  * Displays a centered message with a single grey action button below it, used by the overview
  * states that replace the artworks: the loading error and the empty filter result.
  *
+ * @param modifier modifier applied to the container
  * @param message text explaining the state
  * @param actionLabel label of the action button
  * @param onActionClick called when the action button is selected
  * @param actionTestTag test tag applied to the action button
- * @param modifier modifier applied to the container
  * @author patrickmcdan, hixeum
  */
 @Composable
 private fun OverviewMessageWithAction(
+    modifier: Modifier = Modifier,
     message: String,
     actionLabel: String,
     onActionClick: () -> Unit,
     actionTestTag: String,
-    modifier: Modifier = Modifier,
 ) {
   Column(
       modifier = modifier.padding(horizontal = Dimensions.overviewEmptyStateHorizontalPadding),

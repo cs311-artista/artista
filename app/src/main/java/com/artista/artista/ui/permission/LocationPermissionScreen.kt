@@ -1,4 +1,5 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 
 package com.artista.artista.ui.permission
 
@@ -48,20 +49,20 @@ import com.artista.artista.ui.theme.Dimensions
  * selects the refused state: the same explanation plus the consequence, a back action that returns
  * to the initial explanation, and a single continue action instead of asking again.
  *
+ * @param modifier modifier applied to the root container
  * @param permissionDenied whether the user declined, through the system dialog or explicitly
  * @param onAllowClick invoked when the user asks for location access
  * @param onContinueWithoutLocation invoked when the user continues without location
  * @param onBackClick invoked when the user returns to the initial explanation to grant access
- * @param modifier modifier applied to the root container
  * @author timo-by
  */
 @Composable
 fun LocationPermissionScreen(
+    modifier: Modifier = Modifier,
     permissionDenied: Boolean,
     onAllowClick: () -> Unit,
     onContinueWithoutLocation: () -> Unit,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   Box(
       modifier =

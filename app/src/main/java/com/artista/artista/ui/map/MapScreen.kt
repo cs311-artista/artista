@@ -503,6 +503,7 @@ internal fun routeBounds(
 /**
  * Displays the selected artwork card or the current route request state.
  *
+ * @param modifier modifier applied to the overlay
  * @param routeUiState current walking route state
  * @param routeProgressUiState remaining part of the route; when null the full route values are
  *   shown
@@ -522,11 +523,11 @@ internal fun routeBounds(
  *   loading and cooldown states, and the error of a failed request
  * @param hasArrived whether the user is within the arrival threshold of the destination
  * @param onDetailsButtonClicked called when the selected artwork's details action is pressed
- * @param modifier modifier applied to the overlay
  * @author patrickmcdan
  */
 @Composable
 internal fun RouteOverlay(
+    modifier: Modifier = Modifier,
     routeUiState: RouteUiState,
     routeProgressUiState: RouteProgressUiState? = null,
     selectedArtwork: Artwork? = null,
@@ -540,7 +541,6 @@ internal fun RouteOverlay(
     recalculationUiState: RouteRecalculationUiState,
     hasArrived: Boolean,
     onDetailsButtonClicked: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   when (routeUiState) {
     RouteUiState.Idle -> {
@@ -792,6 +792,7 @@ private fun GoogleMapsRouteCard(
  * selected state as thin as the search bar; routing makes it taller. Equal-width slots on both
  * sides of the name keep the text centred whether the send action is present or not.
  *
+ * @param modifier modifier applied to the column containing both surfaces
  * @param name artwork name, or null while a route is loading without a selected artwork
  * @param imageUrl artwork image, or null when the artwork has no image
  * @param showImage whether the image surface is shown below the header
@@ -803,12 +804,12 @@ private fun GoogleMapsRouteCard(
  * @param onDismiss called when the close action is pressed
  * @param onDetails called when the details action is pressed
  * @param cardTestTag stable tag identifying the header in this state
- * @param modifier modifier applied to the column containing both surfaces
  * @param secondLine optional line under the name, such as the loading indicator or the ETA
  * @author timo-by, 5kyPhy
  */
 @Composable
 private fun ArtworkCard(
+    modifier: Modifier = Modifier,
     name: String?,
     imageUrl: String?,
     showImage: Boolean,
@@ -819,7 +820,6 @@ private fun ArtworkCard(
     onDismiss: () -> Unit,
     onDetails: () -> Unit,
     cardTestTag: String,
-    modifier: Modifier = Modifier,
     secondLine: (@Composable () -> Unit)? = null,
 ) {
   val displayName = name ?: stringResource(R.string.artwork_unknown_title)
@@ -980,8 +980,8 @@ private fun ArtworkCardLoadingLine() {
 
 @Composable
 private fun RouteMessageCard(
-    message: String,
     modifier: Modifier = Modifier,
+    message: String,
     onDismiss: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     informational: Boolean = false,
@@ -1038,12 +1038,12 @@ private fun RouteMessageCard(
  * The control is only drawn once a location is known; the caller positions it above Google's zoom
  * controls so the two never overlap.
  *
- * @param onClick called when the user taps the control
  * @param modifier modifier applied to the control, including its placement on the map
+ * @param onClick called when the user taps the control
  * @author timo-by
  */
 @Composable
-internal fun MapRecenterButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MapRecenterButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
   SmallFloatingActionButton(
       onClick = onClick,
       modifier = modifier.testTag(MapScreenTestTags.RECENTER_BUTTON),

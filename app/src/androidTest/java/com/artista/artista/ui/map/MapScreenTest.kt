@@ -389,7 +389,7 @@ class MapScreenTest {
     setRouteOverlay(RouteUiState.Loading)
 
     composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_LOADING).assertIsDisplayed()
-    composeTestRule.onNodeWithText("Finding a walking route...").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Finding a walking route…").assertIsDisplayed()
   }
 
   @Test

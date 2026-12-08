@@ -90,6 +90,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -447,9 +448,9 @@ internal fun SearchScreenContent(
 
 @Composable
 private fun ArtistSearchBody(
+    modifier: Modifier = Modifier,
     uiState: SearchScreenUiState,
     onArtistSaveClick: (Artist) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val loadingDescription = stringResource(R.string.search_loading)
 
@@ -465,15 +466,17 @@ private fun ArtistSearchBody(
         }
     uiState.resultArtist.isEmpty() && !uiState.hasInvalidSearchInput ->
         EmptySearchResults(
-            stringResource(
-                if (uiState.hasAlreadySearched) R.string.search_empty_artist_results_title
-                else R.string.search_empty_query_title
-            ),
-            stringResource(
-                if (uiState.hasAlreadySearched) R.string.search_empty_artist_results_message
-                else R.string.search_empty_query_message
-            ),
             modifier = modifier,
+            title =
+                stringResource(
+                    if (uiState.hasAlreadySearched) R.string.search_empty_artist_results_title
+                    else R.string.search_empty_query_title
+                ),
+            message =
+                stringResource(
+                    if (uiState.hasAlreadySearched) R.string.search_empty_artist_results_message
+                    else R.string.search_empty_query_message
+                ),
         )
     else ->
         ArtistResults(
@@ -492,12 +495,12 @@ private fun ArtistSearchBody(
 
 @Composable
 private fun ArtistResults(
+    modifier: Modifier = Modifier,
     artists: List<Artist>,
     savedArtistIds: Set<ArtistId>,
     pendingArtistIds: Set<ArtistId>,
     canToggleArtists: Boolean,
     onArtistSaveClick: (Artist) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   LazyVerticalGrid(
       columns = GridCells.Fixed(ARTWORK_GRID_COLUMN),
@@ -527,19 +530,19 @@ private fun ArtistResults(
 /**
  * Displays the loading, empty, or result state of the last artwork search.
  *
+ * @param modifier modifier applied to the body
  * @param uiState state supplied by the ViewModel
  * @param onArtworkClick called when the user selects an artwork
  * @param onMapClick called when the user selects the map action of an artwork
  * @param onSaveClick called when the user saves or unsaves an artwork
- * @param modifier modifier applied to the body
  */
 @Composable
 private fun ArtworkSearchBody(
+    modifier: Modifier = Modifier,
     uiState: SearchScreenUiState,
     onArtworkClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val loadingDescription = stringResource(R.string.search_loading)
 
@@ -555,15 +558,17 @@ private fun ArtworkSearchBody(
         }
     uiState.resultArtworks.isEmpty() && !uiState.hasInvalidSearchInput ->
         EmptySearchResults(
-            stringResource(
-                if (uiState.hasAlreadySearched) R.string.search_empty_artwork_results_title
-                else R.string.search_empty_query_title
-            ),
-            stringResource(
-                if (uiState.hasAlreadySearched) R.string.search_empty_artwork_results_message
-                else R.string.search_empty_query_message
-            ),
             modifier = modifier,
+            title =
+                stringResource(
+                    if (uiState.hasAlreadySearched) R.string.search_empty_artwork_results_title
+                    else R.string.search_empty_query_title
+                ),
+            message =
+                stringResource(
+                    if (uiState.hasAlreadySearched) R.string.search_empty_artwork_results_message
+                    else R.string.search_empty_query_message
+                ),
         )
     else ->
         ArtworkResults(
@@ -578,7 +583,7 @@ private fun ArtworkSearchBody(
 }
 
 @Composable
-private fun EmptySearchResults(title: String, message: String, modifier: Modifier = Modifier) {
+private fun EmptySearchResults(modifier: Modifier = Modifier, title: String, message: String) {
   Box(
       modifier = modifier.testTag(SearchScreenTestTags.EMPTY_RESULTS),
       contentAlignment = Alignment.Center,
@@ -731,12 +736,12 @@ private fun SearchInput(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchTextField(
+    modifier: Modifier = Modifier,
     textFieldState: TextFieldState,
     hasInvalidSearchInput: Boolean,
     expanded: Boolean,
     onSearch: (String) -> Unit,
     onExpandedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
     selectedTab: SearchTab,
 ) {
   // Same rounded shape and card fill as the Overview search bar.
@@ -803,15 +808,15 @@ private fun SearchTextField(
 /**
  * Two-segment switch between searching artworks and artists.
  *
+ * @param modifier modifier applied to the switch
  * @param selectedTab segment currently selected
  * @param onTabSelected called when the user taps a segment
- * @param modifier modifier applied to the switch
  */
 @Composable
 private fun SearchTabSwitch(
+    modifier: Modifier = Modifier,
     selectedTab: SearchTab,
     onTabSelected: (SearchTab) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val segmentShape = MaterialTheme.shapes.extraLarge
   Surface(
@@ -828,7 +833,10 @@ private fun SearchTabSwitch(
               label = "search tab indicator offset",
           )
       Surface(
-          modifier = Modifier.offset(x = indicatorOffset).width(segmentWidth).fillMaxHeight(),
+          modifier =
+              Modifier.offset { IntOffset(x = indicatorOffset.roundToPx(), y = 0) }
+                  .width(segmentWidth)
+                  .fillMaxHeight(),
           shape = segmentShape,
           color = MaterialTheme.colorScheme.surface,
       ) {}
@@ -865,10 +873,10 @@ private fun SearchTab.toDisplayNameRes(): Int =
 
 @Composable
 private fun ArtworkTypeFilter(
+    modifier: Modifier = Modifier,
     selectedTypeValues: List<ArtworkType>,
     onArtworkTypeToggle: (ArtworkType) -> Unit,
     enabled: Boolean,
-    modifier: Modifier = Modifier,
 ) {
   var isFilterMenuExpanded by remember { mutableStateOf(false) }
 
@@ -944,23 +952,23 @@ private fun ArtworkTypeFilter(
  *
  * The "Powered by Wikidata" attribution sits at the bottom of the Artworks tab, as in the design.
  *
+ * @param modifier modifier applied to the pane
  * @param selectedTab tab whose suggestions are shown
  * @param isLoading if suggestions are loading
  * @param artworkSuggestions artwork suggestions in display order
  * @param artistSuggestions artist suggestions in display order
  * @param onArtworkSuggestionClick called when the user picks an artwork suggestion
  * @param onArtistSuggestionClick called when the user picks an artist suggestion
- * @param modifier modifier applied to the pane
  */
 @Composable
 private fun SuggestionsPane(
+    modifier: Modifier = Modifier,
     selectedTab: SearchTab,
     isLoading: Boolean,
     artworkSuggestions: List<ArtworkSuggestion>,
     artistSuggestions: List<ArtistCandidate>,
     onArtworkSuggestionClick: (ArtworkCandidate) -> Unit,
     onArtistSuggestionClick: (ArtistCandidate) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   Column(modifier = modifier) {
     LazyColumn(
@@ -1037,9 +1045,9 @@ private fun LoadingSuggestionRow(modifier: Modifier = Modifier) {
 
 @Composable
 private fun ArtworkSuggestionRow(
+    modifier: Modifier = Modifier,
     suggestion: ArtworkSuggestion,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   Surface(
       modifier.fillMaxWidth(),
@@ -1082,9 +1090,9 @@ private fun ArtworkSuggestionRow(
 
 @Composable
 private fun ArtistSuggestionRow(
+    modifier: Modifier = Modifier,
     suggestion: ArtistCandidate,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   Surface(
       modifier.fillMaxWidth(),
@@ -1137,18 +1145,18 @@ private fun ArtworkType.toDisplayNameRes(): Int =
 /**
  * Displays the artwork results provided by the ViewModel.
  *
- * @param artworks artwork entries to display
  * @param modifier modifier applied to the result list
+ * @param artworks artwork entries to display
  * @author IJJA3141
  */
 @Composable
 private fun ArtworkResults(
+    modifier: Modifier = Modifier,
     artworks: List<Artwork>,
     savedArtworkIds: Set<ArtworkId>,
     onArtworkClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   LazyVerticalGrid(
       columns = GridCells.Fixed(ARTWORK_GRID_COLUMN),
