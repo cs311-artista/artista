@@ -690,6 +690,7 @@ internal fun SearchAreaCard(
 ) {
   val min = C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM.toFloat()
   val max = C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM.toFloat()
+  val interactionSource = remember { MutableInteractionSource() }
 
   Card(
       modifier = modifier.fillMaxWidth().testTag(MapScreenTestTags.SEARCH_AREA_CARD),
@@ -715,10 +716,11 @@ internal fun SearchAreaCard(
           onValueChange = onRadiusChange,
           onValueChangeFinished = onRadiusChangeFinished,
           valueRange = min..max,
+          interactionSource = interactionSource,
           thumb = {
             SliderDefaults.Thumb(
-                interactionSource = remember { MutableInteractionSource() },
-                thumbSize = C.LocationBasedArtworkDefaults.RADIUS_SLIDER_THUMB_SIZE,
+                interactionSource = interactionSource,
+                thumbSize = Dimensions.mapSearchRadiusSliderThumbSize,
             )
           },
           modifier =

@@ -147,7 +147,7 @@ class MapViewModelTest {
   }
 
   @Test
-  fun updateUserLocation_clearsPreviousArtworksWhileNewSearchIsLoading() = runTest {
+  fun updateUserLocation_keepsPreviousArtworksWhileNewSearchIsLoading() = runTest {
     val oldArtwork = sampleArtwork("old")
     val newArtwork = sampleArtwork("new")
     val repository =
@@ -166,7 +166,7 @@ class MapViewModelTest {
     viewModel.updateUserLocation(UserLocation(45.52, 7.63))
     runCurrent()
 
-    assertTrue(viewModel.uiState.remoteArtworks.isEmpty())
+    assertEquals(listOf(oldArtwork), viewModel.uiState.remoteArtworks)
     assertTrue(viewModel.uiState.isLoadingRemoteArtworks)
 
     repository.release(0)

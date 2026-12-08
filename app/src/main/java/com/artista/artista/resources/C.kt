@@ -2,8 +2,6 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.resources
 
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 
@@ -35,7 +33,6 @@ object C {
     const val SEARCH_LIMIT = 100
     const val MIN_SEARCH_RADIUS_KM = 1.0
     const val MAX_SEARCH_RADIUS_KM = 25.0
-    val RADIUS_SLIDER_THUMB_SIZE = DpSize(4.dp, 24.dp)
   }
 
   object Constants {

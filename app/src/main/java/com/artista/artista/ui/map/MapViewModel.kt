@@ -498,7 +498,7 @@ class MapViewModel(
 
     val radiusKm = _uiState.value.remoteArtworkSearchRadiusKm
 
-    _uiState.update { it.copy(remoteArtworks = emptyList(), isLoadingRemoteArtworks = true) }
+    _uiState.update { it.copy(isLoadingRemoteArtworks = true) }
 
     remoteArtworkLoadJob =
         viewModelScope.launchCatching(
@@ -610,7 +610,12 @@ class MapViewModel(
 
     if (clamped == _uiState.value.remoteArtworkSearchRadiusKm) return true
 
-    _uiState.update { it.copy(remoteArtworkSearchRadiusKm = clamped) }
+    _uiState.update {
+      it.copy(
+          remoteArtworkSearchRadiusKm = clamped,
+          remoteArtworks = emptyList(),
+      )
+    }
 
     reloadRemoteArtworks()
     return true
