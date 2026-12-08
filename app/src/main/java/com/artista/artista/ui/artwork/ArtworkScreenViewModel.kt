@@ -113,7 +113,8 @@ internal fun distanceStateOf(meters: Double): ArtworkDistanceState =
  * @property hasLoadFailed true when the latest artwork fetch failed
  * @property loadErrorMessageResId localized message for the latest artwork fetch failure
  * @property errorMessageResId localized message for the most recent repository failure
- * @property addressState state of the address looked up from the artwork coordinates
+ * @property addressState state of the address of the artwork coordinates, stored with a saved
+ *   artwork or looked up
  * @property distanceState state of the distance from the user to the artwork
  * @property isArtistSaved true if the current user has saved the artwork's artist
  * @property isArtistSaveInProgress true while an artist preference change is being persisted
@@ -290,8 +291,12 @@ class ArtworkScreenViewModel(
     }
     if (fresh == cached) return
     _uiState.update { it.copy(artwork = fresh) }
+    // The address is reloaded when it changed too: the cached copy can predate an address stored
+    // since, e.g. from another device, which then shows even if the lookup here failed.
+    if (fresh.location != cached.location || fresh.address != cached.address) {
+      loadAddress(fresh)
+    }
     if (fresh.location != cached.location) {
-      loadAddress(fresh.location)
       loadDistance(fresh.location)
     }
   }
@@ -313,23 +318,32 @@ class ArtworkScreenViewModel(
           errorMessageResId = null,
       )
     }
-    loadAddress(artwork.location)
+    loadAddress(artwork)
     loadDistance(artwork.location)
   }
 
   /**
-   * Looks up the address of the artwork coordinates, replacing any lookup still in flight.
+   * Shows the address of the artwork coordinates, replacing any lookup still in flight.
    *
-   * It runs apart from the artwork load, so a failed lookup only marks the address unavailable
-   * instead of failing the whole screen.
+   * The address stored with a saved artwork is shown as is; otherwise it is looked up, and stored
+   * with the artwork if the user has saved it by the time it is found. The lookup runs apart from
+   * the artwork load, so a failed lookup only marks the address unavailable instead of failing the
+   * whole screen.
    *
-   * @param location the coordinates of the displayed artwork, or null if it has none
+   * @param artwork the displayed artwork
    */
-  private fun loadAddress(location: Location?) {
+  private fun loadAddress(artwork: Artwork) {
     // A lookup started for a previous load would otherwise answer late and overwrite this one.
     addressJob?.cancel()
+    val location = artwork.location
     if (location == null) {
       _uiState.update { it.copy(addressState = ArtworkAddressState.NoLocation) }
+      return
+    }
+    // A saved artwork carries the address stored with it, so it shows even offline, without a
+    // lookup. A blank one is looked up again, since it would show as an empty address.
+    if (!artwork.address.isNullOrBlank()) {
+      _uiState.update { it.copy(addressState = ArtworkAddressState.Found(artwork.address)) }
       return
     }
     _uiState.update { it.copy(addressState = ArtworkAddressState.Loading) }
@@ -345,7 +359,26 @@ class ArtworkScreenViewModel(
                   Coordinate(latitude = location.latitude, longitude = location.longitude)
               )
           _uiState.update { it.copy(addressState = ArtworkAddressState.Found(address)) }
+          // Read once found, so an artwork saved during the lookup gets its address too, and one
+          // unsaved during it does not.
+          if (_uiState.value.isSaved) storeAddress(artwork.uid, address)
         }
+  }
+
+  /**
+   * Stores a found address with the saved artwork, so it shows later without a lookup.
+   *
+   * It runs in its own coroutine because a Firestore write does not complete while offline and must
+   * not keep the lookup waiting. A failure is only logged by [launchCatching], without an error
+   * message, since the address is still shown and will be looked up and stored next time.
+   *
+   * @param uid identifier of the saved artwork
+   * @param address the address found for its coordinates
+   */
+  private fun storeAddress(uid: ArtworkId, address: String) {
+    viewModelScope.launchCatching(tag = TAG, onError = {}) {
+      savedArtworksRepository.saveArtworkAddress(uid, address)
+    }
   }
 
   /**
@@ -426,7 +459,9 @@ class ArtworkScreenViewModel(
         if (wasSaved) {
           savedArtworksRepository.removeArtworkFromSaved(artwork.uid)
         } else {
-          savedArtworksRepository.saveArtwork(artwork)
+          // The found address is saved with the artwork, so it shows offline from now on.
+          val address = (currentState.addressState as? ArtworkAddressState.Found)?.address
+          savedArtworksRepository.saveArtwork(artwork.copy(address = address ?: artwork.address))
         }
       } finally {
         _uiState.update { it.copy(isSaveInProgress = false) }

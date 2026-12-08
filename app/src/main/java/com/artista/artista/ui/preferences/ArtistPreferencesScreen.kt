@@ -254,14 +254,14 @@ private fun SavedArtistsLoadingView(modifier: Modifier = Modifier) {
 /**
  * Displays a load error with a Try again pill, so the user can retry after the toast is gone.
  *
- * @param onRetry called when the user taps Try again
  * @param modifier modifier applied to the error-state container
+ * @param onRetry called when the user taps Try again
  * @author krfpn
  */
 @Composable
 private fun SavedArtistsLoadErrorView(
-    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit,
 ) {
   Column(
       modifier =

@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.friend
 
 import androidx.compose.foundation.layout.Arrangement
@@ -104,20 +105,20 @@ object FriendScreenTestTags {
  * Displays a friend's profile: their name and picture, their favourite artists and the artworks
  * they have saved.
  *
+ * @param modifier modifier applied to the screen scaffold
  * @param viewModel ViewModel loading the friend's profile
  * @param onBackClick called when the user taps the back arrow
  * @param onArtworkClick called when the user opens one of the friend's saved artworks
  * @param onTabSelected called when the user selects a bottom-navigation destination
- * @param modifier modifier applied to the screen scaffold
  * @author krfpn
  */
 @Composable
 fun FriendScreen(
+    modifier: Modifier = Modifier,
     viewModel: FriendScreenViewModel,
     onBackClick: () -> Unit,
     onArtworkClick: (Artwork) -> Unit,
     onTabSelected: (Tab) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val uiState by viewModel.uiState.collectAsState()
 
@@ -134,23 +135,23 @@ fun FriendScreen(
 /**
  * Renders the friend screen from an immutable state, so previews and tests need no ViewModel.
  *
+ * @param modifier modifier applied to the screen scaffold
  * @param uiState state of the friend's profile to display
  * @param onBackClick called when the user taps the back arrow
  * @param onRetry called when the user taps Try again after a failed load
  * @param onArtworkClick called when the user opens one of the friend's saved artworks
  * @param onTabSelected called when the user selects a bottom-navigation destination
- * @param modifier modifier applied to the screen scaffold
  * @author krfpn
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FriendScreenContent(
+    modifier: Modifier = Modifier,
     uiState: FriendScreenUiState,
     onBackClick: () -> Unit,
     onRetry: () -> Unit,
     onArtworkClick: (Artwork) -> Unit,
     onTabSelected: (Tab) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   // A friend without a username, or whose profile is not read yet, is still named in the texts.
   val friendName = uiState.userName ?: stringResource(R.string.friend_screen_unknown_name)
@@ -189,7 +190,8 @@ internal fun FriendScreenContent(
   ) { innerPadding ->
     val stateModifier = Modifier.fillMaxSize().padding(innerPadding)
     when {
-      uiState.errorMessageResId != null -> FriendLoadErrorState(onRetry, stateModifier)
+      uiState.errorMessageResId != null ->
+          FriendLoadErrorState(modifier = stateModifier, onRetry = onRetry)
       uiState.isLoading ->
           Box(
               modifier = stateModifier.testTag(FriendScreenTestTags.LOADING_STATE),
@@ -213,19 +215,19 @@ internal fun FriendScreenContent(
  * Displays the friend's artists in a row, then their saved artworks in a two-column grid, both
  * scrolling as one page.
  *
+ * @param modifier modifier applied to the grid
  * @param friendName name of the friend, used in the empty messages
  * @param artists the friend's favourite artists
  * @param savedArtworks the artworks the friend has saved
  * @param onArtworkClick called when the user taps a saved artwork
- * @param modifier modifier applied to the grid
  */
 @Composable
 private fun FriendSections(
+    modifier: Modifier = Modifier,
     friendName: String,
     artists: List<Artist>,
     savedArtworks: List<Artwork>,
     onArtworkClick: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   LazyVerticalGrid(
       columns = GridCells.Fixed(2),
@@ -362,11 +364,11 @@ private fun FriendPicture(photoUrl: String?) {
 /**
  * Displays the failed load of the friend's profile, with a Try again pill.
  *
- * @param onRetry called when the user taps Try again
  * @param modifier modifier applied to the error-state container
+ * @param onRetry called when the user taps Try again
  */
 @Composable
-private fun FriendLoadErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun FriendLoadErrorState(modifier: Modifier = Modifier, onRetry: () -> Unit) {
   Column(
       modifier =
           modifier

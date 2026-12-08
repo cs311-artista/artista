@@ -36,6 +36,7 @@ import com.artista.artista.ui.theme.Dimensions
  * Tested through the screens using it: `ArtworkTileTest` covers the tile with buttons, and
  * `FriendScreenTest` covers it without buttons and without a click action.
  *
+ * @param modifier modifier applied to the tile, e.g. its width or its test tag
  * @param imageUrl link of the picture, or null to show the fallback icon
  * @param imageDescription description of the picture for accessibility services
  * @param title first line of the band
@@ -46,13 +47,13 @@ import com.artista.artista.ui.theme.Dimensions
  * @param subtitleTestTag test tag of the subtitle text
  * @param imageTestTag test tag of the picture
  * @param fallbackTestTag test tag of the icon shown while the picture is missing or loading
- * @param modifier modifier applied to the tile, e.g. its width or its test tag
  * @param subtitleColor color of the subtitle
  * @param overlay content drawn over the picture, such as buttons; nothing by default
  * @author krfpn
  */
 @Composable
 fun ImageTile(
+    modifier: Modifier = Modifier,
     imageUrl: String?,
     imageDescription: String,
     title: String,
@@ -62,7 +63,6 @@ fun ImageTile(
     subtitleTestTag: String,
     imageTestTag: String,
     fallbackTestTag: String,
-    modifier: Modifier = Modifier,
     subtitleColor: Color = ArtistaColors.OnArtworkTile,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {

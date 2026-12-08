@@ -15,7 +15,7 @@ import org.junit.Test
 /**
  * Unit tests for [ArtworkRepositoryLocal].
  *
- * @author 5kyPhy
+ * @author 5kyPhy, Timz3rr
  */
 class ArtworkRepositoryLocalTest {
 
@@ -274,6 +274,41 @@ class ArtworkRepositoryLocalTest {
     assertThrowsSuspend<AppException.InvalidInput> { repository.removeArtworkFromSaved("") }
     assertThrowsSuspend<AppException.InvalidInput> { repository.removeArtworkFromSaved(" ") }
     assertThrowsSuspend<AppException.InvalidInput> { repository.removeArtworkFromSaved("\n") }
+  }
+
+  /** Checks that storing the address of a saved artwork keeps it with that saved artwork. */
+  @Test
+  fun saveArtworkAddress_storesAddressOfSavedArtwork() = runTest {
+    val repository = ArtworkRepositoryLocal()
+    val artwork = artwork("saved", "Saved Artwork")
+    repository.saveArtwork(artwork)
+
+    repository.saveArtworkAddress("saved", "77 Rue de Varenne, Paris")
+
+    val expected = artwork.copy(address = "77 Rue de Varenne, Paris")
+    assertEquals(expected, repository.getSavedArtwork("saved"))
+    assertEquals(listOf(expected), repository.getSavedArtworks())
+  }
+
+  /** Checks that storing the address of an artwork that is not saved throws NotFound. */
+  @Test
+  fun saveArtworkAddress_whenArtworkIsNotSaved_throwsNotFound() = runTest {
+    val repository = ArtworkRepositoryLocal()
+
+    assertThrowsSuspend<AppException.NotFound> {
+      repository.saveArtworkAddress("unknown", "77 Rue de Varenne, Paris")
+    }
+    assertTrue(repository.getSavedArtworks().isEmpty())
+  }
+
+  /** Checks that storing an address for a blank artwork uid throws InvalidInput. */
+  @Test
+  fun saveArtworkAddress_whenUidIsBlank_throwsInvalidInput() = runTest {
+    val repository = ArtworkRepositoryLocal()
+
+    assertThrowsSuspend<AppException.InvalidInput> {
+      repository.saveArtworkAddress(" ", "77 Rue de Varenne, Paris")
+    }
   }
 
   /** Verifies that the nearby query returns the populated artworks in insertion order. */

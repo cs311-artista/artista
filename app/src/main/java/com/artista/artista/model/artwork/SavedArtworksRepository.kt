@@ -105,4 +105,16 @@ interface SavedArtworksRepository {
    * @author hixeum
    */
   suspend fun getCachedSavedArtwork(uid: ArtworkId): Artwork?
+
+  /**
+   * Stores the readable address of an artwork already saved by the current user, so it can be shown
+   * later without looking it up again, even offline.
+   *
+   * @param uid unique identifier of the saved artwork
+   * @param address the readable address of the artwork coordinates
+   * @throws AppException.InvalidInput if [uid] is blank
+   * @throws AppException.NotFound if the current user has not saved the artwork
+   * @author Timz3rr
+   */
+  suspend fun saveArtworkAddress(uid: ArtworkId, address: String)
 }

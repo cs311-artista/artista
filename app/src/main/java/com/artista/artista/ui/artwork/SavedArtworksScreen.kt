@@ -60,21 +60,21 @@ import com.artista.artista.ui.theme.Dimensions
  * through [onBackClick], [onArtworkDetailsClick], [onMapClick] and [onTabSelected]. Saved artworks
  * are reloaded each time the screen enters the composition.
  *
+ * @param modifier modifier applied to the screen scaffold
  * @param onBackClick called when the user taps the back arrow
  * @param onArtworkDetailsClick called when the user opens an artwork's details
  * @param onMapClick called when the user selects the map action for a saved artwork
  * @param onTabSelected called when the user selects a bottom-navigation destination
- * @param modifier modifier applied to the screen scaffold
  * @param viewModel ViewModel providing saved artworks state and actions.
  * @author Kaio R. Freitas Pereira Nascimento (krfpn)
  */
 @Composable
 fun SavedArtworksScreen(
+    modifier: Modifier = Modifier,
     onBackClick: () -> Unit,
     onArtworkDetailsClick: (Artwork) -> Unit,
     onTabSelected: (Tab) -> Unit,
     onMapClick: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
     viewModel: SavedArtworksViewModel,
 ) {
   val uiState by viewModel.uiState.collectAsState()
@@ -106,6 +106,7 @@ fun SavedArtworksScreen(
  * Keeping this layout independent of the ViewModel makes previews deterministic and keeps
  * state-management concerns outside the visual hierarchy.
  *
+ * @param modifier modifier applied to the screen scaffold
  * @param uiState state snapshot used to render the screen
  * @param onBackClick called when the user taps the back arrow
  * @param onArtworkDetailsClick called when the user opens an artwork's details
@@ -116,12 +117,12 @@ fun SavedArtworksScreen(
  * @param onLoadErrorHandled called after the loading error toast is displayed
  * @param onUnsaveErrorHandled called after the unsave error toast is displayed
  * @param onTabSelected called when the user selects a bottom-navigation destination
- * @param modifier modifier applied to the screen scaffold
  * @author Kaio R. Freitas Pereira Nascimento (krfpn)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SavedArtworksScreenLayout(
+    modifier: Modifier = Modifier,
     uiState: SavedArtworksUIState,
     onBackClick: () -> Unit,
     onArtworkDetailsClick: (Artwork) -> Unit,
@@ -133,7 +134,6 @@ private fun SavedArtworksScreenLayout(
     onUnsaveErrorHandled: () -> Unit,
     onTabSelected: (Tab) -> Unit,
     onMapClick: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val loadErrorMessage = uiState.loadErrorMessageResId?.let { stringResource(it) }
@@ -299,12 +299,12 @@ private fun EmptySavedArtworksState(modifier: Modifier = Modifier) {
 /**
  * Displays the load error with a Retry button, so the user can retry after the toast is gone.
  *
- * @param onRetry called when the user taps Retry
  * @param modifier modifier applied to the error-state container
+ * @param onRetry called when the user taps Retry
  * @author Kaio R. Freitas Pereira Nascimento (krfpn)
  */
 @Composable
-private fun SavedArtworksLoadErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+private fun SavedArtworksLoadErrorState(modifier: Modifier = Modifier, onRetry: () -> Unit) {
   Column(
       modifier =
           modifier
@@ -353,20 +353,20 @@ private fun SavedArtworksLoadingState(modifier: Modifier = Modifier) {
 /**
  * Displays the saved artworks as tiles in a vertically scrolling two-column grid.
  *
+ * @param modifier modifier applied to the grid
  * @param artworks artworks to display
  * @param onArtworkDetailsClick called when an artwork tile is selected
  * @param onArtworkUnsave called when a saved artwork's bookmark is selected
  * @param onMapClick called when a saved artwork's map action is selected
- * @param modifier modifier applied to the grid
  * @author Kaio R. Freitas Pereira Nascimento (krfpn), Timz3rr
  */
 @Composable
 private fun SavedArtworksGrid(
+    modifier: Modifier = Modifier,
     artworks: List<Artwork>,
     onArtworkDetailsClick: (Artwork) -> Unit,
     onArtworkUnsave: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   LazyVerticalGrid(
       columns = GridCells.Fixed(2),

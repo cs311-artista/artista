@@ -66,25 +66,25 @@ object ArtworkTileTestTags {
  * Shared by every screen that shows artworks as a grid, such as the saved artworks and the overview
  * screens.
  *
+ * @param modifier modifier applied to the tile; a test tag set here replaces
+ *   [ArtworkTileTestTags.tile]
  * @param artwork artwork shown by the tile
  * @param isSaved whether [artwork] is currently saved, which selects the bookmark icon and its
  *   description
  * @param onClick called with [artwork] when the user taps the tile to open its details
  * @param onSaveClick called with [artwork] when the user taps the bookmark to save or unsave it
  * @param onMapClick called with [artwork] when the user taps the map button
- * @param modifier modifier applied to the tile; a test tag set here replaces
- *   [ArtworkTileTestTags.tile]
  * @param isArtistSaved whether [artwork]'s artist is among the user's saved artists
  * @author Timz3rr, hixeum
  */
 @Composable
 fun ArtworkTile(
+    modifier: Modifier = Modifier,
     artwork: Artwork,
     isSaved: Boolean,
     onClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
-    modifier: Modifier = Modifier,
     isArtistSaved: Boolean = false,
 ) {
   // The title also names the artwork in the image and button descriptions, so they always match.
@@ -133,18 +133,18 @@ fun ArtworkTile(
 /**
  * Displays a small white icon in a translucent circle, drawn over an artwork tile's image.
  *
+ * @param modifier modifier applied to the button
  * @param icon icon shown in the button
  * @param contentDescription description of the action for accessibility services
  * @param onClick called when the user taps the button
- * @param modifier modifier applied to the button
  * @author Timz3rr
  */
 @Composable
 private fun ArtworkTileButton(
+    modifier: Modifier = Modifier,
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   IconButton(
       onClick = onClick,
