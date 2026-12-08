@@ -411,7 +411,14 @@ fun MapScreen(
         mapSize = mapSize,
         pendingSearchAreaFit = uiState.pendingSearchAreaFit,
         onFit = { bounds, padding ->
-          cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, padding))
+          animateCameraToBounds(
+              bounds = bounds,
+              padding = padding,
+              createCameraUpdate = { fitBounds, fitPadding ->
+                CameraUpdateFactory.newLatLngBounds(fitBounds, fitPadding)
+              },
+              animate = { cameraUpdate -> cameraPositionState.animate(cameraUpdate) },
+          )
         },
         onConsumed = mapViewModel::consumeSearchAreaFit,
     )
@@ -422,14 +429,11 @@ fun MapScreen(
         onMapLoaded = { mapLoaded = true },
         onMapClick = { mapViewModel.dismissSelectedArtwork() },
         onMapLongClick = { latLng ->
-          handleMapLongClick(
-              latLng = latLng,
-              setSearchOrigin = mapViewModel::setSearchOrigin,
-              onAccepted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-              onRejected = {
-                Toast.makeText(context, searchLockedMessage, Toast.LENGTH_SHORT).show()
-              },
-          )
+          if (mapViewModel.setSearchOrigin(Coordinate(latLng.latitude, latLng.longitude))) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          } else {
+            Toast.makeText(context, searchLockedMessage, Toast.LENGTH_SHORT).show()
+          }
         },
         properties =
             MapProperties(
@@ -653,25 +657,21 @@ internal fun SearchAreaFitEffect(
 }
 
 /**
- * Routes a Google Map long-press coordinate to the search-origin action.
+ * Creates a camera update for [bounds] and passes it to the camera animation.
  *
- * @param latLng coordinate pressed on the map
- * @param setSearchOrigin attempts to set the custom search origin
- * @param onAccepted called when the origin was accepted
- * @param onRejected called when the origin was rejected
+ * @param bounds bounds to show in the camera viewport
+ * @param padding pixel padding around the bounds
+ * @param createCameraUpdate creates the camera update from bounds and padding
+ * @param animate animates the camera using the created update
  * @author IJJA3141
  */
-internal fun handleMapLongClick(
-    latLng: LatLng,
-    setSearchOrigin: (Coordinate) -> Boolean,
-    onAccepted: () -> Unit,
-    onRejected: () -> Unit,
+internal suspend fun <CameraUpdate> animateCameraToBounds(
+    bounds: LatLngBounds,
+    padding: Int,
+    createCameraUpdate: (LatLngBounds, Int) -> CameraUpdate,
+    animate: suspend (CameraUpdate) -> Unit,
 ) {
-  if (setSearchOrigin(Coordinate(latLng.latitude, latLng.longitude))) {
-    onAccepted()
-  } else {
-    onRejected()
-  }
+  animate(createCameraUpdate(bounds, padding))
 }
 
 private fun normalizeLongitude(longitude: Double): Double =

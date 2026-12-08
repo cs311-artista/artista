@@ -112,44 +112,24 @@ class MapScreenTest {
     )
   }
 
-  /** Verifies that an accepted long-press sets its coordinate and runs only the accepted action. */
+  /**
+   * Verifies that circles reaching either pole use bounds spanning all longitudes.
+   *
+   * @author IJJA3141
+   */
   @Test
-  fun handleMapLongClick_whenAccepted_passesCoordinateAndRunsAcceptedAction() {
-    val pressed = LatLng(45.51, 7.62)
-    var receivedCoordinate: Coordinate? = null
-    var acceptedCount = 0
-    var rejectedCount = 0
+  fun searchCircleBounds_reachesPole_spansAllLongitudes() {
+    val radiusKm = 25.0
+    val northBounds = searchCircleBounds(Coordinate(89.9, 45.0), radiusKm)
+    val southBounds = searchCircleBounds(Coordinate(-89.9, -45.0), radiusKm)
 
-    handleMapLongClick(
-        latLng = pressed,
-        setSearchOrigin = {
-          receivedCoordinate = it
-          true
-        },
-        onAccepted = { acceptedCount++ },
-        onRejected = { rejectedCount++ },
-    )
-
-    assertEquals(Coordinate(pressed.latitude, pressed.longitude), receivedCoordinate)
-    assertEquals(1, acceptedCount)
-    assertEquals(0, rejectedCount)
-  }
-
-  /** Verifies that a route-blocked long-press runs only the rejected action. */
-  @Test
-  fun handleMapLongClick_whenRejected_runsRejectedAction() {
-    var acceptedCount = 0
-    var rejectedCount = 0
-
-    handleMapLongClick(
-        latLng = LatLng(45.51, 7.62),
-        setSearchOrigin = { false },
-        onAccepted = { acceptedCount++ },
-        onRejected = { rejectedCount++ },
-    )
-
-    assertEquals(0, acceptedCount)
-    assertEquals(1, rejectedCount)
+    assertEquals(90.0, northBounds.northeast.latitude, 0.0)
+    assertEquals(-90.0, southBounds.southwest.latitude, 0.0)
+    listOf(northBounds, southBounds).forEach { bounds ->
+      assertEquals(-180.0, bounds.southwest.longitude, 0.0)
+      // LatLng normalizes the +180° endpoint to -180° when LatLngBounds is constructed.
+      assertEquals(-180.0, bounds.northeast.longitude, 0.0)
+    }
   }
 
   /** Verifies that permission requests include fine and coarse location access. */

@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.ui.theme.Dimensions
 import com.google.android.gms.maps.model.LatLngBounds
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -68,5 +69,30 @@ class SearchAreaFitEffectTest {
     assertEquals(minOf(Dimensions.MAP_ROUTE_CAMERA_PADDING, 100), fittedPadding)
     assertEquals(request, consumedRequest)
     assertEquals(listOf("fit", "consumed"), events)
+  }
+
+  /** Verifies that the bounds update created for a fit is passed to the camera animator. */
+  @Test
+  fun animateCameraToBounds_createsUpdateAndPassesItToAnimator() = runTest {
+    val bounds = searchCircleBounds(Coordinate(46.5, 6.6), 5.0)
+    val expectedUpdate = "bounds-update"
+    var factoryBounds: LatLngBounds? = null
+    var factoryPadding = 0
+    var animatedUpdate: String? = null
+
+    animateCameraToBounds(
+        bounds = bounds,
+        padding = 72,
+        createCameraUpdate = { requestedBounds, requestedPadding ->
+          factoryBounds = requestedBounds
+          factoryPadding = requestedPadding
+          expectedUpdate
+        },
+        animate = { update -> animatedUpdate = update },
+    )
+
+    assertEquals(bounds, factoryBounds)
+    assertEquals(72, factoryPadding)
+    assertEquals(expectedUpdate, animatedUpdate)
   }
 }

@@ -26,7 +26,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.core.app.ActivityOptionsCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.R
@@ -154,6 +153,33 @@ class MapScreenTest {
 
     composeTestRule.onNodeWithTag(MapScreenTestTags.MAP).assertIsDisplayed()
     composeTestRule.onNodeWithTag(MapScreenTestTags.SEARCH_AREA_CARD).assertIsDisplayed()
+  }
+
+  /**
+   * Verifies that setting and resetting a custom origin toggles its reset-button proxy.
+   *
+   * The origin marker is rendered by Google Maps and is not exposed as a Compose semantics node.
+   */
+  @Test
+  fun mapScreen_customOrigin_showsAndHidesResetButtonProxy() {
+    val mapViewModel =
+        MapViewModel(
+            ArtworkRepositoryProvider.mockRepository,
+            ArtworkRepositoryProvider.mockRepository,
+            WalkingRouteRepositoryRemote(),
+            FakeLocationProvider(),
+        )
+    setMapScreenContent(mapViewModel)
+
+    val resetButton = composeTestRule.onNodeWithTag(MapScreenTestTags.SEARCH_ORIGIN_RESET_BUTTON)
+    resetButton.assertDoesNotExist()
+
+    composeTestRule.runOnIdle { assertTrue(mapViewModel.setSearchOrigin(Coordinate(45.51, 7.62))) }
+    resetButton.assertIsDisplayed()
+
+    resetButton.performClick()
+    resetButton.assertDoesNotExist()
+    assertNull(mapViewModel.uiState.searchOrigin)
   }
 
   /** Verifies that the map screen displays its bottom navigation bar. */
@@ -521,23 +547,16 @@ class MapScreenTest {
     assertEquals(1, closeCalls)
   }
 
-  private fun setMapScreenContent() {
-    composeTestRule.setContent {
-      ArtistaTheme {
-        MapScreen(
-            mapViewModel =
-                viewModel(
-                    factory =
-                        MapViewModel.provideFactory(
-                            ArtworkRepositoryProvider.mockRepository,
-                            ArtworkRepositoryProvider.mockRepository,
-                            WalkingRouteRepositoryRemote(),
-                            FakeLocationProvider(),
-                        )
-                )
-        )
-      }
-    }
+  private fun setMapScreenContent(
+      mapViewModel: MapViewModel =
+          MapViewModel(
+              ArtworkRepositoryProvider.mockRepository,
+              ArtworkRepositoryProvider.mockRepository,
+              WalkingRouteRepositoryRemote(),
+              FakeLocationProvider(),
+          )
+  ) {
+    composeTestRule.setContent { ArtistaTheme { MapScreen(mapViewModel = mapViewModel) } }
   }
 
   @Test
