@@ -534,6 +534,7 @@ class MapViewModel(
     val origin = _uiState.value.searchOrigin ?: _uiState.value.userLocation?.toCoordinate()
 
     if (origin == null) {
+      remoteArtworkLoadJob?.cancel()
       _uiState.update { it.copy(isLoadingRemoteArtworks = false) }
       return
     }

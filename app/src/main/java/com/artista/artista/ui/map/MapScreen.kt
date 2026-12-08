@@ -819,7 +819,8 @@ internal fun routeBounds(
  * @param recalculationUiState state of the route recalculation: whether the button is offered, its
  *   loading and cooldown states, and the error of a failed request
  * @param hasArrived whether the user is within the arrival threshold of the destination
- * @param onDetailsButtonClicked called when the selected artwork's details action is pressed
+ * @param onDetailsButtonClicked called when the selected artwork's details button, the displayed
+ *   image, its fallback or the image placeholder is pressed
  * @param searchArea content shown while no route is active and no artwork is selected
  * @author patrickmcdan
  */
