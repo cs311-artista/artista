@@ -157,6 +157,7 @@ fun UserProfileScreen(
  * Header, picture banner, personal space cards and logout button of the profile screen, scrollable
  * when they do not fit on the screen.
  *
+ * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  * @param username Name of the user, shown under the Name card title and used to prefill the edit
  *   dialog, or null when they have none.
  * @param photoUrl Link of the picture of the user, or null to display the placeholder.
@@ -167,10 +168,10 @@ fun UserProfileScreen(
  * @param onSavedArtworkClick Callback invoked when the saved artwork card is clicked.
  * @param onFriendsClick Callback invoked when the friends card is clicked.
  * @param onLogoutClick Callback invoked when the logout button is clicked.
- * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
  */
 @Composable
 private fun ProfileContent(
+    modifier: Modifier = Modifier,
     username: String?,
     photoUrl: String?,
     friendCode: String?,
@@ -179,7 +180,6 @@ private fun ProfileContent(
     onSavedArtworkClick: () -> Unit,
     onFriendsClick: () -> Unit,
     onLogoutClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   // Saveable so that the dialog and the sheet stay open when the screen is rotated.
   var isEditingUsername by rememberSaveable { mutableStateOf(false) }
@@ -396,17 +396,17 @@ private fun ProfileBanner(photoUrl: String?, onEditPhotoClick: () -> Unit) {
  * White rounded card with an optional icon, a title, a subtitle and a trailing chevron, used both
  * for the personal space entries and for the change photo sheet options.
  *
+ * @param modifier Modifier applied to the card container.
  * @param title Main text of the card.
  * @param subtitle Secondary text shown under the title.
- * @param modifier Modifier applied to the card container.
  * @param icon Icon shown in a grey box before the texts, or null to show none.
  * @param onClick Callback invoked when the card is clicked, or null to make it not clickable.
  */
 @Composable
 private fun ProfileOptionCard(
+    modifier: Modifier = Modifier,
     title: String,
     subtitle: String,
-    modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
 ) {
@@ -564,11 +564,11 @@ private fun ChangePhotoSheet(onDismiss: () -> Unit) {
 /**
  * Pill-shaped button with an icon and a label, signing the user out.
  *
- * @param onClick Callback invoked when the button is clicked.
  * @param modifier Modifier applied to the button, used to center it in the content.
+ * @param onClick Callback invoked when the button is clicked.
  */
 @Composable
-private fun LogoutButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun LogoutButton(modifier: Modifier = Modifier, onClick: () -> Unit) {
   Surface(
       onClick = onClick,
       modifier = modifier.testTag(UserProfileTestTags.LOGOUT_BUTTON),

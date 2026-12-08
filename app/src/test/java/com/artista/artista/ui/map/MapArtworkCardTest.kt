@@ -37,6 +37,7 @@ import com.artista.artista.ui.artwork.waitUntilFallbackDisappears
 import com.artista.artista.ui.theme.ArtistaTheme
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -127,7 +128,7 @@ class MapArtworkCardTest {
 
   /** Verifies that the loading card keeps the name and shows the loading line. */
   @Test
-  fun artworkCard_whenLoading_thenShowsNameAndLoadingLine() {
+  fun artworkCard_whenLoading_thenShowsNameAndLoadingLine() = runTest {
     setOverlay(
         routeUiState = RouteUiState.Loading,
         selectedArtwork = artwork(name = "Mona Lisa"),
@@ -136,7 +137,7 @@ class MapArtworkCardTest {
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD).assertIsDisplayed()
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_NAME).assertTextEquals("Mona Lisa")
     composeTestRule.onNodeWithTag(MapScreenTestTags.ROUTE_LOADING).assertIsDisplayed()
-    composeTestRule.onNodeWithText("Finding a walking route...").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Finding a walking route…").assertIsDisplayed()
   }
 
   /** Verifies that the image and Send action disappear as soon as routing starts. */
