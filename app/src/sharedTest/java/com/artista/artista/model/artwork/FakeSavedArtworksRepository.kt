@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.model.artwork
 
@@ -47,6 +48,8 @@ class FakeSavedArtworksRepository : SavedArtworksRepository {
   }
 
   override suspend fun getSavedArtworksOf(userId: String): List<Artwork> = emptyList()
+
+  override suspend fun saveArtworkAddress(uid: ArtworkId, address: String) = Unit
 
   override suspend fun getSavedArtwork(uid: ArtworkId): Artwork? = savedList.firstOrNull {
     it.uid == uid

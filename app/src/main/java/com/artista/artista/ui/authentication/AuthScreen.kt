@@ -68,16 +68,16 @@ import com.artista.artista.ui.theme.Dimensions
  * firing from a screen that is about to leave the composition can only race with the caller's own
  * reaction to the same state change.
  *
+ * @param modifier the modifier applied to the root container
  * @param viewModel the authentication ViewModel
  * @param credentialProvider the seam used to obtain a Google ID token
- * @param modifier the modifier applied to the root container
  * @author timo-by
  */
 @Composable
 fun AuthScreen(
+    modifier: Modifier = Modifier,
     viewModel: AuthViewModel,
     credentialProvider: GoogleCredentialProvider,
-    modifier: Modifier = Modifier,
 ) {
   val state by viewModel.uiState.collectAsState()
   val scope = rememberCoroutineScope()
@@ -129,19 +129,19 @@ fun AuthScreen(
  * interaction, which only the UI can observe. Resolving the precedence here, in the stateless
  * content, keeps the rule testable instead of hiding it in a `copy` at the call site.
  *
+ * @param modifier the modifier applied to the root container
  * @param state the current authentication UI state, holding the repository failure if any
  * @param credentialErrorMessageRes message of the failed credential interaction, or `null` when the
  *   user dismissed the chooser, the attempt failed for another reason, or it did not fail at all
  * @param onSignInClick invoked when the user asks to sign in
- * @param modifier the modifier applied to the root container
  * @author timo-by
  */
 @Composable
 fun AuthScreenContent(
+    modifier: Modifier = Modifier,
     state: AuthUiState,
     @StringRes credentialErrorMessageRes: Int?,
     onSignInClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   // One message at a time, and a repository failure wins: it means the attempt reached the backend,
   // so it is the more specific of the two. The callers clear both slots when an attempt starts, so
