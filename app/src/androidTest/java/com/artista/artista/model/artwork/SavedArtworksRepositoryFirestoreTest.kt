@@ -122,6 +122,44 @@ class SavedArtworksRepositoryFirestoreTest {
     assertNull(repository.getSavedArtworks().single().imageUrl)
   }
 
+  /** Checks that the address stored with a saved artwork is still there when it is read back. */
+  @Test
+  fun saveArtworkThenReadPreservesAddress() = runBlocking {
+    val artwork = completeArtwork().copy(address = TEST_ADDRESS)
+
+    repository.saveArtwork(artwork)
+
+    assertEquals(listOf(artwork), repository.getSavedArtworks())
+  }
+
+  /** Checks that a document stored before addresses were saved loads without an address. */
+  @Test
+  fun getSavedArtworksLoadsDocumentWithoutAddressAsNull() = runBlocking {
+    seedDocument("artwork-1", artworkData("artwork-1"))
+
+    assertNull(repository.getSavedArtworks().single().address)
+  }
+
+  /** Checks that the address of an already saved artwork can be stored afterwards. */
+  @Test
+  fun saveArtworkAddressStoresTheAddressOfASavedArtwork() = runBlocking {
+    val artwork = completeArtwork()
+    repository.saveArtwork(artwork)
+
+    repository.saveArtworkAddress(artwork.uid, TEST_ADDRESS)
+
+    assertEquals(artwork.copy(address = TEST_ADDRESS), repository.getSavedArtwork(artwork.uid))
+  }
+
+  /** Checks that storing the address of an artwork that is not saved throws NotFound. */
+  @Test
+  fun saveArtworkAddressThrowsNotFoundForAnUnsavedArtwork() = runBlocking {
+    assertThrowsSuspend<AppException.NotFound> {
+      repository.saveArtworkAddress("not-saved", TEST_ADDRESS)
+    }
+    assertNull(repository.getSavedArtwork("not-saved"))
+  }
+
   /** Checks that saved artworks are available from the local cache, even while offline. */
   @Test
   fun getCachedSavedArtworksAnswersFromTheLocalCacheWhileOffline() = runBlocking {
@@ -201,6 +239,7 @@ class SavedArtworksRepositoryFirestoreTest {
     assertThrowsSuspend<AppException.NotFound> { repository.removeArtworkFromSaved("not-saved") }
   }
 
+  /** Checks that every operation taking an artwork id rejects a blank one. */
   @Test
   fun operationsRejectBlankArtworkIds() = runBlocking {
     assertThrowsSuspend<AppException.InvalidInput> { repository.isArtworkSaved(" ") }
@@ -210,8 +249,12 @@ class SavedArtworksRepositoryFirestoreTest {
     assertThrowsSuspend<AppException.InvalidInput> { repository.removeArtworkFromSaved("\n") }
     assertThrowsSuspend<AppException.InvalidInput> { repository.getSavedArtwork("") }
     assertThrowsSuspend<AppException.InvalidInput> { repository.getCachedSavedArtwork(" ") }
+    assertThrowsSuspend<AppException.InvalidInput> {
+      repository.saveArtworkAddress("", TEST_ADDRESS)
+    }
   }
 
+  /** Checks that every operation is rejected while nobody is signed in. */
   @Test
   fun allOperationsRequireAnAuthenticatedUser() = runBlocking {
     auth.signOut()
@@ -226,6 +269,9 @@ class SavedArtworksRepositoryFirestoreTest {
     assertThrowsSuspend<AppException.Unauthorized> { repository.getCachedSavedArtwork("artwork-1") }
     assertThrowsSuspend<AppException.Unauthorized> { repository.getCachedSavedArtworks() }
     assertThrowsSuspend<AppException.Unauthorized> { repository.getSavedArtworksOf(userId) }
+    assertThrowsSuspend<AppException.Unauthorized> {
+      repository.saveArtworkAddress("artwork-1", TEST_ADDRESS)
+    }
   }
 
   /** Checks that a user can read the artworks another user saved, e.g. those of a friend. */
@@ -296,6 +342,7 @@ class SavedArtworksRepositoryFirestoreTest {
     }
   }
 
+  /** Checks that a document with a malformed optional or nested field is rejected. */
   @Test
   fun getSavedArtworksRejectsMalformedOptionalAndNestedFields() = runBlocking {
     val malformedDocuments =
@@ -317,6 +364,7 @@ class SavedArtworksRepositoryFirestoreTest {
             artworkData() + ("conceptionDate" to "yesterday"),
             artworkData() + ("museum" to 4),
             artworkData() + ("description" to 4),
+            artworkData() + ("address" to 4),
         )
 
     malformedDocuments.forEachIndexed { index, data ->
@@ -383,5 +431,6 @@ class SavedArtworksRepositoryFirestoreTest {
 
   private companion object {
     const val TEST_PASSWORD = "test-password"
+    const val TEST_ADDRESS = "77 Rue de Varenne, 75007 Paris, France"
   }
 }

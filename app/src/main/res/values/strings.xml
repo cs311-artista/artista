@@ -26,9 +26,6 @@
     <string name="artwork_no_artist">No artist available</string>
     <string name="artwork_distance_loading">Computing distance…</string>
     <string name="artwork_no_distance">No distance available</string>
-    <string name="artwork_card_map">Map</string>
-    <string name="artwork_card_save">Save</string>
-    <string name="artwork_card_saved">Saved</string>
     <string name="artwork_card_image_description">Image of %1$s</string>
 
     <!-- Artwork details screen -->
@@ -90,7 +87,7 @@
     <string name="map_artwork_dismiss">Dismiss artwork</string>
     <string name="map_artwork_no_image">No image available</string>
     <string name="map_recenter">Recenter on your location</string>
-    <string name="map_route_loading">Finding a walking route...</string>
+    <string name="map_route_loading">Finding a walking route…</string>
     <string name="map_route_no_route">No route found.</string>
     <string name="map_route_recalculate">Recalculate route</string>
     <string name="map_route_arrived">You\'ve arrived</string>
@@ -122,7 +119,7 @@
     <!-- Saved artworks screen -->
     <string name="saved_artworks_title">Saved Artworks</string>
     <string name="saved_artworks_empty">You have no saved artworks yet.</string>
-    <string name="saved_artworks_loading">Loading saved artworks...</string>
+    <string name="saved_artworks_loading">Loading saved artworks…</string>
     <string name="saved_artworks_load_error_state">Your saved artworks couldn\'t be loaded.</string>
     <string name="artwork_save">Save %1$s</string>
     <string name="artwork_unsave">Remove %1$s from saved artworks</string>

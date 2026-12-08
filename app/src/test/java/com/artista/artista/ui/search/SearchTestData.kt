@@ -110,6 +110,8 @@ internal class FakeSavedArtworksRepository(
   override suspend fun getCachedSavedArtworks(): List<Artwork> = getSavedArtworks()
 
   override suspend fun getSavedArtworksOf(userId: String): List<Artwork> = emptyList()
+
+  override suspend fun saveArtworkAddress(uid: ArtworkId, address: String) = Unit
 }
 
 /** In-memory Wikidata repository that searches the shared artwork samples. */

@@ -181,6 +181,26 @@ class SavedArtworksRepositoryFirestore(
     snapshot.takeIf(DocumentSnapshot::exists)?.let(::documentToArtwork)
   }
 
+  /**
+   * Stores the readable address of an artwork already saved by the current user.
+   *
+   * @param uid identifier of the saved artwork
+   * @param address the readable address of the artwork coordinates
+   * @throws AppException.InvalidInput if [uid] is blank
+   * @throws AppException.NotFound if the artwork is not saved
+   * @throws AppException.Unauthorized if no user is authenticated
+   * @throws AppException if Firestore cannot complete the update
+   * @author Timz3rr
+   */
+  override suspend fun saveArtworkAddress(uid: ArtworkId, address: String): Unit =
+      translateFirestoreErrors {
+        requireArtworkId(uid)
+        // update rather than set: it fails with NOT_FOUND when the document is gone, so it never
+        // recreates an artwork the user unsaved meanwhile, e.g. on another device during the
+        // lookup.
+        savedArtworkDocument(currentUserId(), uid).update("address", address).await()
+      }
+
   /** Returns the authenticated user's UID or rejects access when signed out. */
   private fun currentUserId(): String =
       auth.currentUser?.uid?.takeIf(String::isNotBlank)
@@ -220,6 +240,8 @@ class SavedArtworksRepositoryFirestore(
           // Saved artworks are rebuilt only from this document, so without the link they would lose
           // their image on the saved list and details screen.
           "imageUrl" to imageUrl,
+          // Stored so a saved artwork shows its address offline, without looking it up again.
+          "address" to address,
       )
 
   /** Converts a validated Firestore document to an artwork domain value. */
@@ -242,6 +264,8 @@ class SavedArtworksRepositoryFirestore(
         dimension = document.optionalMapField("dimension")?.toDimension(document.id),
         // Optional because documents saved before this field existed do not have it.
         imageUrl = document.optionalStringField("imageUrl"),
+        // Optional because documents saved before addresses were stored do not have it.
+        address = document.optionalStringField("address"),
     )
   }
 
