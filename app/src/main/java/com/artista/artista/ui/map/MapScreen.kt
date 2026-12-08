@@ -5,6 +5,7 @@ package com.artista.artista.ui.map
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,12 +34,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -674,6 +677,7 @@ private const val BOUNDS_EPSILON_DEGREES = 1e-9
  * @param onRadiusChangeFinished called when the slider interaction ends
  * @param onResetOrigin called when the user resets the search origin
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchAreaCard(
     radiusKm: Float,
@@ -686,10 +690,6 @@ internal fun SearchAreaCard(
 ) {
   val min = C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM.toFloat()
   val max = C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM.toFloat()
-
-  // val steps = ((max -
-  // min)/C.LocationBasedArtworkDefaults.DISTANCE_PER_STEPS_KM.toFloat()).roundToInt() - 1
-  val steps = 0
 
   Card(
       modifier = modifier.fillMaxWidth().testTag(MapScreenTestTags.SEARCH_AREA_CARD),
@@ -715,7 +715,12 @@ internal fun SearchAreaCard(
           onValueChange = onRadiusChange,
           onValueChangeFinished = onRadiusChangeFinished,
           valueRange = min..max,
-          steps = steps,
+          thumb = {
+            SliderDefaults.Thumb(
+                interactionSource = remember { MutableInteractionSource() },
+                thumbSize = C.LocationBasedArtworkDefaults.RADIUS_SLIDER_THUMB_SIZE,
+            )
+          },
           modifier =
               Modifier.weight(1f)
                   .padding(

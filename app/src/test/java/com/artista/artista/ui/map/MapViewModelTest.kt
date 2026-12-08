@@ -147,7 +147,37 @@ class MapViewModelTest {
   }
 
   @Test
-  fun remoteArtworkFailure_exposesAnErrorWithoutClearingExistingArtworks() = runTest {
+  fun updateUserLocation_clearsPreviousArtworksWhileNewSearchIsLoading() = runTest {
+    val oldArtwork = sampleArtwork("old")
+    val newArtwork = sampleArtwork("new")
+    val repository =
+        FakeWikiDataRepository(emptyList()).apply {
+          resultsForSearchArea = { area ->
+            if (area.latitude == 46.52) listOf(oldArtwork) else listOf(newArtwork)
+          }
+        }
+    val viewModel = createViewModel(repository)
+
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    runCurrent()
+    assertEquals(listOf(oldArtwork), viewModel.uiState.remoteArtworks)
+
+    repository.blockCalls = true
+    viewModel.updateUserLocation(UserLocation(45.52, 7.63))
+    runCurrent()
+
+    assertTrue(viewModel.uiState.remoteArtworks.isEmpty())
+    assertTrue(viewModel.uiState.isLoadingRemoteArtworks)
+
+    repository.release(0)
+    runCurrent()
+
+    assertEquals(listOf(newArtwork), viewModel.uiState.remoteArtworks)
+    assertFalse(viewModel.uiState.isLoadingRemoteArtworks)
+  }
+
+  @Test
+  fun remoteArtworkFailure_exposesErrorAndClearsLoading() = runTest {
     val repository = FakeWikiDataRepository(emptyList(), shouldFail = true)
     val viewModel =
         MapViewModel(
@@ -162,6 +192,7 @@ class MapViewModelTest {
 
     assertEquals(R.string.error_network, viewModel.uiState.errorMsg)
     assertEquals(emptyList<Artwork>(), viewModel.uiState.remoteArtworks)
+    assertFalse(viewModel.uiState.isLoadingRemoteArtworks)
   }
 
   @Test

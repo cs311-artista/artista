@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.map
 
@@ -496,7 +498,7 @@ class MapViewModel(
 
     val radiusKm = _uiState.value.remoteArtworkSearchRadiusKm
 
-    _uiState.update { it.copy(isLoadingRemoteArtworks = true) }
+    _uiState.update { it.copy(remoteArtworks = emptyList(), isLoadingRemoteArtworks = true) }
 
     remoteArtworkLoadJob =
         viewModelScope.launchCatching(
