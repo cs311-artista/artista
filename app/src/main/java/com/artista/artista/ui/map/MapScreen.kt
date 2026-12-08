@@ -155,11 +155,17 @@ object MapScreenTestTags {
   /** Tag identifying the selected artwork's image in the card. */
   const val ARTWORK_CARD_IMAGE = "map_artwork_card_image"
 
+  /** Tag identifying the clickable card wrapping the image. */
+  const val ARTWORK_CARD_IMAGE_WRAPPER = "map_artwork_card_image_wrapper"
+
   /** Tag identifying the fallback shown while an artwork image loads or fails. */
   const val ARTWORK_CARD_IMAGE_FALLBACK = "map_artwork_card_image_fallback"
 
   /** Tag identifying the compact placeholder shown when an artwork has no image URL. */
   const val ARTWORK_CARD_IMAGE_PLACEHOLDER = "map_artwork_card_image_placeholder"
+
+  /** Tag identifying the clickable card wrapping the placeholder image. */
+  const val ARTWORK_CARD_IMAGE_PLACEHOLDER_WRAPPER = "map_artwork_card_image_placeholder_wrapper"
 
   /** Tag identifying the send action on the selected-artwork card. */
   const val ARTWORK_CARD_SEND = "map_artwork_card_send"
@@ -226,7 +232,8 @@ internal fun focusedArtworkNotDisplayed(
  *
  * @param mapViewModel ViewModel containing the latest user location.
  * @param onNavigationBarTabSelected called when a navigation bar tab is selected
- * @param onDetailsButtonClicked called when the selected artwork's details action is pressed
+ * @param onDetailsButtonClicked called when the selected artwork's details button, the displayed
+ *   image, it's fallback or the image placeholder is pressed
  * @param hasLocationPermissions returns true when the user has granted location permissions. Made
  *   injectable for testing and should not be changed for production.
  * @author 5kyPhy, patrickmcdan
@@ -522,7 +529,8 @@ internal fun routeBounds(
  * @param recalculationUiState state of the route recalculation: whether the button is offered, its
  *   loading and cooldown states, and the error of a failed request
  * @param hasArrived whether the user is within the arrival threshold of the destination
- * @param onDetailsButtonClicked called when the selected artwork's details action is pressed
+ * @param onDetailsButtonClicked called when the selected artwork's details button, the displayed
+ *   image, its fallback or the image placeholder is pressed
  * @author patrickmcdan
  */
 @Composable
@@ -802,7 +810,8 @@ private fun GoogleMapsRouteCard(
  * @param showDetails whether the details action is part of the header
  * @param onNavigate called when the send action is pressed
  * @param onDismiss called when the close action is pressed
- * @param onDetails called when the details action is pressed
+ * @param onDetails called when the details action, artwork image, it's fallback or the image
+ *   placeholder is tapped
  * @param cardTestTag stable tag identifying the header in this state
  * @param secondLine optional line under the name, such as the loading indicator or the ETA
  * @author timo-by, 5kyPhy
@@ -899,21 +908,30 @@ private fun ArtworkCard(
     if (showImage) {
       Spacer(modifier = Modifier.height(Dimensions.mapArtworkCardImageSpacing))
       if (imageUrl == null) {
-        ArtworkCardEmptyImage()
+        Card(
+            modifier = Modifier.testTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_PLACEHOLDER_WRAPPER),
+            onClick = onDetails,
+        ) {
+          ArtworkCardEmptyImage()
+        }
       } else {
         Card(
-            modifier = Modifier.fillMaxWidth().height(Dimensions.mapArtworkCardImageHeight),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(Dimensions.mapArtworkCardImageHeight)
+                    .testTag(MapScreenTestTags.ARTWORK_CARD_IMAGE_WRAPPER),
+            onClick = onDetails,
             colors =
                 CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
           ArtworkImage(
+              modifier = Modifier.fillMaxSize(),
               imageUrl = imageUrl,
               contentDescription =
                   stringResource(R.string.artwork_card_image_description, displayName),
               contentScale = ContentScale.Crop,
               imageTestTag = MapScreenTestTags.ARTWORK_CARD_IMAGE,
               fallbackTestTag = MapScreenTestTags.ARTWORK_CARD_IMAGE_FALLBACK,
-              modifier = Modifier.fillMaxSize(),
           )
         }
       }
