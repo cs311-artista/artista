@@ -406,18 +406,15 @@ fun MapScreen(
       cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, padding))
     }
 
-    LaunchedEffect(mapLoaded, mapSize, uiState.pendingSearchAreaFit) {
-      val request = uiState.pendingSearchAreaFit ?: return@LaunchedEffect
-      if (!mapLoaded || mapSize.width <= 0 || mapSize.height <= 0) return@LaunchedEffect
-      val padding =
-          minOf(Dimensions.MAP_ROUTE_CAMERA_PADDING, minOf(mapSize.width, mapSize.height) / 4)
-      try {
-        val bounds = searchCircleBounds(request.center, request.radiusKm)
-        cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, padding))
-      } finally {
-        mapViewModel.consumeSearchAreaFit()
-      }
-    }
+    SearchAreaFitEffect(
+        mapLoaded = mapLoaded,
+        mapSize = mapSize,
+        pendingSearchAreaFit = uiState.pendingSearchAreaFit,
+        onFit = { bounds, padding ->
+          cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, padding))
+        },
+        onConsumed = mapViewModel::consumeSearchAreaFit,
+    )
 
     GoogleMap(
         modifier = Modifier.fillMaxSize().testTag(MapScreenTestTags.MAP),
@@ -425,11 +422,14 @@ fun MapScreen(
         onMapLoaded = { mapLoaded = true },
         onMapClick = { mapViewModel.dismissSelectedArtwork() },
         onMapLongClick = { latLng ->
-          if (mapViewModel.setSearchOrigin(Coordinate(latLng.latitude, latLng.longitude))) {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-          } else {
-            Toast.makeText(context, searchLockedMessage, Toast.LENGTH_SHORT).show()
-          }
+          handleMapLongClick(
+              latLng = latLng,
+              setSearchOrigin = mapViewModel::setSearchOrigin,
+              onAccepted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+              onRejected = {
+                Toast.makeText(context, searchLockedMessage, Toast.LENGTH_SHORT).show()
+              },
+          )
         },
         properties =
             MapProperties(
@@ -618,6 +618,60 @@ internal fun searchCircleBounds(center: Coordinate, radiusKm: Double): LatLngBou
   val east =
       if (reachesPole) 180.0 else normalizeLongitude(center.longitude + longitudeDeltaDegrees)
   return LatLngBounds(LatLng(south, west), LatLng(north, east))
+}
+
+/**
+ * Fits a pending search circle once the map is laid out and loaded, then consumes that request.
+ *
+ * @param mapLoaded whether Google Maps has finished loading
+ * @param mapSize current map dimensions
+ * @param pendingSearchAreaFit search-circle fit request, if one is pending
+ * @param onFit animates the camera to the provided bounds and padding
+ * @param onConsumed consumes the completed request
+ * @author IJJA3141
+ */
+@Composable
+internal fun SearchAreaFitEffect(
+    mapLoaded: Boolean,
+    mapSize: IntSize,
+    pendingSearchAreaFit: SearchAreaFit?,
+    onFit: suspend (LatLngBounds, Int) -> Unit,
+    onConsumed: (SearchAreaFit) -> Unit,
+) {
+  LaunchedEffect(mapLoaded, mapSize, pendingSearchAreaFit) {
+    val request = pendingSearchAreaFit ?: return@LaunchedEffect
+    if (!mapLoaded || mapSize.width <= 0 || mapSize.height <= 0) return@LaunchedEffect
+
+    val padding =
+        minOf(Dimensions.MAP_ROUTE_CAMERA_PADDING, minOf(mapSize.width, mapSize.height) / 4)
+    try {
+      onFit(searchCircleBounds(request.center, request.radiusKm), padding)
+    } finally {
+      onConsumed(request)
+    }
+  }
+}
+
+/**
+ * Routes a Google Map long-press coordinate to the search-origin action.
+ *
+ * @param latLng coordinate pressed on the map
+ * @param setSearchOrigin attempts to set the custom search origin
+ * @param onAccepted called when the origin was accepted
+ * @param onRejected called when the origin was rejected
+ * @author IJJA3141
+ */
+internal fun handleMapLongClick(
+    latLng: LatLng,
+    setSearchOrigin: (Coordinate) -> Boolean,
+    onAccepted: () -> Unit,
+    onRejected: () -> Unit,
+) {
+  if (setSearchOrigin(Coordinate(latLng.latitude, latLng.longitude))) {
+    onAccepted()
+  } else {
+    onRejected()
+  }
 }
 
 private fun normalizeLongitude(longitude: Double): Double =

@@ -944,12 +944,15 @@ class MapViewModel(
   }
 
   /**
-   * Consumes the pending area fit
+   * Consumes [request] only if it is still the pending search-area fit.
    *
+   * @param request fit request that has completed
    * @author IJJA3141
    */
-  fun consumeSearchAreaFit() {
-    _uiState.update { it.copy(pendingSearchAreaFit = null) }
+  fun consumeSearchAreaFit(request: SearchAreaFit) {
+    _uiState.update {
+      if (it.pendingSearchAreaFit == request) it.copy(pendingSearchAreaFit = null) else it
+    }
   }
 
   /**

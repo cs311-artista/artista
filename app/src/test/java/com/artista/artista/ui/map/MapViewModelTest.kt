@@ -211,6 +211,10 @@ class MapViewModelTest {
     assertEquals(origin, viewModel.uiState.searchOrigin)
     assertTrue(viewModel.uiState.remoteArtworks.isEmpty())
     assertFalse(viewModel.uiState.isFollowingUser)
+    assertEquals(
+        SearchAreaFit(origin, C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM),
+        viewModel.uiState.pendingSearchAreaFit,
+    )
     runCurrent()
     assertEquals(
         SearchArea(
@@ -457,6 +461,13 @@ class MapViewModelTest {
     assertEquals(listOf(secondArtwork), viewModel.uiState.remoteArtworks)
     assertFalse(viewModel.uiState.isLoadingRemoteArtworks)
     assertEquals(secondOrigin, viewModel.uiState.searchOrigin)
+
+    val firstFit = SearchAreaFit(firstOrigin, C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM)
+    val secondFit = SearchAreaFit(secondOrigin, C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM)
+    viewModel.consumeSearchAreaFit(firstFit)
+    assertEquals(secondFit, viewModel.uiState.pendingSearchAreaFit)
+    viewModel.consumeSearchAreaFit(secondFit)
+    assertNull(viewModel.uiState.pendingSearchAreaFit)
   }
 
   @Test

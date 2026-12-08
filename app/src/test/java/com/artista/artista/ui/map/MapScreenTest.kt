@@ -112,6 +112,46 @@ class MapScreenTest {
     )
   }
 
+  /** Verifies that an accepted long-press sets its coordinate and runs only the accepted action. */
+  @Test
+  fun handleMapLongClick_whenAccepted_passesCoordinateAndRunsAcceptedAction() {
+    val pressed = LatLng(45.51, 7.62)
+    var receivedCoordinate: Coordinate? = null
+    var acceptedCount = 0
+    var rejectedCount = 0
+
+    handleMapLongClick(
+        latLng = pressed,
+        setSearchOrigin = {
+          receivedCoordinate = it
+          true
+        },
+        onAccepted = { acceptedCount++ },
+        onRejected = { rejectedCount++ },
+    )
+
+    assertEquals(Coordinate(pressed.latitude, pressed.longitude), receivedCoordinate)
+    assertEquals(1, acceptedCount)
+    assertEquals(0, rejectedCount)
+  }
+
+  /** Verifies that a route-blocked long-press runs only the rejected action. */
+  @Test
+  fun handleMapLongClick_whenRejected_runsRejectedAction() {
+    var acceptedCount = 0
+    var rejectedCount = 0
+
+    handleMapLongClick(
+        latLng = LatLng(45.51, 7.62),
+        setSearchOrigin = { false },
+        onAccepted = { acceptedCount++ },
+        onRejected = { rejectedCount++ },
+    )
+
+    assertEquals(0, acceptedCount)
+    assertEquals(1, rejectedCount)
+  }
+
   /** Verifies that permission requests include fine and coarse location access. */
   @Test
   fun requiredLocationPermissions_includeFineAndCoarseAccess() {
