@@ -200,6 +200,7 @@ class OverviewScreenErrorTest {
 
     composeTestRule.onNodeWithTag(OverviewTestTags.ERROR_MESSAGE).assertIsDisplayed()
     composeTestRule.onNodeWithTag(OverviewTestTags.SAVED_ARTWORKS_BUTTON).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.EMPTY_NEARBY_ARTWORKS).assertDoesNotExist()
     assertNull(registry.launchedRequestCode)
   }
 }

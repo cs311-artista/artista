@@ -156,12 +156,14 @@
     <!-- Overview screen -->
     <string name="overview_load_error">Oops! We couldn\'t load artworks around you right now.</string>
     <string name="overview_saved_artworks_action">Saved artworks</string>
+    <string name="overview_no_nearby_artworks">No artworks around you yet.</string>
     <string name="overview_search_placeholder">Search artworks or artists</string>
     <string name="overview_close_saved_artworks_title">One of your favorites is close!</string>
     <string name="overview_nearby_artworks_title">Nearby artworks you might like.</string>
     <string name="overview_show_as_list">Show artworks as a list</string>
     <string name="overview_show_as_grid">Show artworks as a grid</string>
     <string name="overview_empty_filter_results">No artwork was found.\nTry to lessen the filters.</string>
+    <string name="overview_no_other_nearby_artworks_match_filters">No other nearby artworks match your filters.</string>
     <string name="overview_clear_filters">Clear filters</string>
     <string name="search_artwork_placeholder">Search artworks</string>
     <string name="search_artist_placeholder">Search artists</string>
