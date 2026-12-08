@@ -211,6 +211,7 @@ fun FriendListScreen(
       onConfirmRemoval = friendListViewModel::confirmRemoval,
       modifier = modifier,
       onTabSelected = onTabSelected,
+      onFriendClick = onFriendClick,
   )
 }
 
@@ -604,6 +605,7 @@ private fun FriendListContent(
               openSearchAction = openAction,
               onRetry = onRetryFriends,
               onRequestRemoval = onRequestRemoval,
+              onFriendClick = onFriendClick,
           )
         }
       }
@@ -626,6 +628,8 @@ private fun FriendListContent(
  * @param openSearchAction accessibility action opening the search bar
  * @param onRetry Callback invoked when the user asks to load the friends again.
  * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
+ * @param onFriendClick Callback invoked with the friend whose card the user tapped, outside edit
+ *   mode.
  */
 @Composable
 private fun FriendsListContent(
@@ -634,6 +638,7 @@ private fun FriendsListContent(
     openSearchAction: CustomAccessibilityAction,
     onRetry: () -> Unit,
     onRequestRemoval: (User) -> Unit,
+    onFriendClick: (User) -> Unit,
 ) {
   when (friendsList) {
     FriendsList.Loading ->
@@ -728,6 +733,8 @@ private fun FriendsListContent(
                             }
                         else null,
                     cardSemantics = { customActions = listOf(openSearchAction) },
+                    // In edit mode a tap belongs to the remove button, so the cards stay inert.
+                    onClick = if (isEditing) null else ({ onFriendClick(friend) }),
                 )
               }
             }
