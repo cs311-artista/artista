@@ -46,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -106,7 +107,10 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
+import kotlin.math.asin
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -291,6 +295,13 @@ fun MapScreen(
         mutableFloatStateOf(uiState.remoteArtworkSearchRadiusKm.toFloat())
       }
   val circleCenter = searchCircleCenter(uiState.searchOrigin, uiState.userLocation)
+  var searchAreaFitSequence by remember { mutableIntStateOf(0) }
+  var pendingSearchAreaFit by remember { mutableStateOf<SearchAreaFitRequest?>(null) }
+  fun requestSearchAreaFit(center: Coordinate, radiusKm: Double) {
+    searchAreaFitSequence++
+    pendingSearchAreaFit =
+        SearchAreaFitRequest(searchAreaFitSequence, searchCircleBounds(center, radiusKm))
+  }
 
   val context = LocalContext.current
   val userLocation = uiState.userLocation
@@ -401,15 +412,34 @@ fun MapScreen(
       cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, padding))
     }
 
+    LaunchedEffect(mapLoaded, mapSize, pendingSearchAreaFit) {
+      val request = pendingSearchAreaFit ?: return@LaunchedEffect
+      if (!mapLoaded || mapSize.width <= 0 || mapSize.height <= 0) return@LaunchedEffect
+      val padding =
+          minOf(Dimensions.MAP_ROUTE_CAMERA_PADDING, minOf(mapSize.width, mapSize.height) / 4)
+      try {
+        cameraPositionState.animate(
+            CameraUpdateFactory.newLatLngBounds(request.bounds, padding),
+        )
+      } finally {
+        if (pendingSearchAreaFit == request) pendingSearchAreaFit = null
+      }
+    }
+
     GoogleMap(
         modifier = Modifier.fillMaxSize().testTag(MapScreenTestTags.MAP),
         cameraPositionState = cameraPositionState,
         onMapLoaded = { mapLoaded = true },
         onMapClick = { mapViewModel.dismissSelectedArtwork() },
         onMapLongClick = { latLng ->
-          val accepted = mapViewModel.setSearchOrigin(Coordinate(latLng.latitude, latLng.longitude))
-          if (accepted) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-          else Toast.makeText(context, searchLockedMessage, Toast.LENGTH_SHORT).show()
+          val origin = Coordinate(latLng.latitude, latLng.longitude)
+          val accepted = mapViewModel.setSearchOrigin(origin)
+          if (accepted) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            requestSearchAreaFit(origin, uiState.remoteArtworkSearchRadiusKm)
+          } else {
+            Toast.makeText(context, searchLockedMessage, Toast.LENGTH_SHORT).show()
+          }
         },
         properties =
             MapProperties(
@@ -543,7 +573,20 @@ fun MapScreen(
               hasCustomOrigin = uiState.searchOrigin != null,
               isLoading = uiState.isLoadingRemoteArtworks,
               onRadiusChange = { draftRadiusKm = it },
-              onRadiusChangeFinished = { mapViewModel.setSearchRadiusKm(draftRadiusKm.toDouble()) },
+              onRadiusChangeFinished = {
+                val radiusKm =
+                    draftRadiusKm
+                        .toDouble()
+                        .coerceIn(
+                            C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM,
+                            C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM,
+                        )
+                val radiusChanged = radiusKm != uiState.remoteArtworkSearchRadiusKm
+                mapViewModel.setSearchRadiusKm(radiusKm)
+                if (radiusChanged) {
+                  circleCenter?.let { center -> requestSearchAreaFit(center, radiusKm) }
+                }
+              },
               onResetOrigin = mapViewModel::resetSearchOrigin,
           )
         },
@@ -585,6 +628,42 @@ internal fun searchCircleCenter(
  */
 internal fun searchRadiusMeters(radiusKm: Float): Double = radiusKm * 1000.0
 
+private data class SearchAreaFitRequest(val sequence: Int, val bounds: LatLngBounds)
+
+/**
+ * Computes the smallest geographic bounds containing the search circle.
+ *
+ * @param center center of the search circle
+ * @param radiusKm search radius in kilometers
+ * @return geographic bounds containing the full circle
+ * @author IJJA3141
+ */
+internal fun searchCircleBounds(center: Coordinate, radiusKm: Double): LatLngBounds {
+  val angularRadius = radiusKm * 1000.0 / EARTH_RADIUS_METERS
+  val latitudeRadians = Math.toRadians(center.latitude)
+  val latitudeDeltaDegrees = Math.toDegrees(angularRadius) + BOUNDS_EPSILON_DEGREES
+  val south = (center.latitude - latitudeDeltaDegrees).coerceAtLeast(-90.0)
+  val north = (center.latitude + latitudeDeltaDegrees).coerceAtMost(90.0)
+  val reachesPole = south <= -90.0 || north >= 90.0
+  val longitudeDeltaDegrees =
+      if (reachesPole) {
+        180.0
+      } else {
+        Math.toDegrees(asin(sin(angularRadius) / cos(latitudeRadians))) + BOUNDS_EPSILON_DEGREES
+      }
+  val west =
+      if (reachesPole) -180.0 else normalizeLongitude(center.longitude - longitudeDeltaDegrees)
+  val east =
+      if (reachesPole) 180.0 else normalizeLongitude(center.longitude + longitudeDeltaDegrees)
+  return LatLngBounds(LatLng(south, west), LatLng(north, east))
+}
+
+private fun normalizeLongitude(longitude: Double): Double =
+    ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+
+private const val EARTH_RADIUS_METERS = 6_371_008.8
+private const val BOUNDS_EPSILON_DEGREES = 1e-9
+
 /**
  * Displays the search radius and custom search origin controls.
  *
@@ -608,7 +687,9 @@ internal fun SearchAreaCard(
   val min = C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM.toFloat()
   val max = C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM.toFloat()
 
-  val steps = ((max - min) / 2).roundToInt() - 1
+  // val steps = ((max -
+  // min)/C.LocationBasedArtworkDefaults.DISTANCE_PER_STEPS_KM.toFloat()).roundToInt() - 1
+  val steps = 0
 
   Card(
       modifier = modifier.fillMaxWidth().testTag(MapScreenTestTags.SEARCH_AREA_CARD),
@@ -733,8 +814,6 @@ internal fun routeBounds(
  * @param hasArrived whether the user is within the arrival threshold of the destination
  * @param onDetailsButtonClicked called when the selected artwork's details action is pressed
  * @param searchArea content shown while no route is active and no artwork is selected
- * @param onDetailsButtonClicked called when the selected artwork's details button, the displayed
- *   image, its fallback or the image placeholder is pressed
  * @author patrickmcdan
  */
 @Composable

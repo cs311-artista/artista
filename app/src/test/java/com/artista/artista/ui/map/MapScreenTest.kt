@@ -10,6 +10,7 @@ import com.artista.artista.resources.C
 import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
 import com.artista.artista.ui.shared.MarkerType
 import com.artista.artista.ui.theme.ArtistaColors
+import com.google.android.gms.maps.model.LatLng
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -100,6 +101,53 @@ class MapScreenTest {
   @Test
   fun searchRadiusMeters_convertsKilometersToMeters() {
     assertEquals(2500.0, searchRadiusMeters(2.5f), 0.0)
+  }
+
+  /**
+   * Verifies that search-circle bounds contain its north, south, east and west edges.
+   *
+   * @author IJJA3141
+   */
+  @Test
+  fun searchCircleBounds_containsCircleEdges() {
+    val center = Coordinate(46.5, 6.6)
+    val radiusKm = 25.0
+    val bounds = searchCircleBounds(center, radiusKm)
+    val angularRadius = radiusKm * 1000 / 6_371_008.8
+    val latitudeDelta = Math.toDegrees(angularRadius)
+    val longitudeDelta =
+        Math.toDegrees(
+            kotlin.math.asin(
+                kotlin.math.sin(angularRadius) / kotlin.math.cos(Math.toRadians(center.latitude))
+            )
+        )
+
+    assertTrue(bounds.contains(LatLng(center.latitude + latitudeDelta, center.longitude)))
+    assertTrue(bounds.contains(LatLng(center.latitude - latitudeDelta, center.longitude)))
+    assertTrue(bounds.contains(LatLng(center.latitude, center.longitude + longitudeDelta)))
+    assertTrue(
+        "Bounds $bounds do not contain the western edge.",
+        bounds.contains(LatLng(center.latitude, center.longitude - longitudeDelta)),
+    )
+  }
+
+  /**
+   * Verifies that search-circle bounds correctly cross the international date line.
+   *
+   * @author IJJA3141
+   */
+  @Test
+  fun searchCircleBounds_crossesDateLine() {
+    val center = Coordinate(0.0, 179.9)
+    val radiusKm = 25.0
+    val bounds = searchCircleBounds(center, radiusKm)
+    val longitudeDelta = Math.toDegrees(radiusKm * 1000 / 6_371_008.8)
+
+    assertTrue(bounds.contains(LatLng(0.0, center.longitude + longitudeDelta)))
+    assertTrue(
+        "Bounds $bounds do not contain the western date-line edge.",
+        bounds.contains(LatLng(0.0, center.longitude - longitudeDelta)),
+    )
   }
 
   /** Verifies that permission requests include fine and coarse location access. */
