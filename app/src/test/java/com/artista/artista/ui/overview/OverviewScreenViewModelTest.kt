@@ -658,16 +658,18 @@ class OverviewScreenViewModelTest {
   }
 
   /**
-   * Checks that a failed pull to refresh stops refreshing and exposes the error.
+   * Checks that a failed pull to refresh stops refreshing, keeps the artworks on screen and reports
+   * the error as a refresh error instead of the load error that would replace them.
    *
    * @author krfpn
    */
   @Test
-  fun overviewViewModel_whenRefreshFails_stopsRefreshingAndExposesError() = runTest {
+  fun overviewViewModel_whenRefreshFails_keepsArtworksAndReportsRefreshError() = runTest {
+    val loadedArtworks = listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
     val pendingRefresh = CompletableDeferred<List<Artwork>>()
     val viewModel =
         OverviewViewModel(
-            sequentialNearbyRepository(CompletableDeferred(emptyList()), pendingRefresh),
+            sequentialNearbyRepository(CompletableDeferred(loadedArtworks), pendingRefresh),
             ArtworkRepositoryLocal(),
             FakeLocationProvider(),
             FakeAuthRepository(),
@@ -683,7 +685,45 @@ class OverviewScreenViewModelTest {
     advanceUntilIdle()
 
     assertFalse(viewModel.uiState.value.isRefreshing)
-    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageRes)
+    assertEquals(loadedArtworks, viewModel.uiState.value.artworks)
+    assertEquals(null, viewModel.uiState.value.errorMessageRes)
+    assertEquals(R.string.error_network, viewModel.uiState.value.refreshErrorMessageRes)
+  }
+
+  /**
+   * Checks that a second pull failing like the first one is reported again once the first error was
+   * shown and cleared.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewViewModel_whenRefreshFailsTwiceTheSameWay_reportsBothErrors() = runTest {
+    val failedRefresh =
+        CompletableDeferred<List<Artwork>>().apply { completeExceptionally(AppException.Network()) }
+    val viewModel =
+        OverviewViewModel(
+            sequentialNearbyRepository(
+                CompletableDeferred(emptyList()),
+                failedRefresh,
+                failedRefresh,
+            ),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
+        )
+    advanceUntilIdle()
+
+    viewModel.refresh()
+    advanceUntilIdle()
+    assertEquals(R.string.error_network, viewModel.uiState.value.refreshErrorMessageRes)
+    viewModel.clearRefreshErrorMessage()
+    assertEquals(null, viewModel.uiState.value.refreshErrorMessageRes)
+
+    viewModel.refresh()
+    advanceUntilIdle()
+
+    assertEquals(R.string.error_network, viewModel.uiState.value.refreshErrorMessageRes)
   }
 
   /**

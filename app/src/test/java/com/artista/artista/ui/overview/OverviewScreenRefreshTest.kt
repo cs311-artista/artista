@@ -34,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowToast
 
 /**
  * Tests that pulling the Overview screen down reloads it, in every state that can be pulled.
@@ -84,6 +85,31 @@ class OverviewScreenRefreshTest {
     pullDown()
 
     composeTestRule.onNodeWithTag(OverviewTestTags.ARTWORK_LIST).assertIsDisplayed()
+  }
+
+  /**
+   * Checks that a pull failing while artworks are shown keeps them on screen and shows the error in
+   * a toast each time, even when it fails the same way twice.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewScreen_pullDownFailsWithArtworks_keepsArtworksAndToastsEachTime() {
+    var isNetworkDown = false
+    val repository = CountingNearbyRepository {
+      if (isNetworkDown) throw AppException.Network() else listOf(ARTWORK)
+    }
+    setOverview(overviewViewModel(repository))
+    isNetworkDown = true
+    val networkError = context.getString(R.string.error_network)
+
+    repeat(2) { pull ->
+      pullDown()
+
+      composeTestRule.onNodeWithTag(OverviewTestTags.ARTWORK_LIST).assertIsDisplayed()
+      assertEquals(networkError, ShadowToast.getTextOfLatestToast())
+      assertEquals(pull + 1, ShadowToast.shownToastCount())
+    }
   }
 
   /**

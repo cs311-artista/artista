@@ -149,6 +149,7 @@ fun OverviewScreen(
   val saveErrorMessage = uiState.saveErrorMessageRes?.let { stringResource(it) }
   val artistPreferenceErrorMessage =
       uiState.artistPreferenceErrorMessageRes?.let { stringResource(it) }
+  val refreshErrorMessage = uiState.refreshErrorMessageRes?.let { stringResource(it) }
   var locationAcquisitionRequested by remember { mutableStateOf(false) }
 
   // Overview may stay in memory while other screens change saved artworks or artist preferences.
@@ -187,6 +188,13 @@ fun OverviewScreen(
     saveErrorMessage?.let {
       Toast.makeText(context, it, Toast.LENGTH_LONG).show()
       viewModel.clearSaveErrorMessage()
+    }
+  }
+
+  LaunchedEffect(refreshErrorMessage) {
+    refreshErrorMessage?.let {
+      Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+      viewModel.clearRefreshErrorMessage()
     }
   }
 
