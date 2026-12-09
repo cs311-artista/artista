@@ -192,6 +192,19 @@ internal object Dimensions {
   const val ARTIST_CARD_NAME_LINES = 2
   val preferencesSaveButtonHeight = standardControlHeight
 
+  // Profile picture picker.
+  /** Number of artwork tiles per row in the picker grid. */
+  const val PROFILE_PICTURE_PICKER_COLUMNS = 3
+  val profilePicturePickerTitleHorizontalPadding = 20.dp
+  val profilePicturePickerTitleVerticalPadding = 8.dp
+  val profilePicturePickerGridHorizontalPadding = 16.dp
+  val profilePicturePickerGridVerticalPadding = 12.dp
+  val profilePicturePickerItemSpacing = 8.dp
+  val profilePicturePickerTileCornerRadius = 8.dp
+  val profilePicturePickerCurrentMarkerSize = 24.dp
+  val profilePicturePickerErrorHorizontalPadding = 24.dp
+  val profilePicturePickerRetryButtonSpacing = 16.dp
+
   // Profile screen.
   val profileContentHorizontalPadding = 20.dp
   val profileContentTopPadding = 24.dp
