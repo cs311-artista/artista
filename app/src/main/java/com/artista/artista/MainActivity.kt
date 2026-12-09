@@ -96,6 +96,8 @@ import com.artista.artista.ui.overview.OverviewViewModel
 import com.artista.artista.ui.permission.LocationPermissionRoute
 import com.artista.artista.ui.preferences.ArtistPreferencesScreen
 import com.artista.artista.ui.preferences.ArtistPreferencesViewModel
+import com.artista.artista.ui.profile.ProfilePicturePickerScreen
+import com.artista.artista.ui.profile.ProfilePicturePickerViewModel
 import com.artista.artista.ui.profile.UserProfileScreen
 import com.artista.artista.ui.profile.UserProfileViewModel
 import com.artista.artista.ui.profile.UsernameOnboardingScreen
@@ -518,8 +520,24 @@ fun ArtistaNavHost(
             onLogoutClick = onLogout,
             onPreferencesClick = { navController.navigate(Screen.ArtistPreferences.route) },
             onSavedArtworkClick = { navController.navigate(Screen.SavedArtworks.route) },
+            onPicturePickerClick = { navController.navigate(Screen.ProfilePicturePicker.route) },
             onFriendsClick = { navController.navigate(Screen.FriendList.route) },
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
+        )
+      }
+      composable(Screen.ProfilePicturePicker.route) {
+        ProfilePicturePickerScreen(
+            onBackClick = { navigationActions.goBack() },
+            onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
+            viewModel =
+                viewModel(
+                    factory =
+                        ProfilePicturePickerViewModel.provideFactory(
+                            authRepository = AuthRepositoryProvider.repository,
+                            userRepository = UserRepositoryProvider.repository,
+                            savedArtworksRepository = savedArtworksRepository,
+                        )
+                ),
         )
       }
       composable(Screen.FriendList.route) {

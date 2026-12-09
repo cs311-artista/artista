@@ -33,9 +33,6 @@ object UserProfileTestTags {
   /** Tag identifying the bottom sheet listing where the profile photo can come from. */
   const val CHANGE_PHOTO_SHEET = "user_profile_change_photo_sheet"
 
-  /** Tag identifying the sheet option picking the photo from the device library. */
-  const val CHANGE_PHOTO_LIBRARY_OPTION = "user_profile_change_photo_library_option"
-
   /** Tag identifying the sheet option picking the photo from the saved artworks. */
   const val CHANGE_PHOTO_SAVED_ARTWORK_OPTION = "user_profile_change_photo_saved_artwork_option"
 
