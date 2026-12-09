@@ -108,6 +108,15 @@ class ArtworkFilterTest {
     assertEquals(listOf("Louvre"), suggestions("lóuvre", options, emptySet()))
   }
 
+  @Test
+  fun suggestions_blankQueryReturnsAllUnselectedOptions() {
+    val options = listOf("Louvre", "Crédit Museum", "Orsay")
+
+    val result = suggestions("   ", options, selected = setOf("Orsay"))
+
+    assertEquals(listOf("Crédit Museum", "Louvre"), result)
+  }
+
   private companion object {
     val artworks =
         listOf(
