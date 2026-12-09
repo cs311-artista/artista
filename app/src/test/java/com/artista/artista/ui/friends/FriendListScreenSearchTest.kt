@@ -185,6 +185,32 @@ class FriendListScreenSearchTest {
     }
   }
 
+  /**
+   * Checks that the system back also brings the friends back from a result shown under an empty
+   * field, e.g. a lookup answering after the field was emptied, instead of being stuck on it.
+   */
+  @Test
+  fun systemBack_withResultUnderEmptyField_bringsTheFriendsBack() {
+    setContent()
+    submitCode()
+    pressSystemBack()
+    assertFriendsAreBack()
+
+    uiState = uiState.copy(codeResult = FriendCodeResult.NotFound)
+    composeTestRule.onNodeWithTag(FriendListTestTags.CODE_NOT_FOUND).assertIsDisplayed()
+
+    pressSystemBack()
+
+    assertFriendsAreBack()
+    composeTestRule.runOnIdle { assertEquals(0, backClicks) }
+  }
+
+  private fun pressSystemBack() {
+    composeTestRule.runOnUiThread {
+      composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+    }
+  }
+
   /** Types a code and submits it, which shows that nobody has it instead of the friends. */
   private fun submitCode() {
     searchField.performTextInput(CODE)

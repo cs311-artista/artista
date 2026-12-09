@@ -348,9 +348,14 @@ private fun FriendListContent(
   val focusManager = LocalFocusManager.current
   val queryState = rememberTextFieldState()
 
-  // Back brings the friends back before leaving the screen: the emptied field forgets the result
-  // below. Only enabled while a result is shown: otherwise back must keep leaving the screen.
-  BackHandler(enabled = isSearching) { queryState.clearText() }
+  // Back brings the friends back before leaving the screen. Only enabled while a result is shown:
+  // otherwise back must keep leaving the screen. The result is forgotten here too, not only through
+  // the emptied field: a field already empty, e.g. under a lookup answering late, would not clear
+  // it, and back would be stuck on it. Forgetting it twice is harmless.
+  BackHandler(enabled = isSearching) {
+    queryState.clearText()
+    onClearCode()
+  }
 
   // An emptied field, by the cross or by deleting the code, leaves a result for a code no longer
   // shown, so it is forgotten.
