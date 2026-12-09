@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -44,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +113,7 @@ object OverviewTestTags {
   const val NEARBY_ARTWORKS_TITLE = "overview_nearby_artworks_title"
   const val DISPLAY_MODE_BUTTON = "overview_display_mode_button"
   const val LOADING_INDICATOR = "overview_loading_indicator"
+  const val PULL_TO_REFRESH = "overview_pull_to_refresh"
 }
 
 /**
@@ -271,42 +274,68 @@ fun OverviewScreen(
       ) {
         CircularProgressIndicator()
       }
-    } else if (errorMessage != null) {
-      OverviewMessageWithAction(
-          message = stringResource(R.string.overview_load_error),
-          actionLabel = stringResource(R.string.overview_saved_artworks_action),
-          onActionClick = onSavedArtworksClick,
-          actionTestTag = OverviewTestTags.SAVED_ARTWORKS_BUTTON,
-          modifier = contentModifier.testTag(OverviewTestTags.ERROR_MESSAGE),
-      )
-    } else if (
-        uiState.artworks.isEmpty() &&
-            uiState.closeSavedArtworks.isEmpty() &&
-            uiState.activeFilter.isActive()
-    ) {
-      OverviewMessageWithAction(
-          message = stringResource(R.string.overview_empty_filter_results),
-          actionLabel = stringResource(R.string.overview_clear_filters),
-          onActionClick = viewModel::clearFilter,
-          actionTestTag = OverviewTestTags.CLEAR_FILTERS_BUTTON,
-          modifier = contentModifier.testTag(OverviewTestTags.EMPTY_FILTER_RESULTS),
-      )
-    } else if (uiState.artworks.isEmpty() && uiState.closeSavedArtworks.isEmpty()) {
-      // A filter hiding everything was handled above, so no filter is active here.
-      NoNearbyArtworksMessage(contentModifier, onSavedArtworksClick)
     } else {
-      OverviewArtworks(
-          uiState = uiState,
-          onArtworkClick = onArtworkClick,
-          onSaveClick = viewModel::toggleSavedArtwork,
-          onMapClick = onMapClick,
-          onSavedArtworksClick = onSavedArtworksClick,
-          onDisplayModeClick = viewModel::toggleDisplayMode,
-          onClearFilters = viewModel::clearFilter,
-          modifier = contentModifier,
-      )
+      PullToRefreshBox(
+          isRefreshing = uiState.isRefreshing,
+          onRefresh = viewModel::refresh,
+          modifier = contentModifier.testTag(OverviewTestTags.PULL_TO_REFRESH),
+      ) {
+        if (errorMessage != null) {
+          PullableMessage { messageModifier ->
+            OverviewMessageWithAction(
+                message = stringResource(R.string.overview_load_error),
+                actionLabel = stringResource(R.string.overview_saved_artworks_action),
+                onActionClick = onSavedArtworksClick,
+                actionTestTag = OverviewTestTags.SAVED_ARTWORKS_BUTTON,
+                modifier = messageModifier.testTag(OverviewTestTags.ERROR_MESSAGE),
+            )
+          }
+        } else if (
+            uiState.artworks.isEmpty() &&
+                uiState.closeSavedArtworks.isEmpty() &&
+                uiState.activeFilter.isActive()
+        ) {
+          PullableMessage { messageModifier ->
+            OverviewMessageWithAction(
+                message = stringResource(R.string.overview_empty_filter_results),
+                actionLabel = stringResource(R.string.overview_clear_filters),
+                onActionClick = viewModel::clearFilter,
+                actionTestTag = OverviewTestTags.CLEAR_FILTERS_BUTTON,
+                modifier = messageModifier.testTag(OverviewTestTags.EMPTY_FILTER_RESULTS),
+            )
+          }
+        } else if (uiState.artworks.isEmpty() && uiState.closeSavedArtworks.isEmpty()) {
+          // A filter hiding everything was handled above, so no filter is active here.
+          PullableMessage { messageModifier ->
+            NoNearbyArtworksMessage(messageModifier, onSavedArtworksClick)
+          }
+        } else {
+          OverviewArtworks(
+              uiState = uiState,
+              onArtworkClick = onArtworkClick,
+              onSaveClick = viewModel::toggleSavedArtwork,
+              onMapClick = onMapClick,
+              onSavedArtworksClick = onSavedArtworksClick,
+              onDisplayModeClick = viewModel::toggleDisplayMode,
+              onClearFilters = viewModel::clearFilter,
+              modifier = Modifier.fillMaxSize(),
+          )
+        }
+      }
     }
   }
+}
+
+/**
+ * Displays a full-screen message that can still be scrolled, because a pull to refresh only starts
+ * from a scrolling container.
+ *
+ * @param content the message, given the modifier that makes it fill the screen
+ * @author krfpn
+ */
+@Composable
+private fun PullableMessage(content: @Composable (Modifier) -> Unit) {
+  LazyColumn(modifier = Modifier.fillMaxSize()) { item { content(Modifier.fillParentMaxSize()) } }
 }
 
 /**
