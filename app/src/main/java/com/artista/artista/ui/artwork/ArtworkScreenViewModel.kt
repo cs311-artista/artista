@@ -111,6 +111,10 @@ internal fun distanceStateOf(meters: Double): ArtworkDistanceState =
  * @property addressState state of the address of the artwork coordinates, stored with a saved
  *   artwork or looked up
  * @property distanceState state of the distance from the user to the artwork
+ * @property isNotificationActive true if the user has enabled nearby-artwork notifications for this
+ *   artwork
+ * @property isNotificationRegistrationInProgress true while a notification registration change is
+ *   being persisted
  * @author hixeum, Timz3rr
  */
 data class ArtworkScreenUIState(
@@ -441,7 +445,7 @@ class ArtworkScreenViewModel(
   fun toggleSaveArtwork() {
     val currentState = _uiState.value
     val artwork = currentState.artwork ?: return
-    if (currentState.isSaveInProgress || currentState.isNotificationRegistrationInProgress) return
+    if (currentState.isToggleInProgress()) return
     val wasSaved = currentState.isSaved
 
     // 1. Optimistic UI update
@@ -482,12 +486,7 @@ class ArtworkScreenViewModel(
 
   fun toggleNotification() {
     val currentState = _uiState.value
-    if (
-        currentState.isNotificationRegistrationInProgress ||
-            currentState.isSaveInProgress ||
-            currentState.artwork == null
-    )
-        return
+    if (currentState.isToggleInProgress() || currentState.artwork == null) return
     val wasNotificationActive = currentState.isNotificationActive
     val artwork = currentState.artwork
 
