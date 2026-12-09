@@ -32,7 +32,7 @@ Root files:
 - `artwork/`: the `Artwork` model and filters, remote artwork search, Wikidata metadata (`WikiDataRepository`), the user's saved artworks (`SavedArtworksRepository`), image loading.
 - `authentication/`: sign-in and the current user (`AuthRepository`, Firebase implementation).
 - `error/`: `AppException`, the app's typed errors, and the translation of Firestore exceptions into them.
-- `friends/`: friend relations and friend codes (`FriendRepository`).
+- `friend/`: friend relations and friend codes (`FriendRepository`).
 - `geofence/`: geofences around artworks and the receivers that react to them (nearby-artwork alerts).
 - `location/`: the user's current location (`UserLocationProvider`).
 - `map/`: coordinates, locations and reverse geocoding into addresses (`AddressRepository`).
@@ -46,8 +46,7 @@ Root files:
 - `authentication/`: the sign-in screen and Google credential handling.
 - `components/`: **shared composables** reused by several screens (`ArtistCard`, `ImageTile`, `RemoteImage`).
 - `error/`: `launchCatching` and `toMessageRes`, the shared error handling for ViewModels.
-- `friend/`: a friend's profile screen (their favourite artists and saved artworks).
-- `friends/`: the friend list screen (search by friend code, add and remove friends) and `FriendCard`.
+- `friend/`: the friend list screen (search by friend code, add and remove friends), `FriendCard`, and a friend's profile screen (their favourite artists and saved artworks).
 - `location/`: location and background-location permission checks.
 - `map/`: the map screen, its markers, walking routes and Google Maps navigation.
 - `navigation/`: navigation actions, the bottom navigation menu and the back button.
