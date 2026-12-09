@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -102,6 +105,43 @@ class FriendCardTest {
     composeTestRule.onNodeWithTag(ACTION_BUTTON_TAG).assertIsDisplayed().performClick()
 
     composeTestRule.runOnIdle { assertEquals(1, clicks) }
+  }
+
+  /** Checks that tapping a card given a click callback invokes it. */
+  @Test
+  fun friendCard_withOnClick_receivesClicks() {
+    var clicks = 0
+    setCard(onClick = { clicks++ })
+
+    composeTestRule.onNodeWithTag(FriendCardTestTags.CARD).performClick()
+
+    composeTestRule.runOnIdle { assertEquals(1, clicks) }
+  }
+
+  /** Checks that a card without a click callback offers no click to tests or screen readers. */
+  @Test
+  fun friendCard_withoutOnClick_isNotClickable() {
+    setCard(onClick = null)
+
+    composeTestRule
+        .onNodeWithTag(FriendCardTestTags.CARD)
+        .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+  }
+
+  /** Checks that tapping the action does not also open the card. */
+  @Test
+  fun friendCard_actionClick_doesNotInvokeOnClick() {
+    var cardClicks = 0
+    setCard(
+        action = {
+          IconButton(onClick = {}, modifier = Modifier.testTag(ACTION_BUTTON_TAG)) { Text("+") }
+        },
+        onClick = { cardClicks++ },
+    )
+
+    composeTestRule.onNodeWithTag(ACTION_BUTTON_TAG).performClick()
+
+    composeTestRule.runOnIdle { assertEquals(0, cardClicks) }
   }
 
   /**
@@ -251,14 +291,18 @@ class FriendCardTest {
    * @param name the user's name
    * @param photoUrl link of the user's picture
    * @param action content of the corner slot
+   * @param onClick invoked when the card is tapped, or null for an inert card
    */
   private fun setCard(
       name: String? = "Claude Monet",
       photoUrl: String? = null,
       action: FriendCardAction? = null,
+      onClick: (() -> Unit)? = null,
   ) {
     composeTestRule.setContent {
-      ArtistaTheme { FriendCard(name = name, photoUrl = photoUrl, action = action) }
+      ArtistaTheme {
+        FriendCard(name = name, photoUrl = photoUrl, action = action, onClick = onClick)
+      }
     }
   }
 

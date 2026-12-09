@@ -1,3 +1,4 @@
+// Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.navigation
 
 import androidx.navigation.NavHostController
@@ -5,6 +6,7 @@ import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +37,14 @@ class NavigationActionsTest {
     assertEquals("profile", Screen.Profile.route)
     assertEquals("Profile", Screen.Profile.name)
     assertTrue(Screen.Profile.isTopLevelDestination)
+  }
+
+  /** Verifies that the friend screen is a secondary screen whose route carries the friend's uid. */
+  @Test
+  fun friendScreen_createRouteFillsTheFriendUid() {
+    assertEquals("friend/{${Screen.Friend.FRIEND_UID_ARGUMENT}}", Screen.Friend.route)
+    assertEquals("friend/abc123", Screen.Friend.createRoute("abc123"))
+    assertFalse(Screen.Friend.isTopLevelDestination)
   }
 
   /** Verifies that each bottom-navigation tab points to its matching screen. */
