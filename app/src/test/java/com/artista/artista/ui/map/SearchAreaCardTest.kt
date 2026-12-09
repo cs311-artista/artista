@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -41,6 +42,16 @@ class SearchAreaCardTest {
         .onNodeWithTag(MapScreenTestTags.SEARCH_RADIUS_LABEL)
         .assertIsDisplayed()
         .assertTextEquals("5 km")
+  }
+
+  /** Verifies that the radius slider has an accessible description. */
+  @Test
+  fun searchAreaCard_sliderHasContentDescription() {
+    setSearchAreaCard()
+
+    composeTestRule
+        .onNodeWithTag(MapScreenTestTags.SEARCH_RADIUS_SLIDER)
+        .assertContentDescriptionEquals("Search radius")
   }
 
   /**

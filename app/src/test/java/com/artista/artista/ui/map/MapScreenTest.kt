@@ -127,9 +127,10 @@ class MapScreenTest {
     assertEquals(-90.0, southBounds.southwest.latitude, 0.0)
     listOf(northBounds, southBounds).forEach { bounds ->
       assertEquals(-180.0, bounds.southwest.longitude, 0.0)
-      // LatLng normalizes the +180° endpoint to -180° when LatLngBounds is constructed.
-      assertEquals(-180.0, bounds.northeast.longitude, 0.0)
+      assertEquals(179.999999, bounds.northeast.longitude, 0.0)
     }
+    assertTrue(northBounds.contains(LatLng(89.9, 0.0)))
+    assertTrue(southBounds.contains(LatLng(-89.9, 0.0)))
   }
 
   /** Verifies that permission requests include fine and coarse location access. */

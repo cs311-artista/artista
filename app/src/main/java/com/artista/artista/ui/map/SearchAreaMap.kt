@@ -15,6 +15,7 @@ import kotlin.math.sin
 
 private const val EARTH_RADIUS_METERS = 6_371_008.8
 private const val BOUNDS_EPSILON_DEGREES = 1e-9
+private const val EAST_LONGITUDE_BELOW_DATE_LINE = 179.999999
 
 /**
  * Asks the map to fit the search circle on screen.
@@ -58,7 +59,8 @@ internal fun searchCircleBounds(center: Coordinate, radiusKm: Double): LatLngBou
   val west =
       if (reachesPole) -180.0 else normalizeLongitude(center.longitude - longitudeDeltaDegrees)
   val east =
-      if (reachesPole) 180.0 else normalizeLongitude(center.longitude + longitudeDeltaDegrees)
+      if (reachesPole) EAST_LONGITUDE_BELOW_DATE_LINE
+      else normalizeLongitude(center.longitude + longitudeDeltaDegrees)
   return LatLngBounds(LatLng(south, west), LatLng(north, east))
 }
 

@@ -63,6 +63,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -587,6 +589,7 @@ fun MapScreen(
 /**
  * Displays the search radius and custom search origin controls.
  *
+ * @param modifier the modifier ot be applied
  * @param radiusKm current search radius in kilometres
  * @param hasCustomOrigin whether a custom search origin is active
  * @param isLoading whether remote artworks are currently loading
@@ -597,17 +600,18 @@ fun MapScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SearchAreaCard(
+    modifier: Modifier = Modifier,
     radiusKm: Float,
     hasCustomOrigin: Boolean,
     isLoading: Boolean,
     onRadiusChange: (Float) -> Unit,
     onRadiusChangeFinished: () -> Unit,
     onResetOrigin: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
   val min = C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM.toFloat()
   val max = C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM.toFloat()
   val interactionSource = remember { MutableInteractionSource() }
+  val radiusSliderDescription = stringResource(R.string.map_search_radius_description)
 
   Card(
       modifier = modifier.fillMaxWidth().testTag(MapScreenTestTags.SEARCH_AREA_CARD),
@@ -645,6 +649,7 @@ internal fun SearchAreaCard(
                   .padding(
                       horizontal = Dimensions.mapRouteOverlaySpacing,
                   )
+                  .semantics { contentDescription = radiusSliderDescription }
                   .testTag(MapScreenTestTags.SEARCH_RADIUS_SLIDER),
       )
 
