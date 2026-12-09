@@ -12,6 +12,7 @@ import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.PendingUsernameRename
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserRepository
@@ -120,6 +121,8 @@ fun findUsernameIssue(name: String): UsernameIssue? {
 data class UserProfileUiState(
     val username: String? = null,
     val photoUrl: String? = null,
+    val photoSource: PhotoSource? = null,
+    val providerPhotoUrl: String? = null,
     @param:StringRes val errorMessageResId: Int? = null,
     val friendCode: String? = null,
 )
@@ -411,6 +414,21 @@ class UserProfileViewModel(
   fun clearErrorMessage() {
     _uiState.update { it.copy(errorMessageResId = null) }
   }
+
+  /**
+   * Replaces the displayed picture with the one the identity provider reports, and stores it as
+   * provider-owned.
+   *
+   * @author timo-by
+   */
+  fun useProviderPicture() {}
+
+  /**
+   * Re-reads the picture of the signed-in user, leaving the displayed name alone.
+   *
+   * @author timo-by
+   */
+  fun refreshPicture() {}
 
   /**
    * Reads the profile of a user.

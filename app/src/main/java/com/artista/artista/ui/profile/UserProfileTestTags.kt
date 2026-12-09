@@ -39,6 +39,12 @@ object UserProfileTestTags {
   /** Tag identifying the sheet option picking the photo from the saved artworks. */
   const val CHANGE_PHOTO_SAVED_ARTWORK_OPTION = "user_profile_change_photo_saved_artwork_option"
 
+  /** Tag identifying the sheet option using the photo of the Google account. */
+  const val CHANGE_PHOTO_GOOGLE_OPTION = "user_profile_change_photo_google_option"
+
+  /** Tag identifying the marker drawn on the Google option when it is the current picture. */
+  const val CHANGE_PHOTO_GOOGLE_CURRENT = "user_profile_change_photo_google_current"
+
   /** Tag identifying the button closing the change photo sheet. */
   const val CHANGE_PHOTO_CANCEL = "user_profile_change_photo_cancel"
 

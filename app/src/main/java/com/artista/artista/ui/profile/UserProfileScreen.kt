@@ -103,6 +103,7 @@ private val IconBoxShape = RoundedCornerShape(Dimensions.cornerRadiusSmall)
  *   [com.artista.artista.ArtistaApp].
  * @param onPreferencesClick Callback invoked when the user opens their artist preferences.
  * @param onSavedArtworkClick Callback invoked when the user opens their saved artworks.
+ * @param onPicturePickerClick Callback invoked when the change photo sheet asks for the picker.
  * @param onFriendsClick Callback invoked when the user opens their friend list.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
  * @author Timz3rr, krfpn
@@ -113,6 +114,7 @@ fun UserProfileScreen(
     userProfileViewModel: UserProfileViewModel,
     onPreferencesClick: () -> Unit = {},
     onSavedArtworkClick: () -> Unit = {},
+    onPicturePickerClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {},
     onTabSelected: (Tab) -> Unit = {},
 ) {

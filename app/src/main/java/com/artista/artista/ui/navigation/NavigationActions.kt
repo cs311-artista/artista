@@ -44,6 +44,13 @@ sealed class Screen(
   /** The profile screen. */
   data object Profile : Screen("profile", "Profile", true)
 
+  /**
+   * The screen picking the artwork used as the profile picture.
+   *
+   * @author timo-by
+   */
+  data object ProfilePicturePicker : Screen("profile_picture_picker", "Profile Picture")
+
   /** The screen listing artworks saved by the user. */
   data object SavedArtworks : Screen("saved_artworks", "Saved Artworks")
 

@@ -61,6 +61,9 @@
     <string name="profile_change_photo_library_subtitle">Pick a photo from your device</string>
     <string name="profile_change_photo_saved_artwork">Choose from Saved Artworks</string>
     <string name="profile_change_photo_saved_artwork_subtitle">Use an artwork you have saved</string>
+    <string name="profile_change_photo_google">Google account photo</string>
+    <string name="profile_change_photo_google_subtitle">The photo on your Google account</string>
+    <string name="profile_change_photo_google_unavailable">No photo on this Google account</string>
     <!-- Announces the current picture on both the sheet's card and the picker's tile. -->
     <string name="profile_change_photo_current">Current profile picture</string>
     <string name="profile_change_photo_cancel">Cancel</string>

@@ -1,6 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
-// Co-authored-by: DeepSeek Flash
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.profile
 
 import android.app.Instrumentation
@@ -175,6 +175,52 @@ class UserProfileScreenNavigationTest {
     composeTestRule.onNodeWithTag(FriendListTestTags.SCREEN).assertIsDisplayed()
 
     composeTestRule.onNodeWithTag(FriendListTestTags.BACK_BUTTON).performClick()
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.runOnUiThread { navController.currentDestination?.route } ==
+          Screen.Profile.route
+    }
+    composeTestRule.onNodeWithTag(UserProfileTestTags.SCREEN).assertIsDisplayed()
+  }
+
+  /**
+   * Verifies that the change-photo sheet's Saved Artwork card opens the picker, and that its back
+   * arrow returns to the profile.
+   *
+   * This is the only place the picker destination is exercised: the screen's own tests compose it
+   * directly, so nothing else runs the route that registers it.
+   */
+  @Test
+  fun savedArtworkCard_opensThePicker_andBackReturnsToProfile() {
+    lateinit var navController: NavHostController
+    composeTestRule.setContent {
+      navController = rememberNavController()
+      ArtistaNavHost(
+          onLogout = {},
+          wikiDataRepository = artworkRepository,
+          savedArtworksRepository = artworkRepository,
+          walkingRouteRepository = WalkingRouteRepositoryRemote(),
+          addressRepository = FakeAddressRepository(),
+          navController = navController,
+          startDestination = C.Constants.PROFILE_GRAPH_ROUTE,
+      )
+    }
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.EDIT_PHOTO_BUTTON)
+        .performScrollTo()
+        .performClick()
+    // The sheet animates in before its cards can be clicked.
+    composeTestRule.waitForIdle()
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION)
+        .performClick()
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule.runOnUiThread { navController.currentDestination?.route } ==
+          Screen.ProfilePicturePicker.route
+    }
+    composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.SCREEN).assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.BACK_BUTTON).performClick()
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
       composeTestRule.runOnUiThread { navController.currentDestination?.route } ==
           Screen.Profile.route
