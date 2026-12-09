@@ -129,7 +129,7 @@ object OverviewTestTags {
  * @param viewModel ViewModel supplying the artwork entries
  * @param onSearchClick callback invoked when the search control is selected
  * @param hasLocationPermissions checks whether the location permissions are granted
- * @author patrickmcdan, hixeum, Timz3rr
+ * @author patrickmcdan, hixeum, Timz3rr, krfpn
  */
 @Composable
 fun OverviewScreen(
