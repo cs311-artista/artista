@@ -9,7 +9,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -21,10 +20,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.MutatorMutex
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +33,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,37 +65,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Velocity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.artista.artista.R
 import com.artista.artista.model.user.User
@@ -113,19 +94,9 @@ import com.artista.artista.ui.theme.ArtistaColors
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import com.artista.artista.ui.theme.SearchBarPalette
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-
-/** Delay before the landing hint starts, so the user first sees the screen at rest. */
-internal const val SEARCH_HINT_START_DELAY_MS = 600L
-
-/** Time the landing hint stays pulled down before going back up. */
-internal const val SEARCH_HINT_HOLD_MS = 500L
-
-/** Duration of every reveal animation: the hint, and settling after a drag. */
-internal const val SEARCH_REVEAL_ANIMATION_MS = 300
 
 /** Scale a found user's card shrinks to for a moment once they are added. */
 internal const val ADDED_PULSE_SCALE = 0.94f
@@ -158,13 +129,10 @@ internal const val WIGGLE_SETTLE_MS = 250
 internal const val KEYBOARD_HIDE_TIMEOUT_MS = 500L
 
 /**
- * Displays the friend list of the user. For now it shows a message inviting the user to connect
- * with their friends, and a search bar hidden above it that the user opens by pulling the content
- * down. On the first visit, the content is pulled down a little and back up by itself, to hint
- * where the search bar is.
+ * Displays the friend list of the user, below a search bar that is always visible.
  *
- * In the search bar, the user submits a friend code shared with them. While the bar is open, the
- * content below only shows the result of that code; the friend list is shown while it is hidden.
+ * In the search bar, the user submits a friend code shared with them. The result of that code takes
+ * the place of the friends until the field is emptied.
  *
  * @param modifier Modifier applied to the screen container.
  * @param onBackClick Callback invoked when the user taps the back arrow.
@@ -227,8 +195,8 @@ fun FriendListScreen(
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
  * @param onRetryFriends Callback invoked when the user asks to load the friends again.
  * @param onStartEditing Callback invoked when the user taps the edit button.
- * @param onStopEditing Callback invoked when edit mode ends: the done button, the system back, or
- *   the bar opening.
+ * @param onStopEditing Callback invoked when edit mode ends: the done button, the system back, or a
+ *   code being submitted.
  * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
  * @param onCancelRemoval Callback invoked when the user keeps the friend in the confirmation.
  * @param onConfirmRemoval Callback invoked when the user confirms the removal.
@@ -254,14 +222,13 @@ internal fun FriendListScreenContent(
     onTabSelected: (Tab) -> Unit = {},
     onFriendClick: (User) -> Unit = {},
 ) {
-  // Whether the search bar is open, kept here rather than next to the bar, because the top bar
-  // needs it too: its edit button is only offered while the friend list is shown. Saveable so that
-  // a rotation does not close the search.
-  var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+  // The result replaces the friends only once a code is submitted, not on focus or typing: hiding
+  // them earlier would leave an empty page until the search key is pressed.
+  val isSearching = uiState.codeResult != FriendCodeResult.None
   val hasFriends = (uiState.friendsList as? FriendsList.Loaded)?.friends?.isNotEmpty() == true
 
-  // The friend list is hidden behind the code result while the bar is open, so editing it ends.
-  LaunchedEffect(isSearchOpen) { if (isSearchOpen) onStopEditing() }
+  // The code result takes the place of the friends, so editing them ends.
+  LaunchedEffect(isSearching) { if (isSearching) onStopEditing() }
 
   // Back ends edit mode before leaving the screen, as users expect from a mode. Only enabled while
   // editing: otherwise back must keep leaving the screen.
@@ -320,7 +287,7 @@ internal fun FriendListScreenContent(
             },
             actions = {
               EditFriendsButton(
-                  visible = uiState.isEditing || (hasFriends && !isSearchOpen),
+                  visible = uiState.isEditing || (hasFriends && !isSearching),
                   isEditing = uiState.isEditing,
                   onStartEditing = onStartEditing,
                   onStopEditing = onStopEditing,
@@ -344,8 +311,7 @@ internal fun FriendListScreenContent(
         onClearCode = onClearCode,
         onAddClick = onAddClick,
         onRetryFriends = onRetryFriends,
-        isSearchOpen = isSearchOpen,
-        onSearchOpenChange = { isSearchOpen = it },
+        isSearching = isSearching,
         onRequestRemoval = onRequestRemoval,
         onFriendClick = onFriendClick,
         modifier = Modifier.padding(innerPadding),
@@ -354,21 +320,16 @@ internal fun FriendListScreenContent(
 }
 
 /**
- * Content of the friend list: the pull-down search bar above the message, or above the result of
- * the code submitted while the bar is open.
- *
- * The search bar is revealed by the distance the content is pulled down. Released past half of the
- * bar, it opens and takes the focus; otherwise it slides back up. Pulling up, or pressing back,
- * closes it again.
+ * Content of the friend list: the search bar, above the friends or the result of the code
+ * submitted.
  *
  * @param modifier Modifier applied to the content, used to apply the padding of the Scaffold.
- * @param uiState state holding the result of the code submitted
+ * @param uiState state holding the friends and the result of the code submitted
  * @param onSubmitCode Callback invoked with the code submitted with the keyboard's search key.
  * @param onClearCode Callback invoked once the field is emptied.
  * @param onAddClick Callback invoked when the user taps the add button of the user found.
  * @param onRetryFriends Callback invoked when the user asks to load the friends again.
- * @param isSearchOpen whether the search bar is open, once settled
- * @param onSearchOpenChange Callback invoked when the search bar settles open or closed.
+ * @param isSearching whether the result of a code is shown instead of the friends
  * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
  * @param onFriendClick Callback invoked with the friend whose card the user tapped.
  */
@@ -380,91 +341,21 @@ private fun FriendListContent(
     onClearCode: () -> Unit,
     onAddClick: () -> Unit,
     onRetryFriends: () -> Unit,
-    isSearchOpen: Boolean,
-    onSearchOpenChange: (Boolean) -> Unit,
+    isSearching: Boolean,
     onRequestRemoval: (User) -> Unit,
     onFriendClick: (User) -> Unit,
 ) {
-  val density = LocalDensity.current
-  val revealHeightPx = with(density) { Dimensions.friendSearchRevealHeight.toPx() }
-  val hintOffsetPx = with(density) { Dimensions.friendSearchHintOffset.toPx() }
   val focusManager = LocalFocusManager.current
-  val scope = rememberCoroutineScope()
-
-  // How the pull-down works: everything is driven by revealPx, the height in pixels of the strip
-  // shown above the message. 0 means the bar is hidden, revealHeightPx means it is fully visible.
-  // The finger (draggable below) and the animations (animateRevealTo) both only write revealPx, and
-  // the layout only reads it, so the bar always follows whichever of them moved last.
-  //
-  // isSearchOpen is the settled state the bar rests in once nobody is moving it: it decides where
-  // a released drag snaps to, whether back closes the search, and which accessibility action is
-  // offered. While a drag or an animation runs, revealPx is between the two and isSearchOpen keeps
-  // the last settled value.
-  //
-  // isSearchOpen is kept by the screen, see FriendListScreenContent. hasShownHint is saveable so
-  // that a rotation does not replay the hint.
-  var hasShownHint by rememberSaveable { mutableStateOf(false) }
-  // Not saveable: it is rebuilt from isSearchOpen, so a rotation mid-drag lands on a settled state.
-  var revealPx by remember { mutableFloatStateOf(if (isSearchOpen) revealHeightPx else 0f) }
   val queryState = rememberTextFieldState()
-  val focusRequester = remember { FocusRequester() }
-  // A new animation or a drag cancels the running one, so the hint never fights the user's finger.
-  val animationMutex = remember { MutatorMutex() }
 
-  // Animates revealPx towards target, without taking the mutex: only for callers already holding
-  // it, since the mutex is not reentrant.
-  suspend fun animateRevealUnlocked(target: Float) =
-      animate(revealPx, target, animationSpec = tween(SEARCH_REVEAL_ANIMATION_MS)) { value, _ ->
-        revealPx = value
-      }
-
-  // Animates revealPx towards target. Run inside the mutex, so starting it cancels the hint or a
-  // previous settle, and a drag starting (see onDragStarted) cancels it in turn.
-  suspend fun animateRevealTo(target: Float) = animationMutex.mutate {
-    animateRevealUnlocked(target)
+  // Back brings the friends back before leaving the screen. Only enabled while a result is shown:
+  // otherwise back must keep leaving the screen. The result is forgotten here too, not only through
+  // the emptied field: a field already empty, e.g. under a lookup answering late, would not clear
+  // it, and back would be stuck on it. Forgetting it twice is harmless.
+  BackHandler(enabled = isSearching) {
+    queryState.clearText()
+    onClearCode()
   }
-
-  // Moves the bar by a pull of delta pixels, within its range, and returns the part of the pull
-  // used, so a list handing over a pull knows how much is left for itself.
-  fun moveReveal(delta: Float): Float {
-    val before = revealPx
-    revealPx = (revealPx + delta).coerceIn(0f, revealHeightPx)
-    return revealPx - before
-  }
-
-  // Single entry point to open or close the search, shared by the end of a drag, the back press
-  // and the accessibility actions, so they all behave the same way.
-  fun setSearchOpen(open: Boolean) {
-    onSearchOpenChange(open)
-    // Cleared before the field leaves the composition, so the keyboard does not stay up.
-    if (!open) focusManager.clearFocus()
-    scope.launch {
-      animateRevealTo(if (open) revealHeightPx else 0f)
-      // Focused only once fully shown: focusing earlier would pop the keyboard up while the bar
-      // is still sliding in. If a drag interrupts the animation, this line is never reached.
-      if (open) focusRequester.requestFocus()
-    }
-  }
-
-  // Landing hint: pulls the content down a little, holds it, and lets it go back up, like a user
-  // starting a pull and giving up, so the user discovers the gesture without any extra text.
-  LaunchedEffect(Unit) {
-    if (hasShownHint || isSearchOpen) return@LaunchedEffect
-    // Marked first: if the screen is rotated during the hint, it is not worth replaying.
-    hasShownHint = true
-    // The mutex is held for the whole hint, waits included, so a drag or an open or close at any
-    // moment cancels what is left of it. Taken only around each animation, a hint still waiting
-    // would wake up afterwards and pull a search the user just opened back out of sight.
-    animationMutex.mutate {
-      delay(SEARCH_HINT_START_DELAY_MS)
-      animateRevealUnlocked(hintOffsetPx)
-      delay(SEARCH_HINT_HOLD_MS)
-      animateRevealUnlocked(0f)
-    }
-  }
-
-  // Only enabled while the search is open: otherwise back must keep leaving the screen.
-  BackHandler(enabled = isSearchOpen) { setSearchOpen(false) }
 
   // An emptied field, by the cross or by deleting the code, leaves a result for a code no longer
   // shown, so it is forgotten.
@@ -472,128 +363,28 @@ private fun FriendListContent(
     snapshotFlow { queryState.text.isEmpty() }.collect { isEmpty -> if (isEmpty) onClearCode() }
   }
 
-  val openLabel = stringResource(R.string.friends_search_placeholder)
-  val closeLabel = stringResource(R.string.friends_search_close)
-  // Offered on every item shown while the bar is hidden, since screen reader users cannot pull.
-  val openAction =
-      CustomAccessibilityAction(openLabel) {
-        setSearchOpen(true)
-        true
-      }
-
-  // The friend list scrolls by itself, so it takes the drags that would otherwise reach draggable
-  // below. Through this connection, it hands back the pull it cannot use: once the list is at its
-  // top, pulling further down reveals the bar, exactly as draggable does elsewhere.
-  val listPullConnection = remember {
-    object : NestedScrollConnection {
-      // Before the list scrolls: pulling back up a partly revealed bar hides the bar first, so the
-      // list only scrolls once the bar is gone.
-      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (source != NestedScrollSource.UserInput || available.y >= 0f || revealPx <= 0f) {
-          return Offset.Zero
-        }
-        return Offset(0f, moveReveal(available.y))
-      }
-
-      // After the list scrolls: a downward pull left over means the list is at its top, so it
-      // reveals the bar instead.
-      override fun onPostScroll(
-          consumed: Offset,
-          available: Offset,
-          source: NestedScrollSource,
-      ): Offset {
-        if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
-        // Cancels the hint or a settle still running, as a drag starting on draggable does.
-        scope.launch { animationMutex.mutate {} }
-        return Offset(0f, moveReveal(available.y))
-      }
-
-      // On release, a partly revealed bar snaps open or closed, as on draggable, and the list does
-      // not fling meanwhile.
-      override suspend fun onPreFling(available: Velocity): Velocity {
-        if (revealPx <= 0f) return Velocity.Zero
-        setSearchOpen(revealPx >= revealHeightPx / 2)
-        return available
-      }
-    }
-  }
-
-  Column(
-      modifier =
-          modifier
-              .fillMaxSize()
-              .testTag(FriendListTestTags.CONTENT)
-              .nestedScroll(listPullConnection)
-              // Placed on the whole content, not only on the bar, because the bar is hidden at
-              // first: the user starts the pull anywhere below the top bar.
-              .draggable(
-                  orientation = Orientation.Vertical,
-                  state =
-                      rememberDraggableState { delta ->
-                        // delta is positive when the finger moves down. Clamped so the bar
-                        // neither goes above hidden nor stretches the strip past its full height.
-                        moveReveal(delta)
-                      },
-                  // An empty mutation only cancels the hint or settle animation still running.
-                  onDragStarted = { animationMutex.mutate {} },
-                  // On release the bar snaps to whichever end is closer: past half it opens,
-                  // otherwise it closes. This works the same whether the drag started from the
-                  // hidden or the open state, so pulling up an open bar closes it.
-                  onDragStopped = { setSearchOpen(revealPx >= revealHeightPx / 2) },
-              )
-  ) {
-    // Not composed at all while hidden, so the empty field cannot be focused or announced.
-    if (revealPx > 0f) {
-      // The strip grows with revealPx and pushes the message down, which is what makes the content
-      // look pulled. Clipped so that the bar seems to slide in from behind the top bar as it is
-      // revealed.
-      Box(
-          modifier =
-              Modifier.fillMaxWidth().height(with(density) { revealPx.toDp() }).clipToBounds(),
-          contentAlignment = Alignment.BottomCenter,
-      ) {
-        FriendSearchField(
-            state = queryState,
-            onSearch = { code ->
-              // Hides the keyboard, so the result below the bar is not covered by it.
-              focusManager.clearFocus()
-              onSubmitCode(code)
-            },
-            modifier =
-                Modifier
-                    // Keeps the bar at full size while only part of it is revealed. Without it,
-                    // the strip would squash the bar instead of hiding its top part; aligned to the
-                    // bottom so the part showing first is the lower edge, as if pulled from above.
-                    .wrapContentHeight(align = Alignment.Bottom, unbounded = true)
-                    .padding(
-                        horizontal = Dimensions.friendSearchHorizontalPadding,
-                        vertical = Dimensions.friendSearchVerticalPadding,
-                    )
-                    .focusRequester(focusRequester)
-                    // Screen reader users cannot pull the bar back up, so it offers to close.
-                    .semantics {
-                      customActions =
-                          listOf(
-                              CustomAccessibilityAction(closeLabel) {
-                                setSearchOpen(false)
-                                true
-                              }
-                          )
-                    },
-        )
-      }
-    }
-    // The result replaces the friend list while the bar is open, and only then: closing the bar
-    // brings the list back. The two fade into each other while the bar slides, rather than the list
-    // vanishing at once.
+  Column(modifier = modifier.fillMaxSize().testTag(FriendListTestTags.CONTENT)) {
+    FriendSearchField(
+        state = queryState,
+        onSearch = { code ->
+          // Hides the keyboard, so the result below the bar is not covered by it.
+          focusManager.clearFocus()
+          onSubmitCode(code)
+        },
+        modifier =
+            Modifier.padding(
+                horizontal = Dimensions.friendSearchHorizontalPadding,
+                vertical = Dimensions.friendSearchVerticalPadding,
+            ),
+    )
+    // The friends and the result fade into each other, rather than one vanishing at once.
     Crossfade(
-        targetState = isSearchOpen,
+        targetState = isSearching,
         modifier = Modifier.fillMaxWidth().weight(1f),
-        animationSpec = tween(SEARCH_REVEAL_ANIMATION_MS),
         label = "friendListContent",
-    ) { searchOpen ->
+    ) { showResult ->
       Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        if (searchOpen) {
+        if (showResult) {
           FriendCodeResultContent(
               codeResult = uiState.codeResult,
               onAddClick = onAddClick,
@@ -602,7 +393,6 @@ private fun FriendListContent(
           FriendsListContent(
               friendsList = uiState.friendsList,
               isEditing = uiState.isEditing,
-              openSearchAction = openAction,
               onRetry = onRetryFriends,
               onRequestRemoval = onRequestRemoval,
               onFriendClick = onFriendClick,
@@ -614,18 +404,14 @@ private fun FriendListContent(
 }
 
 /**
- * The signed-in user's friends, shown while the search bar is hidden: a loading indicator, the list
+ * The signed-in user's friends, shown while there is no code result: a loading indicator, the list
  * of friends, a message inviting the user to connect when they have none, or an error with a retry
  * button.
- *
- * Every item carries [openSearchAction], so that screen reader users, who cannot pull the content
- * down, can open the search bar from whichever item they are on.
  *
  * In edit mode, every card wiggles and shows a remove button.
  *
  * @param friendsList the friends to display
  * @param isEditing whether the list is in edit mode
- * @param openSearchAction accessibility action opening the search bar
  * @param onRetry Callback invoked when the user asks to load the friends again.
  * @param onRequestRemoval Callback invoked with the friend whose remove button the user tapped.
  * @param onFriendClick Callback invoked with the friend whose card the user tapped, outside edit
@@ -635,20 +421,13 @@ private fun FriendListContent(
 private fun FriendsListContent(
     friendsList: FriendsList,
     isEditing: Boolean,
-    openSearchAction: CustomAccessibilityAction,
     onRetry: () -> Unit,
     onRequestRemoval: (User) -> Unit,
     onFriendClick: (User) -> Unit,
 ) {
   when (friendsList) {
     FriendsList.Loading ->
-        Box(
-            modifier =
-                Modifier.fillMaxSize().semantics(mergeDescendants = true) {
-                  customActions = listOf(openSearchAction)
-                },
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
           CircularProgressIndicator(
               modifier =
                   Modifier.size(Dimensions.friendCodeLoadingSize)
@@ -666,9 +445,7 @@ private fun FriendsListContent(
               style = MaterialTheme.typography.titleMedium,
               textAlign = TextAlign.Center,
               color = MaterialTheme.colorScheme.onBackground,
-              modifier =
-                  Modifier.padding(horizontal = Dimensions.friendCardListHorizontalPadding)
-                      .semantics { customActions = listOf(openSearchAction) },
+              modifier = Modifier.padding(horizontal = Dimensions.friendCardListHorizontalPadding),
           )
           Spacer(modifier = Modifier.height(Dimensions.friendListRetryButtonSpacing))
           // Styled like the retry button of the saved artworks, the other list under the profile.
@@ -686,20 +463,13 @@ private fun FriendsListContent(
         }
     is FriendsList.Loaded ->
         if (friendsList.friends.isEmpty()) {
-          Box(
-              modifier =
-                  Modifier.fillMaxSize().testTag(FriendListTestTags.EMPTY_MESSAGE).semantics(
-                      mergeDescendants = true
-                  ) {
-                    customActions = listOf(openSearchAction)
-                  },
-              contentAlignment = Alignment.Center,
-          ) {
+          Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = stringResource(R.string.friends_empty_message),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.testTag(FriendListTestTags.EMPTY_MESSAGE),
             )
           }
         } else {
@@ -732,7 +502,6 @@ private fun FriendsListContent(
                               onRequestRemoval(friend)
                             }
                         else null,
-                    cardSemantics = { customActions = listOf(openSearchAction) },
                     // In edit mode a tap belongs to the remove button, so the cards stay inert.
                     onClick = if (isEditing) null else ({ onFriendClick(friend) }),
                 )
@@ -1044,8 +813,7 @@ private fun FriendSearchField(
       // Not announced: the placeholder already says what the field is for.
       leadingIcon = { Icon(imageVector = Icons.Outlined.PersonAdd, contentDescription = null) },
       trailingIcon = {
-        // Only offered when there is something to clear, e.g. a wrong code to replace. It leaves
-        // the bar open: closing stays the job of the pull up and the back press.
+        // Only offered when there is something to clear, e.g. a wrong code to replace.
         if (state.text.isNotEmpty()) {
           IconButton(
               onClick = { state.clearText() },
