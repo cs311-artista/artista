@@ -1,6 +1,7 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.model.artwork
 
+import java.text.Normalizer
 import java.time.ZoneOffset
 
 /**
@@ -92,17 +93,35 @@ fun suggestions(
     options: List<String>,
     selected: Set<String>,
 ): List<String> {
-  val normalizedQuery = query.trim()
+  val normalizedQuery = query.trim().normalizedForSearch()
   return options
       .asSequence()
       .filterNot { it in selected }
-      .filter { normalizedQuery.isBlank() || it.contains(normalizedQuery, ignoreCase = true) }
+      // Normalize once per option; the original string is kept for display and selection.
+      .map { it to it.normalizedForSearch() }
+      .filter { (_, normalized) ->
+        normalizedQuery.isBlank() || normalized.contains(normalizedQuery)
+      }
       .sortedWith(
-          compareBy<String> { !it.startsWith(normalizedQuery, ignoreCase = true) }
-              .thenBy { it.lowercase() }
+          compareBy<Pair<String, String>> { (_, normalized) ->
+                !normalized.startsWith(normalizedQuery)
+              }
+              .thenBy { (_, normalized) -> normalized }
       )
+      .map { (original, _) -> original }
       .toList()
 }
+
+private val combiningMarks = Regex("\\p{Mn}+")
+
+/**
+ * Lowercases the string and strips diacritics, so that "Crédit" and "cre" compare as a match.
+ *
+ * @return the case- and accent-insensitive form of this string, for comparison only
+ * @author patrickmcdan
+ */
+fun String.normalizedForSearch(): String =
+    Normalizer.normalize(this, Normalizer.Form.NFD).replace(combiningMarks, "").lowercase()
 
 private fun matchesYear(artwork: Artwork, fromYear: Int?, toYear: Int?): Boolean {
   if (fromYear == null && toYear == null) return true
