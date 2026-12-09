@@ -133,6 +133,9 @@ internal object Dimensions {
   /** Width of a tile in the row of saved artworks close to the user. */
   val overviewCloseSavedTileWidth = 160.dp
   val overviewEmptyStateHorizontalPadding = 24.dp
+  val overviewRefreshHintIconSize = 12.dp
+  val overviewRefreshHintIconSpacing = 4.dp
+  val overviewRefreshHintBottomPadding = 4.dp
 
   // Artwork list cards, used by the overview list mode.
   val artworkListCardCornerRadius = 4.dp

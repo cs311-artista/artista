@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
@@ -30,7 +29,6 @@ import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.ui.artwork.ArtworkListCardTestTags
 import com.artista.artista.ui.artwork.ArtworkTileTestTags
-import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
 import com.artista.artista.ui.theme.ArtistaTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -54,20 +52,12 @@ class OverviewScreenLayoutTest {
 
   @get:Rule val composeTestRule = createComposeRule()
 
-  private val instrumentation = InstrumentationRegistry.getInstrumentation()
-
   private val starryNight = artwork("starry", "The Starry Night", "Vincent van Gogh")
   private val pearlEarring = artwork("pearl", "Girl with a Pearl Earring", "Johannes Vermeer")
 
   @Before
   fun setup() {
-    instrumentation.uiAutomation.adoptShellPermissionIdentity()
-    USER_LOCATION_PERMISSIONS.forEach { permission ->
-      instrumentation.uiAutomation.grantRuntimePermission(
-          instrumentation.targetContext.packageName,
-          permission,
-      )
-    }
+    grantLocationPermissions()
   }
 
   /** Checks that nearby artworks are shown as tiles by default. */

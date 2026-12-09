@@ -164,6 +164,7 @@
     <string name="overview_empty_filter_results">No artwork was found.\nTry to lessen the filters.</string>
     <string name="overview_no_other_nearby_artworks_match_filters">No other nearby artworks match your filters.</string>
     <string name="overview_clear_filters">Clear filters</string>
+    <string name="overview_pull_to_refresh_hint">Pull down to refresh</string>
     <string name="search_artwork_placeholder">Search artworks</string>
     <string name="search_artist_placeholder">Search artists</string>
     <string name="search_loading">Loading artworks</string>
