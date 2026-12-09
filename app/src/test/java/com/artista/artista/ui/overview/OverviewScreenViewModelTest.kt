@@ -583,6 +583,171 @@ class OverviewScreenViewModelTest {
     assertEquals(null, viewModel.uiState.value.errorMessageRes)
   }
 
+  /**
+   * Checks that pulling to refresh reloads the nearby artworks and is refreshing only until the
+   * reload ends.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewViewModel_refresh_isRefreshingUntilNewArtworksLoad() = runTest {
+    val initialArtworks =
+        listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val refreshedArtworks = listOf(artwork(name = "The Scream", artistName = "Edvard Munch"))
+    val pendingRefresh = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            sequentialNearbyRepository(CompletableDeferred(initialArtworks), pendingRefresh),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
+        )
+    advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.isRefreshing)
+
+    viewModel.refresh()
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isRefreshing)
+    assertEquals(initialArtworks, viewModel.uiState.value.artworks)
+
+    pendingRefresh.complete(refreshedArtworks)
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isRefreshing)
+    assertEquals(refreshedArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that pulling to refresh from the error state shows the pull indicator instead of the
+   * loading spinner, and clears the error once the artworks load.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewViewModel_refreshAfterFailure_isNotLoadingAndClearsError() = runTest {
+    val expectedArtworks =
+        listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    val failedLoad = CompletableDeferred<List<Artwork>>()
+    failedLoad.completeExceptionally(AppException.Network())
+    val pendingRefresh = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            sequentialNearbyRepository(failedLoad, pendingRefresh),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
+        )
+    advanceUntilIdle()
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageRes)
+
+    viewModel.refresh()
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isRefreshing)
+    assertFalse(viewModel.uiState.value.isLoading)
+
+    pendingRefresh.complete(expectedArtworks)
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isRefreshing)
+    assertEquals(null, viewModel.uiState.value.errorMessageRes)
+    assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that a failed pull to refresh stops refreshing and exposes the error.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewViewModel_whenRefreshFails_stopsRefreshingAndExposesError() = runTest {
+    val pendingRefresh = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            sequentialNearbyRepository(CompletableDeferred(emptyList()), pendingRefresh),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
+        )
+    advanceUntilIdle()
+
+    viewModel.refresh()
+    advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.isRefreshing)
+
+    pendingRefresh.completeExceptionally(AppException.Network())
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isRefreshing)
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageRes)
+  }
+
+  /**
+   * Checks that pulling to refresh while a load is running follows that load: the indicator stops
+   * when the running load ends, with its artworks.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewViewModel_refreshWhileLoading_followsRunningLoad() = runTest {
+    val expectedArtworks =
+        listOf(artwork(name = "The Starry Night", artistName = "Vincent van Gogh"))
+    // A second request, if any, never answers: only the running load can stop the indicator.
+    val runningLoad = CompletableDeferred<List<Artwork>>()
+    val viewModel =
+        OverviewViewModel(
+            sequentialNearbyRepository(runningLoad, CompletableDeferred()),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
+        )
+    advanceUntilIdle()
+
+    viewModel.refresh()
+    advanceUntilIdle()
+    assertTrue(viewModel.uiState.value.isRefreshing)
+
+    runningLoad.complete(expectedArtworks)
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isRefreshing)
+    assertEquals(expectedArtworks, viewModel.uiState.value.artworks)
+  }
+
+  /**
+   * Checks that pulling to refresh also reloads the saved artists, so preference changes appear.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewViewModel_refresh_reloadsSavedArtistIds() = runTest {
+    val uid = "refresh-user"
+    val userRepository =
+        FakeUserRepository().apply {
+          store(User(uid = uid, preference = UserPreference(artists = listOf("artist-1"))))
+        }
+    val viewModel =
+        OverviewViewModel(
+            ArtworkRepositoryLocal(),
+            ArtworkRepositoryLocal(),
+            FakeLocationProvider(),
+            FakeAuthRepository(FakeAuthUser(uid)),
+            SavedArtistsRepository(userRepository),
+        )
+    advanceUntilIdle()
+
+    userRepository.store(User(uid = uid, preference = UserPreference(artists = listOf("artist-2"))))
+    viewModel.refresh()
+    advanceUntilIdle()
+
+    assertEquals(setOf("artist-2"), viewModel.uiState.value.savedArtistIds)
+  }
+
   /** Verifies toggling an artwork saves and removes it while updating bookmark state. */
   @Test
   fun overviewViewModel_toggleSavedArtwork_persistsArtworkAndUpdatesState() = runTest {

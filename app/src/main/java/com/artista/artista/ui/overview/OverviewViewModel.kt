@@ -74,7 +74,8 @@ enum class OverviewDisplayMode {
  * @property artistPreferenceErrorMessageRes localized saved-artist load error, or null when there
  *   is no error
  * @property isLoading whether the nearby artworks are being loaded while none is loaded yet
- * @author patrickmcdan, hixeum, Timz3rr
+ * @property isRefreshing whether a reload requested by pulling the screen down is running
+ * @author patrickmcdan, hixeum, Timz3rr, krfpn
  */
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
@@ -93,6 +94,7 @@ data class OverviewUiState(
     @param:StringRes val saveErrorMessageRes: Int? = null,
     @param:StringRes val artistPreferenceErrorMessageRes: Int? = null,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
 )
 
 /**
@@ -215,7 +217,34 @@ class OverviewViewModel(
    *
    * @author patrickmcdan, Timz3rr
    */
-  fun refreshUiState() {
+  fun refreshUiState() = loadArtworks(showsLoading = true)
+
+  /**
+   * Reloads everything Overview shows after the user pulled the screen down: the nearby and saved
+   * artworks, as in [refreshUiState], and the saved artists.
+   *
+   * [OverviewUiState.isRefreshing] stays true until the artworks load ends, whether it succeeds or
+   * fails. A pull while a load is already running follows that load instead of starting another
+   * one.
+   *
+   * @author krfpn
+   */
+  fun refresh() {
+    _uiState.update { it.copy(isRefreshing = true) }
+    loadArtworks(showsLoading = false)
+    // Runs when the load ends, however it ends (right away if it already has), so the indicator
+    // always stops.
+    loadJob?.invokeOnCompletion { _uiState.update { it.copy(isRefreshing = false) } }
+    refreshSavedArtistIds()
+  }
+
+  /**
+   * Loads the nearby and saved artworks as described in [refreshUiState].
+   *
+   * @param showsLoading whether the loading spinner may replace an empty screen; false when the
+   *   pull-to-refresh indicator already shows the progress
+   */
+  private fun loadArtworks(showsLoading: Boolean) {
     // Refreshes from init, the permission callback and resumes would otherwise start an identical
     // load: ignoring them keeps the running load's progress and a single load at a time, so an
     // older result can never overwrite a newer one. A failed load (e.g. quickly, without
@@ -223,7 +252,7 @@ class OverviewViewModel(
     if (loadJob?.isActive == true) return
     // Overview refreshes twice at startup (init and the permission callback): a refresh must not
     // replace artworks already on screen with a spinner.
-    _uiState.update { it.copy(isLoading = allArtworks.isEmpty()) }
+    _uiState.update { it.copy(isLoading = showsLoading && allArtworks.isEmpty()) }
     loadJob =
         viewModelScope.launchCatching(
             tag = TAG,
