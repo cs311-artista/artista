@@ -5,6 +5,7 @@ package com.artista.artista.ui.navigation
 
 import android.net.Uri
 import androidx.navigation.NavHostController
+import com.artista.artista.model.error.AppException
 
 /**
  * Represents a screen route used by the application's navigation layer.
@@ -132,6 +133,26 @@ open class NavigationActions(private val navController: NavHostController) {
   /** Navigates back to the previous destination. */
   open fun goBack() {
     navController.popBackStack()
+  }
+
+  /**
+   * Opens the destination matching [uri] on top of the current back stack.
+   *
+   * Unlike [NavHostController.handleDeepLink], this never restarts the activity or rebuilds the
+   * task, so the user's back stack and the session survive. A URI that matches no destination is
+   * ignored instead of throwing.
+   *
+   * @param uri deep-link URI, such as the one built by [Screen.ArtworkDetails.createDeepLinkUri]
+   * @return true if a destination matched and was opened, false otherwise
+   */
+  open fun navigateToDeepLink(uri: Uri): Boolean {
+    if (!navController.graph.hasDeepLink(uri)) return false
+    try {
+      navController.navigate(uri) { launchSingleTop = true }
+    } catch (e: IllegalArgumentException) {
+      throw AppException.InvalidData(message = "Deeplink URI not valid", cause = e)
+    }
+    return true
   }
 
   /**

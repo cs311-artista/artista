@@ -345,10 +345,11 @@ fun ArtistaNavHost(
     if (hasLocationPermissions(context)) Screen.Overview.route else Screen.LocationPermission.route
   }
   val activity = LocalActivity.current as? MainActivity
-  DisposableEffect(activity, navController) {
+  DisposableEffect(activity, navigationActions) {
     val listener =
         Consumer<Intent> { intent ->
-          if (intent.data?.scheme == "artista") navController.handleDeepLink(intent)
+          val uri = intent.data
+          if (uri?.scheme == "artista") navigationActions.navigateToDeepLink(uri)
         }
     activity?.addOnNewIntentListener(listener)
     onDispose { activity?.removeOnNewIntentListener(listener) }
