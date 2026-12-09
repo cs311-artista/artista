@@ -49,7 +49,8 @@ import org.junit.runner.RunWith
 
 /**
  * Exercises the friends feature end to end: the signed-in user adds a friend by their code, opens
- * the friend's profile, removes them, and finds them still absent after reopening the friend list.
+ * the friend's profile, removes them, and finds them still absent after reopening the friend list
+ * and after signing out and back in.
  *
  * @author Timz3rr
  */
@@ -82,6 +83,10 @@ class FriendJourneyTest {
             hasText(FRIEND_NAME) and
             hasAnyAncestor(hasTestTag(FriendListTestTags.FRIENDS_LIST))
 
+  /**
+   * Installs fake auth, user and friend repositories, seeds the friend and the mock artworks, then
+   * composes the app.
+   */
   @Before
   fun setUp() {
     userId = "friend-journey-${System.nanoTime()}"
@@ -122,6 +127,7 @@ class FriendJourneyTest {
     }
   }
 
+  /** Restores the application repositories and drops the adopted shell permissions. */
   @After
   fun tearDown() {
     AuthRepositoryProvider.resetToApplicationRepository()
@@ -130,9 +136,12 @@ class FriendJourneyTest {
     instrumentation.uiAutomation.dropShellPermissionIdentity()
   }
 
-  /** Checks that a friend can be added by code, opened, removed, and stays removed. */
+  /**
+   * Checks that a friend can be added by code, opened, removed, and stays removed after reopening
+   * the friend list and after signing out and back in.
+   */
   @Test
-  fun friendJourney_addsOpensAndRemovesAFriend() {
+  fun friendJourney_addsOpensAndRemovesAFriendAcrossSessions() {
     signIn()
     openFriends()
     addFriendByCode()
@@ -141,6 +150,8 @@ class FriendJourneyTest {
     backToFriendList()
     removeFriend()
     leaveAndReopenFriends()
+    signOutAndSignBackIn()
+    openFriends()
   }
 
   /** Signs in through the fake Google credential seam and waits for the Overview. */
@@ -150,14 +161,20 @@ class FriendJourneyTest {
     waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
-  /** Opens Profile, then Friends, and checks the empty state of a user without friends. */
+  /** Opens Profile, then Friends, and checks that no friend is listed. */
   private fun openFriends() {
     onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
     waitForDisplayed(UserProfileTestTags.SCREEN)
     onDisplayed(UserProfileTestTags.FRIENDS_BUTTON, scrollTo = true).performClick()
     waitForDisplayed(FriendListTestTags.SCREEN)
+    assertNoFriendListed()
+  }
+
+  /** Waits for the empty state of the friend list and checks that no friend card is shown. */
+  private fun assertNoFriendListed() {
     // The friends load asynchronously, so the empty state only shows once they are read.
     waitForDisplayed(FriendListTestTags.EMPTY_MESSAGE)
+    composeTestRule.onNodeWithTag(FriendCardTestTags.CARD).assertDoesNotExist()
   }
 
   /** Submits the friend's code, checks the result shows their name, and adds them. */
@@ -219,7 +236,12 @@ class FriendJourneyTest {
     assertArtistShown(KLIMT_ID, KLIMT_NAME)
   }
 
-  /** Waits for the tile of the artist [artistId] and checks it is titled [artistName]. */
+  /**
+   * Waits for the tile of an artist on the friend screen and checks its title.
+   *
+   * @param artistId identifier of the artist, which names the tile's test tag
+   * @param artistName name the tile must show as its title
+   */
   private fun assertArtistShown(artistId: String, artistName: String) {
     val tileTag = FriendScreenTestTags.artistTile(artistId)
     waitUntil("the tile of $artistName to be shown") {
@@ -264,13 +286,29 @@ class FriendJourneyTest {
     waitForDisplayed(UserProfileTestTags.SCREEN)
     // Reopening builds a new FriendListViewModel that reads the repository again, so this checks
     // that the removal was stored, not only hidden by the screen that made it.
-    onDisplayed(UserProfileTestTags.FRIENDS_BUTTON, scrollTo = true).performClick()
-    waitForDisplayed(FriendListTestTags.SCREEN)
-    waitForDisplayed(FriendListTestTags.EMPTY_MESSAGE)
-    composeTestRule.onNodeWithTag(FriendCardTestTags.CARD).assertDoesNotExist()
+    openFriends()
   }
 
-  /** Returns a displayed node after checking that it exists. */
+  /** Leaves Friends for Profile, signs out there, and signs back in as the same user. */
+  private fun signOutAndSignBackIn() {
+    onDisplayed(FriendListTestTags.BACK_BUTTON).performClick()
+    waitForDisplayed(UserProfileTestTags.SCREEN)
+    // Signing out drops the whole graph with its ViewModels, so the friends read after signing back
+    // in come from storage, as for a new session.
+    onDisplayed(UserProfileTestTags.LOGOUT_BUTTON, scrollTo = true).performClick()
+    waitForDisplayed(C.Tag.auth_screen_container)
+    // The fake repository keeps the same user, so signing in again restores the same user id.
+    signIn()
+  }
+
+  /**
+   * Finds the node with a tag and checks that it exists and is displayed.
+   *
+   * @param tag test tag of the node
+   * @param useUnmergedTree whether to search the unmerged semantics tree
+   * @param scrollTo whether to scroll to the node before checking that it is displayed
+   * @return the interaction with the node
+   */
   private fun onDisplayed(
       tag: String,
       useUnmergedTree: Boolean = false,
@@ -282,7 +320,12 @@ class FriendJourneyTest {
         assertIsDisplayed()
       }
 
-  /** Waits for an asynchronous UI state to expose the requested tag. */
+  /**
+   * Waits for an asynchronous UI state to expose a tag, then checks that its node is displayed.
+   *
+   * @param tag test tag to wait for
+   * @param scrollTo whether to scroll to the node before checking that it is displayed
+   */
   private fun waitForDisplayed(tag: String, scrollTo: Boolean = false) {
     waitUntil("$tag to be displayed") {
       composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -290,7 +333,13 @@ class FriendJourneyTest {
     onDisplayed(tag, scrollTo = scrollTo)
   }
 
-  /** Waits for an asynchronous condition; the description makes CI timeouts self-explanatory. */
+  /**
+   * Waits for an asynchronous condition; the description makes CI timeouts self-explanatory.
+   *
+   * @param description what is waited for, quoted in the timeout error
+   * @param condition returns true once the wait is over
+   * @throws AssertionError if the condition is still false after the timeout
+   */
   private fun waitUntil(description: String, condition: () -> Boolean) {
     try {
       composeTestRule.waitUntil(timeoutMillis) {
