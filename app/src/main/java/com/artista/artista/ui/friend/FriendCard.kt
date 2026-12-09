@@ -1,6 +1,6 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-package com.artista.artista.ui.friends
+package com.artista.artista.ui.friend
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
