@@ -335,7 +335,7 @@ class ArtworkNotificationManagerTest {
 
     val thrown = runCatching { manager.disable("art-1") }.exceptionOrNull()
 
-    assertEquals(null, thrown)
+    assertEquals(IllegalStateException::class.java, thrown?.javaClass)
     assertEquals(previous, cache.read())
     assertEquals(
         listOf("art-1", "art-2"),
@@ -367,7 +367,7 @@ class ArtworkNotificationManagerTest {
 
     val thrown = runCatching { manager.disable("art-1") }.exceptionOrNull()
 
-    assertEquals(null, thrown)
+    assertEquals(IllegalStateException::class.java, thrown?.javaClass)
     assertEquals(listOf("art-1"), cache.read()?.artworks?.map { it.id })
     assertEquals(
         listOf("art-1"),

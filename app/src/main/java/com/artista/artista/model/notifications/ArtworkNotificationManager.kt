@@ -173,6 +173,7 @@ class ArtworkNotificationManagerImpl(
         throw cancellation
       } catch (exception: Exception) {
         rollback(previous, exception)
+        throw exception
       }
     }
   }
