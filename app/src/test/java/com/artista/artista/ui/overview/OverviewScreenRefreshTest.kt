@@ -104,6 +104,30 @@ class OverviewScreenRefreshTest {
   }
 
   /**
+   * Checks that a pull failing on the load error screen keeps that screen and shows the error in a
+   * toast each time, although the load error itself does not change.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewScreen_pullDownFailsOnError_keepsErrorAndToastsEachTime() {
+    val repository = CountingNearbyRepository { throw AppException.Network() }
+    setOverview(overviewViewModel(repository))
+    composeTestRule.onNodeWithTag(OverviewTestTags.ERROR_MESSAGE).assertIsDisplayed()
+    // The failed startup load already showed its own toast, so count from here.
+    val toastsBeforePulls = ShadowToast.shownToastCount()
+    val networkError = context.getString(R.string.error_network)
+
+    repeat(2) { pull ->
+      pullDown()
+
+      composeTestRule.onNodeWithTag(OverviewTestTags.ERROR_MESSAGE).assertIsDisplayed()
+      assertEquals(networkError, ShadowToast.getTextOfLatestToast())
+      assertEquals(toastsBeforePulls + pull + 1, ShadowToast.shownToastCount())
+    }
+  }
+
+  /**
    * Checks that pulling down the message shown when nothing is nearby reloads the artworks.
    *
    * @author krfpn
