@@ -147,6 +147,7 @@ private fun ArtworkScreenUIState.isToggleInProgress(): Boolean =
  * @param addressRepository repository turning the artwork coordinates into a readable address
  * @param locationProvider provider of the user location, used to compute the distance to the
  *   artwork
+ * @param notificationManager manager for nearby-artwork notifications; injectable for testing
  * @author hixeum, Timz3rr
  */
 class ArtworkScreenViewModel(
