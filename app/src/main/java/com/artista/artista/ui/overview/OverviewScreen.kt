@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -431,7 +432,13 @@ private fun OverviewArtworksHeader(
   // Same spacing as between grid rows, so the header looks like the rest of the list.
   Column(verticalArrangement = Arrangement.spacedBy(Dimensions.overviewGridItemSpacing)) {
     if (hasCloseSavedArtworks) {
-      OverviewSectionTitle(text = stringResource(R.string.overview_close_saved_artworks_title))
+      OverviewSectionTitle(
+          text =
+              pluralStringResource(
+                  R.plurals.overview_close_saved_artworks_title,
+                  uiState.closeSavedArtworks.size,
+              )
+      )
       CloseSavedArtworksRow(
           artworks = uiState.closeSavedArtworks,
           savedArtworkIds = uiState.savedArtworkIds,
