@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -74,6 +75,8 @@ typealias FriendCardAction = @Composable () -> Unit
  *   action. Use one of [FriendCardActions], so that the same action looks the same everywhere.
  * @param cardSemantics extra semantics of the picture and name, which screen readers read as one
  *   item, e.g. accessibility actions offered on every card of a list.
+ * @param onClick invoked when the user taps the picture or the name, e.g. to open that user's
+ *   profile, or null to keep the card inert. The [action] keeps its own click.
  * @author hixeum
  */
 @Composable
@@ -83,19 +86,24 @@ fun FriendCard(
     photoUrl: String?,
     action: FriendCardAction? = null,
     cardSemantics: SemanticsPropertyReceiver.() -> Unit = {},
+    onClick: (() -> Unit)? = null,
 ) {
   val displayedName = displayedName(name)
   val actionOverhang = actionSlotOverhang()
+  val cardShape = RoundedCornerShape(Dimensions.cornerRadiusMedium)
 
   Box(modifier = modifier.fillMaxWidth()) {
     Surface(
         modifier =
             Modifier.fillMaxWidth()
                 .padding(top = actionOverhang, end = actionOverhang)
+                // Clipped first so the ripple follows the rounded card rather than its bounds.
+                .clip(cardShape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 // Picture and name are read as one item; the action stays a separate button.
                 .semantics(mergeDescendants = true, properties = cardSemantics)
                 .testTag(FriendCardTestTags.CARD),
-        shape = RoundedCornerShape(Dimensions.cornerRadiusMedium),
+        shape = cardShape,
         color = MaterialTheme.colorScheme.surface,
         // Outlined as in the mocks, so each user stands out as a separate item in the list.
         border = BorderStroke(Dimensions.standardStrokeWidth, MaterialTheme.colorScheme.outline),
