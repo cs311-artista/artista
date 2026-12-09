@@ -160,31 +160,19 @@ class ArtworkNotificationManagerImpl(
     val userId = currentUserId()
     updateMutex.withLock {
       val previous = cacheFor(userId)
-      if (!hasNearbyAlertPermissions()) {
-        geofenceManager.unregisterAll()
-        return@withLock
-      }
 
       val updated = previous.copy(artworks = previous.artworks.filterNot { it.id == artworkId })
       cache.write(updated)
-      var geofenceFailure: Exception? = null
       try {
-        geofenceManager.register(updated.artworks)
-      } catch (cancellation: CancellationException) {
-        throw cancellation
-      } catch (exception: Exception) {
-        geofenceFailure = exception
-      }
-      try {
+        if (hasNearbyAlertPermissions()) {
+          geofenceManager.register(updated.artworks)
+        }
         userRepository.removeNotifyingArtwork(userId, artworkId)
       } catch (cancellation: CancellationException) {
+        rollback(previous, cancellation)
         throw cancellation
       } catch (exception: Exception) {
-        // The account still lists the artwork, so the next reconcile() would bring the bell back:
-        // the device is restored to match the account instead, so the failure is visible now.
-        geofenceFailure?.let { exception.addSuppressed(it) }
         rollback(previous, exception)
-        throw exception
       }
     }
   }

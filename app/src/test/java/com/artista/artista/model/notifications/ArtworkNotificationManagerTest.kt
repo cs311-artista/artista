@@ -237,7 +237,7 @@ class ArtworkNotificationManagerTest {
   }
 
   @Test
-  fun disable_withoutNearbyAlertPermissionsOnlyUnregistersAllGeofences() = runTest {
+  fun disable_withoutNearbyAlertPermissionsStillRemovesLocalAndRemoteRegistration() = runTest {
     denyNearbyAlertPermissions()
     val snapshot =
         NotifyingArtworksSnapshot(
@@ -251,13 +251,10 @@ class ArtworkNotificationManagerTest {
 
     manager.disable("art-1")
 
-    coVerify(exactly = 1) { geofenceManager.unregisterAll() }
+    coVerify(exactly = 0) { geofenceManager.unregisterAll() }
     coVerify(exactly = 0) { geofenceManager.register(any()) }
-    assertEquals(snapshot, cache.read())
-    assertEquals(
-        listOf("art-1"),
-        userRepository.storedUser(userId)?.preference?.notifyingArtworks,
-    )
+    assertTrue(cache.read()?.artworks.isNullOrEmpty())
+    assertTrue(userRepository.storedUser(userId)?.preference?.notifyingArtworks.isNullOrEmpty())
   }
 
   @Test
@@ -268,7 +265,8 @@ class ArtworkNotificationManagerTest {
             NotifyingArtwork("art-1", "Artwork 1", 46.5, 6.6),
             NotifyingArtwork("art-2", "Artwork 2", 46.6, 6.7),
         )
-    cache.write(NotifyingArtworksSnapshot(userId, initialArtworks))
+    val previous = NotifyingArtworksSnapshot(userId, initialArtworks)
+    cache.write(previous)
     userRepository.store(
         User(
             uid = userId,
@@ -281,22 +279,23 @@ class ArtworkNotificationManagerTest {
     val thrown = runCatching { manager.disable("art-1") }.exceptionOrNull()
 
     assertSame(cancellation, thrown)
-    assertEquals(listOf("art-2"), cache.read()?.artworks?.map { it.id })
+    assertEquals(previous, cache.read())
     assertEquals(
         listOf("art-1", "art-2"),
         userRepository.storedUser(userId)?.preference?.notifyingArtworks,
     )
+    coVerify(exactly = 2) { geofenceManager.register(any()) }
   }
 
   @Test
   fun disable_whenPreferenceRemovalIsCancelled_rethrowsCancellation() = runTest {
     grantNearbyAlertPermissions()
-    cache.write(
+    val previous =
         NotifyingArtworksSnapshot(
             userId,
             listOf(NotifyingArtwork("art-1", "Artwork 1", 46.5, 6.6)),
         )
-    )
+    cache.write(previous)
     userRepository.store(
         User(uid = userId, preference = UserPreference(notifyingArtworks = listOf("art-1")))
     )
@@ -306,23 +305,25 @@ class ArtworkNotificationManagerTest {
     val thrown = runCatching { manager.disable("art-1") }.exceptionOrNull()
 
     assertSame(cancellation, thrown)
-    assertTrue(cache.read()?.artworks.isNullOrEmpty())
+    assertEquals(previous, cache.read())
     assertEquals(
         listOf("art-1"),
         userRepository.storedUser(userId)?.preference?.notifyingArtworks,
     )
     coVerify(exactly = 1) { geofenceManager.register(emptyList()) }
+    coVerify(exactly = 1) { geofenceManager.register(previous.artworks) }
   }
 
   @Test
-  fun disable_whenGeofenceRegistrationFails_removesPreferenceAndKeepsDeviceState() = runTest {
+  fun disable_whenGeofenceRegistrationFails_rollsBackWithoutRemovingPreference() = runTest {
     grantNearbyAlertPermissions()
     val initialArtworks =
         listOf(
             NotifyingArtwork("art-1", "Artwork 1", 46.5, 6.6),
             NotifyingArtwork("art-2", "Artwork 2", 46.6, 6.7),
         )
-    cache.write(NotifyingArtworksSnapshot(userId, initialArtworks))
+    val previous = NotifyingArtworksSnapshot(userId, initialArtworks)
+    cache.write(previous)
     userRepository.store(
         User(
             uid = userId,
@@ -335,25 +336,26 @@ class ArtworkNotificationManagerTest {
     val thrown = runCatching { manager.disable("art-1") }.exceptionOrNull()
 
     assertEquals(null, thrown)
-    assertEquals(listOf("art-2"), cache.read()?.artworks?.map { it.id })
+    assertEquals(previous, cache.read())
     assertEquals(
-        listOf("art-2"),
+        listOf("art-1", "art-2"),
         userRepository.storedUser(userId)?.preference?.notifyingArtworks,
     )
     coVerify(exactly = 1) {
       geofenceManager.register(match { it.map(NotifyingArtwork::id) == listOf("art-2") })
     }
+    coVerify(exactly = 1) { geofenceManager.register(previous.artworks) }
   }
 
   @Test
-  fun disable_whenPreferenceRemovalFails_rollsBackDeviceStateAndPropagatesFailure() = runTest {
+  fun disable_whenPreferenceRemovalFails_rollsBackDeviceStateWithoutPropagatingFailure() = runTest {
     grantNearbyAlertPermissions()
-    cache.write(
+    val previous =
         NotifyingArtworksSnapshot(
             userId,
             listOf(NotifyingArtwork("art-1", "Artwork 1", 46.5, 6.6)),
         )
-    )
+    cache.write(previous)
     userRepository.store(
         User(
             uid = userId,
@@ -365,12 +367,14 @@ class ArtworkNotificationManagerTest {
 
     val thrown = runCatching { manager.disable("art-1") }.exceptionOrNull()
 
-    assertEquals(writeFailure, thrown)
+    assertEquals(null, thrown)
     assertEquals(listOf("art-1"), cache.read()?.artworks?.map { it.id })
     assertEquals(
         listOf("art-1"),
         userRepository.storedUser(userId)?.preference?.notifyingArtworks,
     )
+    coVerify(exactly = 1) { geofenceManager.register(emptyList()) }
+    coVerify(exactly = 1) { geofenceManager.register(previous.artworks) }
   }
 
   @Test
