@@ -109,10 +109,7 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
-import kotlin.math.asin
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -459,8 +456,8 @@ fun MapScreen(
         Circle(
             center = LatLng(center.latitude, center.longitude),
             radius = searchRadiusMeters(draftRadiusKm),
-            fillColor = ArtistaColors.Primary.copy(alpha = 0.08f),
-            strokeColor = ArtistaColors.Primary.copy(alpha = 0.45f),
+            fillColor = ArtistaColors.TransparentSearchCircleFill,
+            strokeColor = ArtistaColors.TransparentSearchCircleStroke,
             strokeWidth = circleStrokePx,
             clickable = false, // taps and long-presses fall through to the map
         )
@@ -586,99 +583,6 @@ fun MapScreen(
     )
   }
 }
-
-/**
- * Converts a search radius from kilometers to meters for the map circle.
- *
- * @param radiusKm search radius in kilometers
- * @return search radius in meters
- * @author IJJA3141
- */
-internal fun searchRadiusMeters(radiusKm: Float): Double = radiusKm * 1000.0
-
-/**
- * Computes the smallest geographic bounds containing the search circle.
- *
- * @param center center of the search circle
- * @param radiusKm search radius in kilometers
- * @return geographic bounds containing the full circle
- * @author IJJA3141
- */
-internal fun searchCircleBounds(center: Coordinate, radiusKm: Double): LatLngBounds {
-  val angularRadius = radiusKm * 1000.0 / EARTH_RADIUS_METERS
-  val latitudeRadians = Math.toRadians(center.latitude)
-  val latitudeDeltaDegrees = Math.toDegrees(angularRadius) + BOUNDS_EPSILON_DEGREES
-  val south = (center.latitude - latitudeDeltaDegrees).coerceAtLeast(-90.0)
-  val north = (center.latitude + latitudeDeltaDegrees).coerceAtMost(90.0)
-  val reachesPole = south <= -90.0 || north >= 90.0
-  val longitudeDeltaDegrees =
-      if (reachesPole) {
-        180.0
-      } else {
-        Math.toDegrees(asin(sin(angularRadius) / cos(latitudeRadians))) + BOUNDS_EPSILON_DEGREES
-      }
-  val west =
-      if (reachesPole) -180.0 else normalizeLongitude(center.longitude - longitudeDeltaDegrees)
-  val east =
-      if (reachesPole) 180.0 else normalizeLongitude(center.longitude + longitudeDeltaDegrees)
-  return LatLngBounds(LatLng(south, west), LatLng(north, east))
-}
-
-/**
- * Fits a pending search circle once the map is laid out and loaded, then consumes that request.
- *
- * @param mapLoaded whether Google Maps has finished loading
- * @param mapSize current map dimensions
- * @param pendingSearchAreaFit search-circle fit request, if one is pending
- * @param onFit animates the camera to the provided bounds and padding
- * @param onConsumed consumes the completed request
- * @author IJJA3141
- */
-@Composable
-internal fun SearchAreaFitEffect(
-    mapLoaded: Boolean,
-    mapSize: IntSize,
-    pendingSearchAreaFit: SearchAreaFit?,
-    onFit: suspend (LatLngBounds, Int) -> Unit,
-    onConsumed: (SearchAreaFit) -> Unit,
-) {
-  LaunchedEffect(mapLoaded, mapSize, pendingSearchAreaFit) {
-    val request = pendingSearchAreaFit ?: return@LaunchedEffect
-    if (!mapLoaded || mapSize.width <= 0 || mapSize.height <= 0) return@LaunchedEffect
-
-    val padding =
-        minOf(Dimensions.MAP_ROUTE_CAMERA_PADDING, minOf(mapSize.width, mapSize.height) / 4)
-    try {
-      onFit(searchCircleBounds(request.center, request.radiusKm), padding)
-    } finally {
-      onConsumed(request)
-    }
-  }
-}
-
-/**
- * Creates a camera update for [bounds] and passes it to the camera animation.
- *
- * @param bounds bounds to show in the camera viewport
- * @param padding pixel padding around the bounds
- * @param createCameraUpdate creates the camera update from bounds and padding
- * @param animate animates the camera using the created update
- * @author IJJA3141
- */
-internal suspend fun <CameraUpdate> animateCameraToBounds(
-    bounds: LatLngBounds,
-    padding: Int,
-    createCameraUpdate: (LatLngBounds, Int) -> CameraUpdate,
-    animate: suspend (CameraUpdate) -> Unit,
-) {
-  animate(createCameraUpdate(bounds, padding))
-}
-
-private fun normalizeLongitude(longitude: Double): Double =
-    ((longitude + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
-
-private const val EARTH_RADIUS_METERS = 6_371_008.8
-private const val BOUNDS_EPSILON_DEGREES = 1e-9
 
 /**
  * Displays the search radius and custom search origin controls.

@@ -52,14 +52,6 @@ const val RECALCULATE_COOLDOWN_MS = 15_000L
 data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Float)
 
 /**
- * Asks the map to fit the search circle on screen.
- *
- * @property center center of the search circle
- * @property radiusKm radius of the search circle in kilometers
- */
-data class SearchAreaFit(val center: Coordinate, val radiusKm: Double)
-
-/**
  * Stores the location state displayed by the map.
  *
  * @property userLocation Latest known user location, or null while location is unavailable.

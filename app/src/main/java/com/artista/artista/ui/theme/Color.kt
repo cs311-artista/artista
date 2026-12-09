@@ -126,4 +126,6 @@ internal object ArtistaColors {
   val OverviewAvatarContainerDark = Color(0xFF49454F)
 
   val Transparent = Color.Transparent
+  val TransparentSearchCircleFill = Primary.copy(alpha = 0.08f)
+  val TransparentSearchCircleStroke = Primary.copy(alpha = 0.45f)
 }
