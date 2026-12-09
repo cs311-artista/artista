@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
@@ -114,6 +115,7 @@ object OverviewTestTags {
   const val DISPLAY_MODE_BUTTON = "overview_display_mode_button"
   const val LOADING_INDICATOR = "overview_loading_indicator"
   const val PULL_TO_REFRESH = "overview_pull_to_refresh"
+  const val PULL_TO_REFRESH_HINT = "overview_pull_to_refresh_hint"
 }
 
 /**
@@ -198,48 +200,54 @@ fun OverviewScreen(
   Scaffold(
       modifier = Modifier.fillMaxSize().testTag(OverviewTestTags.SCREEN),
       topBar = {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(
-                        horizontal = Dimensions.overviewSearchBarHorizontalPadding,
-                        vertical = Dimensions.overviewSearchBarVerticalPadding,
-                    ),
-            horizontalArrangement = Arrangement.spacedBy(Dimensions.overviewSearchBarFilterSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-          OverviewSearchBar(
-              onClick = onSearchClick,
-              modifier = Modifier.weight(1f),
-          )
-          // Same container as the artwork cards, so the controls read as distinct shapes on the
-          // screen background instead of blending into it.
-          FilledIconButton(
-              onClick = { filterDialogVisible = true },
+        Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+          Row(
               modifier =
-                  Modifier.size(Dimensions.overviewFilterButtonSize)
-                      .testTag(OverviewTestTags.FILTER_BUTTON),
-              shape = CircleShape,
-              colors =
-                  IconButtonDefaults.filledIconButtonColors(
-                      containerColor = CardDefaults.cardColors().containerColor,
-                      contentColor = MaterialTheme.colorScheme.onSurface,
-                  ),
+                  Modifier.fillMaxWidth()
+                      .padding(
+                          horizontal = Dimensions.overviewSearchBarHorizontalPadding,
+                          vertical = Dimensions.overviewSearchBarVerticalPadding,
+                      ),
+              horizontalArrangement =
+                  Arrangement.spacedBy(Dimensions.overviewSearchBarFilterSpacing),
+              verticalAlignment = Alignment.CenterVertically,
           ) {
-            BadgedBox(
-                badge = {
-                  if (uiState.activeFilter.isActive()) {
-                    Badge(modifier = Modifier.testTag(OverviewTestTags.FILTER_ACTIVE))
-                  }
-                }
+            OverviewSearchBar(
+                onClick = onSearchClick,
+                modifier = Modifier.weight(1f),
+            )
+            // Same container as the artwork cards, so the controls read as distinct shapes on the
+            // screen background instead of blending into it.
+            FilledIconButton(
+                onClick = { filterDialogVisible = true },
+                modifier =
+                    Modifier.size(Dimensions.overviewFilterButtonSize)
+                        .testTag(OverviewTestTags.FILTER_BUTTON),
+                shape = CircleShape,
+                colors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = CardDefaults.cardColors().containerColor,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
             ) {
-              Icon(
-                  imageVector = Icons.Outlined.FilterList,
-                  contentDescription = stringResource(R.string.artwork_filter_open),
-                  tint = MaterialTheme.colorScheme.onSurface,
-              )
+              BadgedBox(
+                  badge = {
+                    if (uiState.activeFilter.isActive()) {
+                      Badge(modifier = Modifier.testTag(OverviewTestTags.FILTER_ACTIVE))
+                    }
+                  }
+              ) {
+                Icon(
+                    imageVector = Icons.Outlined.FilterList,
+                    contentDescription = stringResource(R.string.artwork_filter_open),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+              }
             }
+          }
+          // The first load cannot be pulled, so the hint only shows once it is over.
+          if (!uiState.isLoading) {
+            PullToRefreshHint(modifier = Modifier.align(Alignment.CenterHorizontally))
           }
         }
       },
@@ -323,6 +331,37 @@ fun OverviewScreen(
         }
       }
     }
+  }
+}
+
+/**
+ * Tells the user that the overview can be pulled down to refresh it.
+ *
+ * @param modifier modifier applied to the hint
+ * @author krfpn
+ */
+@Composable
+private fun PullToRefreshHint(modifier: Modifier = Modifier) {
+  Row(
+      modifier =
+          modifier
+              .padding(bottom = Dimensions.overviewRefreshHintBottomPadding)
+              .testTag(OverviewTestTags.PULL_TO_REFRESH_HINT),
+      horizontalArrangement = Arrangement.spacedBy(Dimensions.overviewRefreshHintIconSpacing),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    // Decorative: the text next to it already says the same.
+    Icon(
+        imageVector = Icons.Outlined.ArrowDownward,
+        contentDescription = null,
+        modifier = Modifier.size(Dimensions.overviewRefreshHintIconSize),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        text = stringResource(R.string.overview_pull_to_refresh_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
   }
 }
 

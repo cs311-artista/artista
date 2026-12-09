@@ -1,14 +1,18 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.overview
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.SingletonImageLoader
+import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
@@ -40,6 +44,8 @@ import org.robolectric.RobolectricTestRunner
 class OverviewScreenRefreshTest {
 
   @get:Rule val composeTestRule = createComposeRule()
+
+  private val context = ApplicationProvider.getApplicationContext<Context>()
 
   @Before
   fun setup() {
@@ -125,7 +131,8 @@ class OverviewScreenRefreshTest {
   }
 
   /**
-   * Checks that the screen cannot be pulled while the first load shows its spinner.
+   * Checks that the screen cannot be pulled, and shows no hint, while the first load shows its
+   * spinner.
    *
    * @author krfpn
    */
@@ -136,6 +143,22 @@ class OverviewScreenRefreshTest {
 
     composeTestRule.onNodeWithTag(OverviewTestTags.LOADING_INDICATOR).assertIsDisplayed()
     composeTestRule.onNodeWithTag(OverviewTestTags.PULL_TO_REFRESH).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(OverviewTestTags.PULL_TO_REFRESH_HINT).assertDoesNotExist()
+  }
+
+  /**
+   * Checks that the hint telling the user to pull down to refresh shows once the screen is loaded.
+   *
+   * @author krfpn
+   */
+  @Test
+  fun overviewScreen_afterFirstLoad_showsPullToRefreshHint() {
+    setOverview(overviewViewModel(CountingNearbyRepository { listOf(ARTWORK) }))
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.PULL_TO_REFRESH_HINT).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithText(context.getString(R.string.overview_pull_to_refresh_hint))
+        .assertIsDisplayed()
   }
 
   private fun setOverview(viewModel: OverviewViewModel) {
