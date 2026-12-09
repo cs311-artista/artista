@@ -7,7 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.error.AppException
-import com.artista.artista.model.friends.FriendRepository
+import com.artista.artista.model.friend.FriendRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserRepository

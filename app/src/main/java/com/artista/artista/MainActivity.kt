@@ -48,8 +48,8 @@ import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.artwork.createArtworkImageLoader
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthRepositoryProvider
-import com.artista.artista.model.friends.FriendRepository
-import com.artista.artista.model.friends.FriendRepositoryProvider
+import com.artista.artista.model.friend.FriendRepository
+import com.artista.artista.model.friend.FriendRepositoryProvider
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.AddressRepository

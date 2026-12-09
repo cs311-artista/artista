@@ -25,8 +25,8 @@ import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
-import com.artista.artista.model.friends.FriendRepository
-import com.artista.artista.model.friends.FriendRepositoryLocal
+import com.artista.artista.model.friend.FriendRepository
+import com.artista.artista.model.friend.FriendRepositoryLocal
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.User

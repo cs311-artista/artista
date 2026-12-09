@@ -37,7 +37,7 @@ import com.artista.artista.R
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
-import com.artista.artista.model.friends.FriendRepositoryLocal
+import com.artista.artista.model.friend.FriendRepositoryLocal
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
