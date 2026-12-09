@@ -99,6 +99,15 @@ class ArtworkFilterTest {
     )
   }
 
+  @Test
+  fun suggestions_ignoresAccentsInBothDirections() {
+    val options = listOf("Crédit Museum", "Louvre")
+
+    assertEquals(listOf("Crédit Museum"), suggestions("cre", options, emptySet()))
+    assertEquals(listOf("Crédit Museum"), suggestions("CRÉD", options, emptySet()))
+    assertEquals(listOf("Louvre"), suggestions("lóuvre", options, emptySet()))
+  }
+
   private companion object {
     val artworks =
         listOf(
