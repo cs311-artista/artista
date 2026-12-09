@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.artista.artista.R
 import com.artista.artista.model.artwork.Artwork
+import com.artista.artista.ui.theme.ArtistaColors
 import com.artista.artista.ui.theme.Dimensions
 import com.artista.artista.ui.theme.OverviewPalette
 
@@ -219,8 +220,8 @@ private fun ArtworkListCardHeader(artwork: Artwork, isArtistSaved: Boolean) {
         text = artwork.artist?.name ?: stringResource(R.string.artwork_unknown_artist),
         style = MaterialTheme.typography.headlineSmall,
         color =
-            if (isArtistSaved && artwork.artist != null) MaterialTheme.colorScheme.primary
-            else OverviewPalette.content,
+            if (isArtistSaved && artwork.artist != null) ArtistaColors.InversePrimary
+            else ArtistaColors.OnArtworkTile,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag(ArtworkListCardTestTags.artist(artwork)),

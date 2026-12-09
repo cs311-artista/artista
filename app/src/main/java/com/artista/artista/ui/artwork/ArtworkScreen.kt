@@ -342,7 +342,7 @@ fun ArtworkScreen(
             value = artwork.artist?.name,
             unavailableText = stringResource(R.string.artwork_no_artist),
             trailingContent =
-                if (artwork.artist != null && uiState.isArtistAuthenticated) {
+                if (artwork.artist != null && uiState.isSignedIn) {
                   {
                     IconButton(
                         onClick = artworkScreenViewModel::toggleSaveArtist,

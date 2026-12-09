@@ -219,7 +219,7 @@ class ArtworkScreenViewModelTest {
 
     authRepository.setAuthState(FakeAuthUser(secondUserId))
     runCurrent()
-    assertTrue(viewModel.uiState.value.isArtistAuthenticated)
+    assertTrue(viewModel.uiState.value.isSignedIn)
     assertFalse(viewModel.uiState.value.isArtistSaved)
 
     updateResult.completeExceptionally(AppException.Network())
@@ -241,7 +241,7 @@ class ArtworkScreenViewModelTest {
 
     viewModel.toggleSaveArtist()
 
-    assertFalse(viewModel.uiState.value.isArtistAuthenticated)
+    assertFalse(viewModel.uiState.value.isSignedIn)
     assertFalse(viewModel.uiState.value.isArtistSaved)
     assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
     assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
@@ -266,7 +266,7 @@ class ArtworkScreenViewModelTest {
         )
     advanceUntilIdle()
 
-    assertTrue(viewModel.uiState.value.isArtistAuthenticated)
+    assertTrue(viewModel.uiState.value.isSignedIn)
     assertTrue(viewModel.uiState.value.isArtistPreferencesLoading)
     val readsBeforeToggle = profileReadCount
     viewModel.toggleSaveArtist()
@@ -298,7 +298,7 @@ class ArtworkScreenViewModelTest {
         )
     advanceUntilIdle()
 
-    assertTrue(viewModel.uiState.value.isArtistAuthenticated)
+    assertTrue(viewModel.uiState.value.isSignedIn)
     assertTrue(viewModel.uiState.value.hasArtistPreferencesLoadFailed)
     val readsBeforeToggle = profileReadCount
     viewModel.toggleSaveArtist()
@@ -326,7 +326,7 @@ class ArtworkScreenViewModelTest {
         )
     advanceUntilIdle()
 
-    assertTrue(viewModel.uiState.value.isArtistAuthenticated)
+    assertTrue(viewModel.uiState.value.isSignedIn)
     assertEquals(null, viewModel.uiState.value.artwork?.artist)
     viewModel.toggleSaveArtist()
 

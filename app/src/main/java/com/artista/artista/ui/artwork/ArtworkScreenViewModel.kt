@@ -118,7 +118,7 @@ internal fun distanceStateOf(meters: Double): ArtworkDistanceState =
  * @property distanceState state of the distance from the user to the artwork
  * @property isArtistSaved true if the current user has saved the artwork's artist
  * @property isArtistSaveInProgress true while an artist preference change is being persisted
- * @property isArtistAuthenticated whether a user is signed in to save the artist
+ * @property isSignedIn whether a user is signed in
  * @property isArtistPreferencesLoading whether saved artist preferences are being loaded
  * @property hasArtistPreferencesLoadFailed whether loading saved artist preferences failed
  * @property savedArtistIds artist identifiers saved by the current user
@@ -135,7 +135,7 @@ data class ArtworkScreenUIState(
     val addressState: ArtworkAddressState = ArtworkAddressState.NoLocation,
     val distanceState: ArtworkDistanceState = ArtworkDistanceState.NoLocation,
     val isArtistSaveInProgress: Boolean = false,
-    val isArtistAuthenticated: Boolean = false,
+    val isSignedIn: Boolean = false,
     val isArtistPreferencesLoading: Boolean = false,
     val hasArtistPreferencesLoadFailed: Boolean = false,
     val savedArtistIds: Set<ArtistId> = emptySet(),
@@ -528,7 +528,7 @@ class ArtworkScreenViewModel(
     _uiState.update {
       it.copy(
           savedArtistIds = emptySet(),
-          isArtistAuthenticated = uid != null,
+          isSignedIn = uid != null,
           isArtistPreferencesLoading = uid != null,
           hasArtistPreferencesLoadFailed = false,
       )
