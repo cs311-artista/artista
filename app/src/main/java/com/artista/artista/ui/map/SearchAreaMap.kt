@@ -90,18 +90,18 @@ internal fun SearchAreaFitEffect(
         minOf(Dimensions.MAP_ROUTE_CAMERA_PADDING, minOf(mapSize.width, mapSize.height) / 4)
 
     launchCatching(
-        tag = TAG,
-        onError = {
-          // As for [CameraAnimation.kt]'s [CameraPositionState.animateOrMoveTo]
-          // The animation was interrupted (typically the user grabbed the map) or is unavailable.
-          // Or the camera movement is illegal
-          // Nothing to do about it.
-        },
-    ) {
-      onFit(searchCircleBounds(request.center, request.radiusKm), padding)
-    }
-
-    onConsumed(request)
+            tag = TAG,
+            onError = {
+              // As for [CameraAnimation.kt]'s [CameraPositionState.animateOrMoveTo]
+              // The animation was interrupted (typically the user grabbed the map) or is
+              // unavailable.
+              // Or the camera movement is illegal
+              // Nothing to do about it.
+            },
+        ) {
+          onFit(searchCircleBounds(request.center, request.radiusKm), padding)
+        }
+        .invokeOnCompletion { onConsumed(request) }
   }
 }
 
