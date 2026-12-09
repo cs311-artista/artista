@@ -5,6 +5,7 @@ package com.artista.artista.ui.navigation
 
 import android.net.Uri
 import androidx.navigation.NavHostController
+import androidx.navigation.navOptions
 import com.artista.artista.model.error.AppException
 
 /**
@@ -148,7 +149,7 @@ open class NavigationActions(private val navController: NavHostController) {
   open fun navigateToDeepLink(uri: Uri): Boolean {
     if (!navController.graph.hasDeepLink(uri)) return false
     try {
-      navController.navigate(uri) { launchSingleTop = true }
+      navController.navigate(uri, navOptions { launchSingleTop = true })
     } catch (e: IllegalArgumentException) {
       throw AppException.InvalidData(message = "Deeplink URI not valid", cause = e)
     }

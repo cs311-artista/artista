@@ -1,13 +1,21 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.navigation
 
+import android.content.Context
+import android.net.Uri
 import androidx.navigation.NavHostController
+import androidx.navigation.NavOptions
 import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
+import androidx.navigation.navDeepLink
+import com.artista.artista.model.error.AppException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +74,54 @@ class NavigationActionsTest {
     assertEquals(Screen.Map.route, actions.currentRoute())
   }
 
+  /** Verifies that a matching artwork URI opens its destination with the artwork identifier. */
+  @Test
+  fun navigateToDeepLink_withMatchingArtworkUri_navigatesToArtwork() {
+    val controller = newControllerWithGraph()
+    val actions = NavigationActions(controller)
+    val artworkId = "artwork-123"
+
+    val navigated = actions.navigateToDeepLink(Screen.ArtworkDetails.createDeepLinkUri(artworkId))
+
+    assertTrue(navigated)
+    assertEquals(Screen.ArtworkDetails.route, actions.currentRoute())
+    assertEquals(
+        artworkId,
+        controller.currentBackStackEntry?.arguments?.getString("artworkId"),
+    )
+  }
+
+  /** Verifies that an unmatched URI is ignored without changing the current destination. */
+  @Test
+  fun navigateToDeepLink_withUnmatchedUri_returnsFalseWithoutNavigating() {
+    val controller = newControllerWithGraph()
+    val actions = NavigationActions(controller)
+
+    val navigated = actions.navigateToDeepLink(Uri.parse("artista://unknown/artwork-123"))
+
+    assertFalse(navigated)
+    assertEquals(Screen.Overview.route, actions.currentRoute())
+  }
+
+  /** Verifies that navigation failures are wrapped as invalid deep-link data. */
+  @Test
+  fun navigateToDeepLink_whenNavigationThrows_wrapsFailureAsInvalidData() {
+    val failure = IllegalArgumentException("Navigation failed")
+    val controller =
+        newControllerWithGraph(
+            ThrowingNavHostController(RuntimeEnvironment.getApplication(), failure),
+        )
+
+    val exception =
+        assertThrows(AppException.InvalidData::class.java) {
+          NavigationActions(controller)
+              .navigateToDeepLink(Screen.ArtworkDetails.createDeepLinkUri("artwork-123"))
+        }
+
+    assertEquals("Deeplink URI not valid", exception.message)
+    assertSame(failure, exception.cause)
+  }
+
   /** Verifies that navigating back returns from a secondary screen to its previous route. */
   @Test
   fun goBack_returnsToPreviousRoute() {
@@ -111,9 +167,9 @@ class NavigationActionsTest {
     return NavHostController(RuntimeEnvironment.getApplication())
   }
 
-  private fun newControllerWithGraph(): NavHostController {
-    val controller = newController()
-
+  private fun newControllerWithGraph(
+      controller: NavHostController = newController(),
+  ): NavHostController {
     controller.navigatorProvider.addNavigator(ComposeNavigator())
     controller.graph =
         controller.createGraph(startDestination = Screen.Overview.route) {
@@ -121,8 +177,22 @@ class NavigationActionsTest {
           composable(Screen.Map.route) {}
           composable(Screen.Profile.route) {}
           composable(Screen.Search.route) {}
+          composable(
+              Screen.ArtworkDetails.route,
+              deepLinks =
+                  listOf(navDeepLink { uriPattern = Screen.ArtworkDetails.DEEP_LINK_URI_PATTERN }),
+          ) {}
         }
 
     return controller
+  }
+
+  private class ThrowingNavHostController(
+      context: Context,
+      private val failure: IllegalArgumentException,
+  ) : NavHostController(context) {
+    override fun navigate(deepLink: Uri, navOptions: NavOptions?) {
+      throw failure
+    }
   }
 }
