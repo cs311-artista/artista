@@ -131,7 +131,7 @@ data class ArtworkScreenUIState(
     val distanceState: ArtworkDistanceState = ArtworkDistanceState.NoLocation,
 )
 
-private fun ArtworkScreenUIState.isToggleInProgress(): Boolean =
+internal fun ArtworkScreenUIState.isToggleInProgress(): Boolean =
     isSaveInProgress || isNotificationRegistrationInProgress
 
 /**

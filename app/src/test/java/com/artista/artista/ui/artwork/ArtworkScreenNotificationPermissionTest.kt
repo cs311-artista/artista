@@ -4,7 +4,11 @@ package com.artista.artista.ui.artwork
 import android.Manifest
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -20,6 +24,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Before
@@ -141,5 +146,95 @@ class ArtworkScreenNotificationPermissionTest {
     coVerify(exactly = 1) { notificationManager.disable(artwork.uid) }
     coVerify(exactly = 0) { notificationManager.ensureCanEnable(artwork.uid) }
     coVerify(exactly = 0) { notificationManager.enable(artwork) }
+  }
+
+  @Test
+  fun notificationBell_isDisplayedWhenArtworkHasLocation() {
+    val locatedArtwork =
+        artwork(location = Location(latitude = 46.5, longitude = 6.6, name = "Museum"))
+    val locatedViewModel = createViewModel(locatedArtwork, mockNotificationManager())
+    setScreen(locatedViewModel)
+
+    composeRule.onAllNodesWithTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL).assertCountEquals(1)
+  }
+
+  @Test
+  fun notificationBell_isAbsentWhenArtworkHasNoLocation() {
+    val artworkWithoutLocation = artwork(location = null)
+    val unlocatedViewModel = createViewModel(artworkWithoutLocation, mockNotificationManager())
+    setScreen(unlocatedViewModel)
+
+    composeRule.onAllNodesWithTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL).assertCountEquals(0)
+  }
+
+  @Test
+  fun notificationBell_isEnabledWhenIdleAndDisabledWhileRegistrationIsInProgress() {
+    val artwork = artwork(location = Location(latitude = 46.5, longitude = 6.6, name = "Museum"))
+    val notificationManager = mockNotificationManager()
+    val canEnable = CompletableDeferred<Unit>()
+    coEvery { notificationManager.ensureCanEnable(artwork.uid) } coAnswers { canEnable.await() }
+    coEvery { notificationManager.enable(artwork) } just Runs
+    val viewModel = createViewModel(artwork, notificationManager)
+    setScreen(viewModel)
+    val notificationBell = composeRule.onNodeWithTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL)
+
+    notificationBell.assertIsEnabled()
+    composeRule.runOnIdle { viewModel.toggleNotification() }
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      viewModel.uiState.value.isNotificationRegistrationInProgress
+    }
+    notificationBell.assertIsNotEnabled()
+
+    canEnable.complete(Unit)
+    composeRule.waitUntil(timeoutMillis = 5_000) {
+      !viewModel.uiState.value.isNotificationRegistrationInProgress
+    }
+    notificationBell.assertIsEnabled()
+  }
+
+  private fun artwork(location: Location?) =
+      Artwork(
+          uid = "artwork-1",
+          name = "Test Artwork",
+          artist = null,
+          description = null,
+          conceptionDate = null,
+          museum = null,
+          location = location,
+          dimension = null,
+      )
+
+  private fun mockNotificationManager(): ArtworkNotificationManager =
+      mockk<ArtworkNotificationManager>().also {
+        every { it.notifyingArtworkIds } returns emptyFlow()
+      }
+
+  private fun createViewModel(
+      artwork: Artwork,
+      notificationManager: ArtworkNotificationManager,
+  ): ArtworkScreenViewModel {
+    val artworkRepository =
+        ArtworkRepositoryLocal().apply { putArtworkInRepositoryUnsavedSection(artwork) }
+    return ArtworkScreenViewModel(
+        artwork.uid,
+        artworkRepository,
+        artworkRepository,
+        FakeAddressRepository(),
+        FakeLocationProvider(),
+        notificationManager,
+    )
+  }
+
+  private fun setScreen(viewModel: ArtworkScreenViewModel) {
+    composeRule.setContent {
+      MaterialTheme {
+        ArtworkScreen(
+            artworkScreenViewModel = viewModel,
+            onBackClick = {},
+            onShowOnMapClick = {},
+        )
+      }
+    }
+    composeRule.waitUntil(timeoutMillis = 5_000) { viewModel.uiState.value.artwork != null }
   }
 }

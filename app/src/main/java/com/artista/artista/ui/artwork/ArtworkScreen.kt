@@ -216,28 +216,30 @@ fun ArtworkScreen(
             },
             actions = {
               if (!hasLoadFailed) {
-                IconButton(
-                    onClick = {
-                      if (isNotificationActive) {
-                        artworkScreenViewModel.toggleNotification()
-                      } else {
-                        notificationEnablePending = true
-                        requestingNearbyAlertPermissions = true
-                        permissionRequestKey++
-                      }
-                    },
-                    enabled = !uiState.isNotificationRegistrationInProgress,
-                    modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL),
-                ) {
-                  Icon(
-                      imageVector =
-                          if (isNotificationActive) Icons.Filled.NotificationsActive
-                          else Icons.Outlined.Notifications,
-                      contentDescription = stringResource(R.string.artwork_notification_bell),
-                      tint =
-                          if (isNotificationActive) MaterialTheme.colorScheme.primary
-                          else MaterialTheme.colorScheme.onSurface,
-                  )
+                if (artwork?.location != null) {
+                  IconButton(
+                      onClick = {
+                        if (isNotificationActive) {
+                          artworkScreenViewModel.toggleNotification()
+                        } else {
+                          notificationEnablePending = true
+                          requestingNearbyAlertPermissions = true
+                          permissionRequestKey++
+                        }
+                      },
+                      enabled = !uiState.isToggleInProgress(),
+                      modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL),
+                  ) {
+                    Icon(
+                        imageVector =
+                            if (isNotificationActive) Icons.Filled.NotificationsActive
+                            else Icons.Outlined.Notifications,
+                        contentDescription = stringResource(R.string.artwork_notification_bell),
+                        tint =
+                            if (isNotificationActive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                    )
+                  }
                 }
                 IconButton(
                     onClick = { artworkScreenViewModel.toggleSaveArtwork() },
