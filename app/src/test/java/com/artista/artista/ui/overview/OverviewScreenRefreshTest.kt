@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.platform.app.InstrumentationRegistry
 import coil3.SingletonImageLoader
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
@@ -25,7 +24,6 @@ import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.user.FakeUserRepository
-import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,14 +48,7 @@ class OverviewScreenRefreshTest {
 
   @Before
   fun setup() {
-    val instrumentation = InstrumentationRegistry.getInstrumentation()
-    instrumentation.uiAutomation.adoptShellPermissionIdentity()
-    USER_LOCATION_PERMISSIONS.forEach { permission ->
-      instrumentation.uiAutomation.grantRuntimePermission(
-          instrumentation.targetContext.packageName,
-          permission,
-      )
-    }
+    grantLocationPermissions()
   }
 
   /** The artworks load their images, so the image loader they create must not leak into others. */
