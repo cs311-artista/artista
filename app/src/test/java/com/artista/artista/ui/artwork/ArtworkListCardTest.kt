@@ -18,7 +18,7 @@ import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.map.Location
-import com.artista.artista.ui.theme.OverviewPalette
+import com.artista.artista.ui.theme.ArtistaColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -77,7 +77,7 @@ class ArtworkListCardTest {
     var primaryColor = androidx.compose.ui.graphics.Color.Unspecified
     composeTestRule.setContent {
       MaterialTheme {
-        primaryColor = MaterialTheme.colorScheme.primary
+        primaryColor = ArtistaColors.InversePrimary
         ArtworkListCard(
             artwork = artwork,
             isSaved = false,
@@ -103,7 +103,7 @@ class ArtworkListCardTest {
     var defaultColor = androidx.compose.ui.graphics.Color.Unspecified
     composeTestRule.setContent {
       MaterialTheme {
-        defaultColor = OverviewPalette.content
+        defaultColor = ArtistaColors.OnArtworkTile
         ArtworkListCard(
             artwork = artwork,
             isSaved = false,

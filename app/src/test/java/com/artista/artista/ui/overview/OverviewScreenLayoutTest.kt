@@ -120,7 +120,7 @@ class OverviewScreenLayoutTest {
         .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(textLayouts) }
 
     assertEquals(
-        ArtistaColors.Primary,
+        ArtistaColors.InversePrimary,
         textLayouts.single().layoutInput.style.color,
     )
   }
