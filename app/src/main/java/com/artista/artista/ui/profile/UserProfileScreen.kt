@@ -442,7 +442,8 @@ private fun ProfileBanner(photoUrl: String?, onEditPhotoClick: () -> Unit) {
  * @param trailingIcon Icon drawn at the end of the row, a chevron by default.
  * @param trailingContentDescription Description of [trailingIcon], or null when the title already
  *   names it.
- * @param trailingModifier Modifier applied to [trailingIcon], used to tag it for the tests.
+ * @param trailingTestTag Tag identifying [trailingIcon] in the UI tests, or null to leave it
+ *   untagged.
  */
 @Composable
 private fun ProfileOptionCard(
@@ -453,7 +454,7 @@ private fun ProfileOptionCard(
     onClick: (() -> Unit)? = null,
     trailingIcon: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
     trailingContentDescription: String? = null,
-    trailingModifier: Modifier = Modifier,
+    trailingTestTag: String? = null,
 ) {
   val content: @Composable () -> Unit = {
     ProfileOptionCardContent(
@@ -462,7 +463,7 @@ private fun ProfileOptionCard(
         icon = icon,
         trailingIcon = trailingIcon,
         trailingContentDescription = trailingContentDescription,
-        trailingModifier = trailingModifier,
+        trailingTestTag = trailingTestTag,
     )
   }
   // Surface has no overload with a nullable onClick, and a clickable modifier would draw its
@@ -493,7 +494,8 @@ private fun ProfileOptionCard(
  * @param icon Icon shown in a grey box before the texts, or null to show none.
  * @param trailingIcon Icon drawn at the end of the row.
  * @param trailingContentDescription Description of [trailingIcon], or null when the title names it.
- * @param trailingModifier Modifier applied to [trailingIcon].
+ * @param trailingTestTag Tag identifying [trailingIcon] in the UI tests, or null to leave it
+ *   untagged.
  */
 @Composable
 private fun ProfileOptionCardContent(
@@ -502,7 +504,7 @@ private fun ProfileOptionCardContent(
     icon: ImageVector?,
     trailingIcon: ImageVector,
     trailingContentDescription: String?,
-    trailingModifier: Modifier,
+    trailingTestTag: String?,
 ) {
   Row(
       modifier =
@@ -552,7 +554,8 @@ private fun ProfileOptionCardContent(
     Icon(
         imageVector = trailingIcon,
         contentDescription = trailingContentDescription,
-        modifier = trailingModifier,
+        // The tree stays untagged unless a test asked for the icon: a decorative icon needs no tag.
+        modifier = if (trailingTestTag == null) Modifier else Modifier.testTag(trailingTestTag),
         tint = MaterialTheme.colorScheme.onSurface,
     )
   }
@@ -638,10 +641,8 @@ private fun ChangePhotoSheet(
             trailingContentDescription =
                 if (isProviderCurrent) stringResource(R.string.profile_change_photo_current)
                 else null,
-            trailingModifier =
-                if (isProviderCurrent)
-                    Modifier.testTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_CURRENT)
-                else Modifier,
+            trailingTestTag =
+                if (isProviderCurrent) UserProfileTestTags.CHANGE_PHOTO_GOOGLE_CURRENT else null,
             modifier = Modifier.testTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION),
         )
       }
