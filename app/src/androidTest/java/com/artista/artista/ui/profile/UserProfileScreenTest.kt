@@ -401,6 +401,26 @@ class UserProfileScreenTest {
         .assert(hasAnyDescendant(hasTestTag(UserProfileTestTags.CARD_TRAILING_ICON)))
   }
 
+  /**
+   * Verifies that the available Google card draws no chevron either.
+   *
+   * Tapping it writes the photo instead of opening a screen, so the chevron would promise a
+   * navigation that never happens; the check mark still marks it once it is the picture.
+   */
+  @Test
+  fun googleCard_withAProviderPicture_drawsNoChevron() {
+    setProfileContentWithPicture(
+        stored = userWithPicture(null),
+        providerPhotoUrl = TEST_PICTURE_URL,
+    )
+
+    openChangePhotoSheet()
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION, useUnmergedTree = true)
+        .assert(!hasAnyDescendant(hasTestTag(UserProfileTestTags.CARD_TRAILING_ICON)))
+  }
+
   /** Verifies that the Google source is marked when it already is the picture. */
   @Test
   fun googleCard_whenItIsThePicture_isMarkedCurrent() {

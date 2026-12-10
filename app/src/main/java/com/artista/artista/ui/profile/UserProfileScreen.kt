@@ -635,9 +635,9 @@ private fun ChangePhotoSheet(
             subtitle = stringResource(R.string.profile_change_photo_google_subtitle),
             // Already the picture: the card stays clickable, but there is nothing to write.
             onClick = if (isProviderCurrent) ({}) else onProviderPictureClick,
-            trailingIcon =
-                if (isProviderCurrent) Icons.Filled.CheckCircle
-                else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            // Tapping this card writes the photo, it never opens another screen, so it draws no
+            // chevron in either state; the check mark is the only icon it can show.
+            trailingIcon = if (isProviderCurrent) Icons.Filled.CheckCircle else null,
             trailingContentDescription =
                 if (isProviderCurrent) stringResource(R.string.profile_change_photo_current)
                 else null,
