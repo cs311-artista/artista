@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.location
 
@@ -37,6 +39,13 @@ class UserLocationProvider(private val locationClient: FusedLocationProviderClie
   /**
    * Returns the user's current location.
    *
+   * The fix is requested with balanced power accuracy rather than the highest one, because every
+   * caller uses it to decide what is near the user - the nearby artworks, a search area, a
+   * distance, the first position of the map - and a coarse fix is enough for all of them. Asking
+   * for a satellite fix makes those screens wait up to the whole acquisition timeout on a first
+   * start, while the balanced provider usually answers from Wi-Fi or the mobile network within a
+   * second. Continuous navigation keeps the high accuracy, see [locationUpdates].
+   *
    * @return the user's current location
    * @throws [AppException.UserLocationError] if the location is unavailable
    * @throws [AppException.PermissionsError] if the user has not granted the necessary permissions
@@ -47,7 +56,7 @@ class UserLocationProvider(private val locationClient: FusedLocationProviderClie
     try {
       val request =
           CurrentLocationRequest.Builder()
-              .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+              .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
               .setDurationMillis(LOCATION_ACQUISITION_TIMEOUT)
               .setMaxUpdateAgeMillis(LOCATION_CACHE_MAX_AGE)
               .build()
