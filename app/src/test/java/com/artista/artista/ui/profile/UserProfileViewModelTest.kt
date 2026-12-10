@@ -229,8 +229,8 @@ class UserProfileViewModelTest {
 
     viewModel.useProviderPicture()
     mainDispatcherRule.testDispatcher.scheduler.runCurrent()
-    // A profile read finishing now puts the old picture back, as loadProfile does when the write
-    // has not landed yet. Without the in-flight guard this second pick would start another write.
+    // A profile read finishing now leaves the picture of the write alone; without the in-flight
+    // guard this second pick would start another write.
     viewModel.setUser(
         userNamed("Alice")
             .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
@@ -239,6 +239,32 @@ class UserProfileViewModelTest {
     runPendingCoroutines()
 
     assertEquals(1, userRepository.writeCount)
+  }
+
+  /**
+   * Checks that a profile read landing during a provider write leaves the written picture alone.
+   *
+   * The sign-in load goes through the same method, so a read that started before the write and
+   * finishes after it would otherwise undo a save that succeeded.
+   */
+  @Test
+  fun setUser_whileAProviderWriteRuns_keepsTheSavedPicture() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    viewModel.setUser(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, viewModel.uiState.value.photoSource)
   }
 
   /** Checks that a refresh finishing after the session moved on shows nothing of the old user. */
@@ -253,6 +279,31 @@ class UserProfileViewModelTest {
     runPendingCoroutines()
 
     assertNull(viewModel.uiState.value.photoUrl)
+  }
+
+  /**
+   * Checks that a refresh which started before a provider write cannot undo it by finishing last.
+   *
+   * The stored picture is what the read sees; displaying it after the write would leave the banner
+   * and the sheet on a choice the store no longer holds.
+   */
+  @Test
+  fun refreshPicture_whenItFinishesAfterAProviderWrite_keepsTheSavedPicture() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.readDelays[UID] = 1_000
+
+    viewModel.refreshPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    viewModel.useProviderPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, viewModel.uiState.value.photoSource)
+    assertNull(viewModel.uiState.value.errorMessageResId)
   }
 
   /** Checks that the provider picture cannot be picked when the account reports none. */

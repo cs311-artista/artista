@@ -168,6 +168,10 @@ class UserProfileViewModel(
   // is still running, and so the sheet can tell a write in flight from an idle screen.
   private var pictureJob: Job? = null
 
+  // A picture read of its own, so that a write can stop it and so that two refreshes cannot both
+  // land, the older one last.
+  private var refreshJob: Job? = null
+
   // A rename replaced while still running was never saved, so a failed rename goes back to this
   // name and not to the one displayed just before it.
   private var lastSavedUsername: String? = null
@@ -363,16 +367,23 @@ class UserProfileViewModel(
   fun setUser(user: User) {
     // copy() keeps the other state fields instead of resetting them to their defaults.
     _uiState.update { state ->
+      // A write in flight owns the picture: the profile this user comes from may have been read
+      // before the write landed, and its picture is the one the write is replacing.
+      val pictureIsBeingWritten = pictureJob?.isActive == true
       state.copy(
           // A blank name carries no information: no displayed name means the placeholder is shown
           // instead.
           username = user.userName?.takeIf { it.isNotBlank() },
           // A blank link names no picture, so it counts as no picture, as a blank name counts as no
           // name. A blank link would otherwise be requested over the network and fail.
-          photoUrl = user.photoUrl?.takeIf { it.isNotBlank() },
+          photoUrl =
+              if (pictureIsBeingWritten) state.photoUrl
+              else user.photoUrl?.takeIf { it.isNotBlank() },
           friendCode = user.uid,
           // No picture means no owner: nothing for the sheet to mark as the current choice.
-          photoSource = if (user.photoUrl.isNullOrBlank()) null else user.photoSource,
+          photoSource =
+              if (pictureIsBeingWritten) state.photoSource
+              else if (user.photoUrl.isNullOrBlank()) null else user.photoSource,
       )
     }
   }
@@ -461,6 +472,8 @@ class UserProfileViewModel(
     if (pictureJob?.isActive == true) return
     val previous = _uiState.value
     if (previous.photoSource == PhotoSource.PROVIDER && previous.photoUrl == providerUrl) return
+    // A read still running would put the stored picture back when it finishes, undoing the write.
+    refreshJob?.cancel()
     // Displayed before it is saved, so the picture reacts at once.
     _uiState.update { it.copy(photoUrl = providerUrl, photoSource = PhotoSource.PROVIDER) }
     pictureJob =
@@ -502,16 +515,29 @@ class UserProfileViewModel(
    */
   fun refreshPicture() {
     val uid = signedInUid ?: return
-    viewModelScope.launchCatching(tag = TAG, onError = {}) {
-      val user = findUser(uid) ?: return@launchCatching
-      val pictureUrl = user.photoUrl?.takeIf { it.isNotBlank() }
-      val source = if (pictureUrl == null) null else user.photoSource
-      // Ignored when the session moved on while the read was in flight, so the next user never
-      // inherits the picture of the previous one.
-      _uiState.update { state ->
-        if (signedInUid == uid) state.copy(photoUrl = pictureUrl, photoSource = source) else state
-      }
-    }
+    // The answer of an earlier refresh is older than the one asked for now, so it is stopped rather
+    // than raced.
+    refreshJob?.cancel()
+    refreshJob =
+        viewModelScope.launchCatching(tag = TAG, onError = {}) {
+          val user = findUser(uid) ?: return@launchCatching
+          // A read the write stopped may still return, as a real backend read is not interrupted:
+          // the
+          // picture it holds is the one the write is replacing, so its answer is dropped.
+          currentCoroutineContext().ensureActive()
+          val pictureUrl = user.photoUrl?.takeIf { it.isNotBlank() }
+          val source = if (pictureUrl == null) null else user.photoSource
+          // Ignored when the session moved on while the read was in flight, so the next user never
+          // inherits the picture of the previous one, and while a write runs, where the answer is
+          // the picture that write is about to replace.
+          _uiState.update { state ->
+            if (signedInUid == uid && pictureJob?.isActive != true) {
+              state.copy(photoUrl = pictureUrl, photoSource = source)
+            } else {
+              state
+            }
+          }
+        }
   }
 
   /**
