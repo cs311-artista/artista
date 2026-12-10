@@ -1115,6 +1115,9 @@ class MapViewModelTest {
     val repository = primaryRouteRepository()
     val viewModel = createRouteViewModel(provider, repository)
     startOffRoute(viewModel, provider)
+    // Positions among the calls blocked from here on, in the order they are made.
+    val recalculationCall = 0
+    val newRouteCall = 1
     repository.blockCalls = true
     viewModel.recalculateRoute()
     runCurrent()
@@ -1123,9 +1126,10 @@ class MapViewModelTest {
     runCurrent()
     assertEquals(RouteRecalculationUiState(), viewModel.recalculationUiStateFlow.value)
 
-    repository.release(1)
+    repository.release(newRouteCall)
     runCurrent()
-    repository.release(0)
+    // The recalculation answers last, after the route that replaced it.
+    repository.release(recalculationCall)
     runCurrent()
 
     assertEquals(
