@@ -166,11 +166,11 @@ class UserProfileViewModelTest {
   }
 
   /**
-   * Checks that a provider write failing after the session moved on restores nothing.
+   * Checks that a provider write whose failure arrives after the session moved on restores nothing.
    *
-   * A backend can report a failure after the ViewModel stopped waiting for it, so the cancelled job
-   * is not enough: the handler must also see that the picture it would put back belongs to a user
-   * who is gone.
+   * The write is stopped on sign-out, and a backend can still report a failure after that, which is
+   * the path this covers: whatever the handler receives, the picture of the user who left must not
+   * reappear on the next user's screen.
    */
   @Test
   fun useProviderPicture_whenTheSessionChangedBeforeTheWriteFails_doesNotRestoreThePicture() {
@@ -215,6 +215,30 @@ class UserProfileViewModelTest {
     assertEquals(0, userRepository.writeCount)
     assertNull(viewModel.uiState.value.photoUrl)
     assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
+   * Checks that a repeated notice of the same user leaves a picture write alone.
+   *
+   * The ViewModel stops its jobs whenever the session changes, so a repeat it did not filter would
+   * cancel the write and drop a picture the user had just picked.
+   */
+  @Test
+  fun useProviderPicture_whenTheSameUserIsNoticedAgain_keepsTheWriteRunning() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    authRepository.reemitAuthState()
+    runPendingCoroutines()
+
+    assertEquals(1, userRepository.writeCount)
+    assertEquals(TEST_PICTURE_URL, userRepository.storedUser(UID)?.photoUrl)
   }
 
   /** Checks that a provider pick made while another write runs is ignored. */
@@ -279,6 +303,30 @@ class UserProfileViewModelTest {
     runPendingCoroutines()
 
     assertNull(viewModel.uiState.value.photoUrl)
+  }
+
+  /**
+   * Checks that a refresh started while a provider write runs leaves the written picture alone.
+   *
+   * The read answers with the picture that write is replacing, so displaying it would leave the
+   * banner and the sheet on a choice the store no longer holds.
+   */
+  @Test
+  fun refreshPicture_whileAProviderWriteRuns_keepsTheWrite() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    viewModel.refreshPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, viewModel.uiState.value.photoSource)
   }
 
   /**

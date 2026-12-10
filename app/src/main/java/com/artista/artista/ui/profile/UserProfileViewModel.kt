@@ -189,6 +189,10 @@ class UserProfileViewModel(
    * @param authUser the signed-in user, or null when nobody is signed in
    */
   private fun onAuthStateChanged(authUser: AuthUser?) {
+    // A repeated notice of the user already displayed changes nothing, and acting on it would stop
+    // the load, the save or the picture write still running for them. Production drops an unchanged
+    // user before emitting, and this keeps the invariant on the ViewModel's own side.
+    if (authUser != null && authUser.uid == signedInUid) return
     // Stops the load or save of the previous user: if Alice signs out and Bob signs in while her
     // slow load is still running, its late result would otherwise replace Bob's name with Alice's.
     profileJob?.cancel()
@@ -521,9 +525,8 @@ class UserProfileViewModel(
     refreshJob =
         viewModelScope.launchCatching(tag = TAG, onError = {}) {
           val user = findUser(uid) ?: return@launchCatching
-          // A read the write stopped may still return, as a real backend read is not interrupted:
-          // the
-          // picture it holds is the one the write is replacing, so its answer is dropped.
+          // A read the write stopped may still return, because a backend read is not interrupted:
+          // the picture it holds is the one the write is replacing, so its answer is dropped.
           currentCoroutineContext().ensureActive()
           val pictureUrl = user.photoUrl?.takeIf { it.isNotBlank() }
           val source = if (pictureUrl == null) null else user.photoSource
