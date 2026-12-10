@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Claude Sonnet 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.location
 
@@ -71,8 +73,18 @@ class UserLocationProviderTest {
     assertEquals(UserLocation(46.72, 6.53), provider.getUserLocation())
   }
 
+  /**
+   * Checks that the one-shot lookup asks for a coarse fix, which is all its callers need.
+   *
+   * The callers use the fix to decide what is near the user: the nearby artworks, a search area, a
+   * distance, the first camera position. A coarse fix is enough for all of them, and asking for a
+   * GPS-grade one makes them wait for a fresh satellite fix, up to the whole acquisition timeout on
+   * a cold start. Continuous navigation keeps the high accuracy, which
+   * [UserLocationProviderTest.locationUpdates_requestsHighAccuracyEveryThreeSecondsAfterFiveMeters]
+   * covers.
+   */
   @Test
-  fun getUserLocation_requestsHighAccuracy() = runTest {
+  fun getUserLocation_requestsBalancedPowerAccuracy() = runTest {
     var requestedPriority = -1
     val provider =
         UserLocationProvider(
@@ -84,7 +96,7 @@ class UserLocationProviderTest {
 
     provider.getUserLocation()
 
-    assertEquals(Priority.PRIORITY_HIGH_ACCURACY, requestedPriority)
+    assertEquals(Priority.PRIORITY_BALANCED_POWER_ACCURACY, requestedPriority)
   }
 
   @Test
