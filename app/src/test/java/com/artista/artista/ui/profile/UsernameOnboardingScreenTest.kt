@@ -129,6 +129,17 @@ class UsernameOnboardingScreenTest {
   }
 
   @Test
+  fun usernameOnboardingScreen_whenImeDoneIsPressedWithInvalidName_thenSubmitsNothing() {
+    var submitted: String? = null
+    setScreen(onContinue = { submitted = it })
+
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.FIELD).performTextInput("Monet!")
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.FIELD).performImeAction()
+
+    composeTestRule.runOnIdle { assertEquals(null, submitted) }
+  }
+
+  @Test
   fun usernameOnboardingScreen_whenRotated_thenKeepsTheDraft() {
     val restorationTester = StateRestorationTester(composeTestRule)
     restorationTester.setContent {
