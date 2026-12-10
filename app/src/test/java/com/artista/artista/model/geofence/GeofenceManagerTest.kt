@@ -5,10 +5,10 @@ import android.app.PendingIntent
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.artista.artista.model.artwork.Artwork
-import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.error.AppException
-import com.artista.artista.model.map.Location
+import com.artista.artista.model.notifications.NotifyingArtwork
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingClient
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.tasks.Tasks
@@ -58,7 +58,7 @@ class GeofenceManagerTest {
 
   @Test
   fun `register replaces old geofences before adding the new ones`() = runTest {
-    manager.register(listOf(testArtwork("a"), testArtwork("b")))
+    manager.register(listOf(testNotifyingArtwork("a"), testNotifyingArtwork("b")))
 
     assertEquals(listOf("remove", "add"), calls)
     val request = requests.single()
@@ -67,37 +67,32 @@ class GeofenceManagerTest {
   }
 
   @Test
-  fun `artworks without a location are skipped`() = runTest {
-    manager.register(listOf(testArtwork("a"), testArtwork("b", location = null)))
-    assertEquals(listOf("a"), requests.single().geofences.map { it.requestId })
-  }
-
-  @Test
-  fun `nothing is added when no artwork has a location`() = runTest {
-    manager.register(listOf(testArtwork("a", location = null)))
-    assertEquals(listOf("remove"), calls)
-  }
-
-  @Test
   fun `exactly 100 artworks are registered`() = runTest {
-    manager.register(List(100) { testArtwork("id$it") })
+    manager.register(List(100) { testNotifyingArtwork("id$it") })
     assertEquals(100, requests.single().geofences.size)
   }
 
   @Test
-  fun `more than 100 artworks are rejected as invalid input`() = runTest {
+  fun `more than 100 artworks are rejected with the notification limit error`() = runTest {
     val error = runCatching {
-      manager.register(List(101) { testArtwork("id$it") })
+      manager.register(List(101) { testNotifyingArtwork("id$it") })
     }
         .exceptionOrNull()
 
-    assertTrue(error is AppException.InvalidInput)
+    assertTrue(error is AppException.NotificationLimitReached)
     assertTrue(requests.isEmpty()) // nothing was added
   }
 
   @Test
+  fun `duplicate artwork identifiers register a single geofence`() = runTest {
+    manager.register(listOf(testNotifyingArtwork("a"), testNotifyingArtwork("a")))
+
+    assertEquals(listOf("a"), requests.single().geofences.map { it.requestId })
+  }
+
+  @Test
   fun `the pending intent is an explicit mutable broadcast to the receiver`() = runTest {
-    manager.register(listOf(testArtwork("a")))
+    manager.register(listOf(testNotifyingArtwork("a")))
 
     val shadow = shadowOf(removedWith.single())
     assertTrue(shadow.isBroadcastIntent)
@@ -113,42 +108,68 @@ class GeofenceManagerTest {
     every { client.addGeofences(any(), any()) } returns
         Tasks.forException<Void>(IllegalStateException("boom"))
 
-    val error = runCatching { manager.register(listOf(testArtwork("a"))) }.exceptionOrNull()
+    val error = runCatching {
+      manager.register(listOf(testNotifyingArtwork("a")))
+    }
+        .exceptionOrNull()
     assertTrue(error is IllegalStateException)
   }
 
   @Test
-  fun `unregisterAll reports success`() = runTest {
-    assertTrue(manager.unregisterAll().isSuccess)
+  fun `unregisterAll removes existing geofences`() = runTest {
+    manager.unregisterAll()
     assertEquals(listOf("remove"), calls)
   }
 
   @Test
-  fun `unregisterAll reports failure as a Result`() = runTest {
+  fun `unregisterAll propagates failure`() = runTest {
     every { client.removeGeofences(any<PendingIntent>()) } returns
         Tasks.forException<Void>(IllegalStateException("boom"))
-    assertTrue(manager.unregisterAll().isFailure)
+    val error = runCatching { manager.unregisterAll() }.exceptionOrNull()
+    assertTrue(error is IllegalStateException)
+  }
+
+  @Test
+  fun geofencingOperation_propagatesSecurityException_asPermissionsError() = runTest {
+    assertThrowsSuspend<AppException.PermissionsError> {
+      manager.geofencingOperation { throw SecurityException("boom") }
+    }
+  }
+
+  @Test
+  fun geofencingOperation_propagatesApiException_withErrorCode_asUserLocationError() = runTest {
+    val error =
+        ApiException(
+            com.google.android.gms.common.api.Status(
+                GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE,
+                "boom",
+            )
+        )
+    assertThrowsSuspend<AppException.UserLocationError> {
+      manager.geofencingOperation { throw error }
+    }
   }
 }
 
-/**
- * Builds the smallest valid [Artwork]: only what a test cares about is set, every optional field is
- * null. Pass `location = null` for an artwork without coordinates.
- *
- * [Location] takes the longitude first, so the defaults use named arguments.
- */
-fun testArtwork(
-    uid: ArtworkId,
-    name: String? = "Artwork $uid",
-    location: Location? = Location(longitude = 6.63, latitude = 46.52, name = null),
-): Artwork =
-    Artwork(
-        uid = uid,
-        name = name,
-        artist = null,
-        description = null,
-        conceptionDate = null,
-        museum = null,
-        location = location,
-        dimension = null,
+private fun testNotifyingArtwork(id: String) =
+    NotifyingArtwork(
+        id = id,
+        name = "Artwork $id",
+        latitude = 46.52,
+        longitude = 6.63,
     )
+
+private suspend inline fun <reified T : Throwable> assertThrowsSuspend(
+    crossinline block: suspend () -> Unit
+) {
+  try {
+    block()
+  } catch (exception: Throwable) {
+    if (exception is T) return
+    throw AssertionError(
+        "Expected ${T::class.simpleName}, got ${exception::class.simpleName}",
+        exception,
+    )
+  }
+  throw AssertionError("Expected ${T::class.simpleName} to be thrown")
+}

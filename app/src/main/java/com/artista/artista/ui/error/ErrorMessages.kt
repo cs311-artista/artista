@@ -1,3 +1,4 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.error
 
@@ -32,5 +33,7 @@ fun AppException.toMessageRes(): Int =
           }
       is AppException.UserLocationError -> R.string.error_user_location
       is AppException.PermissionsError -> R.string.error_permissions
+      is AppException.NotificationLimitReached -> R.string.error_notification_limit_reached
+      is AppException.ArtworkLocationUnavailable -> R.string.error_notification_location_unavailable
       is AppException.Unknown -> R.string.error_unknown
     }
