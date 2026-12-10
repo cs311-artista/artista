@@ -2,6 +2,8 @@
 
 Artista is an Android application designed for both regular and occasional art lovers who want to discover artworks and exhibitions that match their interests, especially when exploring a new city.
 
+New contributors should start with the [Contribution](https://github.com/cs311-artista/artista/wiki/Contribution) wiki page, which outlines how the repository is organized and how to contribute.
+
 ---
 
 ## Overview & Pitch
