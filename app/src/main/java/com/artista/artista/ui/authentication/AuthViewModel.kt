@@ -19,6 +19,8 @@ import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepository
+import com.artista.artista.model.user.UsernameCache
+import com.artista.artista.model.user.UsernameCacheInMemory
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import com.artista.artista.ui.profile.isValidUsername
@@ -127,12 +129,15 @@ data class AuthUiState(
  * @param repository the authentication repository
  * @param userRepository storage of the user profiles
  * @param notificationManager coordinates notification cache and geofence lifecycle, if configured
+ * @param usernameCache local copy of the username, so a launch can open without waiting for the
+ *   profile read
  * @author timo-by, hixeum
  */
 class AuthViewModel(
     private val repository: AuthRepository,
     private val userRepository: UserRepository,
     private val notificationManager: ArtworkNotificationManager? = null,
+    private val usernameCache: UsernameCache = UsernameCacheInMemory(),
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(AuthUiState())
@@ -368,6 +373,17 @@ class AuthViewModel(
   ) {
     _uiState.update { it.copy(isProfileInitializationInProgress = true) }
     try {
+      // A name already known on this device opens the app without waiting for the read, which is a
+      // network round trip whenever the profile is not in the Firestore cache.
+      if (usernameCache.getUsername(user.uid)?.isNotBlank() == true) {
+        _uiState.update {
+          if (it.usernameOnboarding == UsernameOnboarding.Unknown) {
+            it.copy(usernameOnboarding = UsernameOnboarding.Ready)
+          } else {
+            it
+          }
+        }
+      }
       // Only the lookup's NotFound means the profile is absent, so only it can justify a default
       // profile. The same failure from the refresh means the document disappeared under us: a
       // failure to retry, never a profile to recreate over the data it holds.
@@ -376,7 +392,9 @@ class AuthViewModel(
         userRepository.createUser(
             User(uid = user.uid, preference = UserPreference(), photoUrl = user.photoUrl),
         )
-        // A profile is created without a name, so the gate asks for one.
+        // A profile is created without a name, so the gate asks for one, and no cached name may
+        // send the next launch into the app.
+        usernameCache.clearUsername(user.uid)
         _uiState.update {
           it.copy(
               usernameOnboarding = UsernameOnboarding.NeedsName,
@@ -384,13 +402,17 @@ class AuthViewModel(
           )
         }
       } else {
+        // A blank name carries no information, exactly as on the screens that display it.
+        val storedName = storedProfile.userName?.takeIf { it.isNotBlank() }
+        // Keep the local copy in step with what the server holds, so the next launch can trust it.
+        if (storedName == null) usernameCache.clearUsername(user.uid)
+        else usernameCache.saveUsername(user.uid, storedName)
         // The name is known before the picture is touched, so the verdict is decided now: a picture
         // write can stay queued offline, and waiting for it would keep the user on the spinner.
         _uiState.update {
           it.copy(
-              // A blank name carries no information, exactly as on the screens that display it.
               usernameOnboarding =
-                  if (storedProfile.userName.isNullOrBlank()) UsernameOnboarding.NeedsName
+                  if (storedName == null) UsernameOnboarding.NeedsName
                   else UsernameOnboarding.Ready,
               profileInitializationFailed = false,
           )
@@ -489,8 +511,10 @@ class AuthViewModel(
    * The app opens at once and the write runs in the background: offline, a Firestore write stays
    * queued until the connection returns, so waiting would keep the user on the screen with the name
    * already on their device. Only the name is written, and the profile is created when the sign-in
-   * creation failed. A failed write is reported through [AuthUiState.profileInitializationFailed],
-   * whose retry reads the profile again and asks for the name again while it is missing.
+   * creation failed. The name is cached locally at the same time, so the next launch opens without
+   * waiting for the profile read. A failed write is reported through
+   * [AuthUiState.profileInitializationFailed], whose retry reads the profile again and asks for the
+   * name again while it is missing.
    *
    * @param newName the username as typed by the user; ignored if it is blank, too long or holds
    *   characters other than letters, digits and spaces
@@ -511,9 +535,20 @@ class AuthViewModel(
             tag = TAG,
             onError = { _ -> _uiState.update { it.copy(profileInitializationFailed = true) } },
         ) {
-          // Only the name is written, without reading the profile first: a write alone is queued
-          // offline, and a profile missing after a failed sign-in initialization is created here.
-          userRepository.updateUsername(session.user.uid, username)
+          // The cache is what lets the next launch open without waiting for the read, so it holds
+          // the name as soon as this one is accepted, and forgets it when the write is refused.
+          usernameCache.saveUsername(session.user.uid, username)
+          try {
+            // Only the name is written, without reading the profile first: a write alone is queued
+            // offline, and a profile missing after a failed sign-in initialization is created here.
+            userRepository.updateUsername(session.user.uid, username)
+          } catch (exception: CancellationException) {
+            // A sign-out cancels the save, but the write may still land, so the cached name stays.
+            throw exception
+          } catch (exception: Exception) {
+            usernameCache.clearUsername(session.user.uid)
+            throw exception
+          }
         }
   }
 
@@ -625,6 +660,8 @@ class AuthViewModel(
      * @param userRepository storage of the user profiles
      * @param notificationManager coordinates notification cache and geofence lifecycle, if
      *   configured
+     * @param usernameCache local copy of the username, so a launch can open without waiting for the
+     *   profile read
      * @return a factory that creates [AuthViewModel] instances
      * @author timo-by, hixeum
      */
@@ -632,8 +669,9 @@ class AuthViewModel(
         repository: AuthRepository,
         userRepository: UserRepository,
         notificationManager: ArtworkNotificationManager? = null,
+        usernameCache: UsernameCache = UsernameCacheInMemory(),
     ): ViewModelProvider.Factory = viewModelFactory {
-      initializer { AuthViewModel(repository, userRepository, notificationManager) }
+      initializer { AuthViewModel(repository, userRepository, notificationManager, usernameCache) }
     }
   }
 }

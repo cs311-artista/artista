@@ -218,6 +218,7 @@ fun ArtistaApp(
                       AuthRepositoryProvider.repository,
                       UserRepositoryProvider.repository,
                       configuredNotificationManager,
+                      UsernameCacheDataStore(context.applicationContext.usernameDataStore),
                   )
           )
   val screenSavedArtworksRepository =

@@ -22,6 +22,7 @@ import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
+import com.artista.artista.model.user.UsernameCacheInMemory
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
 import com.artista.artista.utils.userNamed
@@ -68,6 +69,7 @@ class AuthViewModelTest {
   private lateinit var repository: FakeAuthRepository
   private lateinit var userRepository: FakeUserRepository
   private lateinit var viewModel: AuthViewModel
+  private val usernameCache = UsernameCacheInMemory()
 
   @Before
   fun setUp() {
@@ -1314,6 +1316,78 @@ class AuthViewModelTest {
       // The retry re-reads the profile, which still has no name, so the gate asks again.
       assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
       assertFalse(viewModel.uiState.value.profileInitializationFailed)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenNameIsCached_thenReadyWithoutWaitingForTheRead() {
+    runTest {
+      usernameCache.saveUsername(userId, "Monet")
+      userRepository.readDelays[userId] = 1_000L
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+
+      // The cached name opens the app while the profile is still being read.
+      runCurrent()
+
+      assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenCachedNameIsStale_thenNeedsNameAndClearsTheCache() {
+    runTest {
+      usernameCache.saveUsername(userId, "Monet")
+      userRepository.store(userNamed(null, uid = userId))
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+
+      advanceUntilIdle()
+
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+      assertNull(usernameCache.getUsername(userId))
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenProfileHasName_thenCachesIt() {
+    runTest {
+      userRepository.store(userNamed("Monet", uid = userId))
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+
+      advanceUntilIdle()
+
+      assertEquals("Monet", usernameCache.getUsername(userId))
+    }
+  }
+
+  @Test
+  fun saveUsername_whenValid_thenCachesTheName() {
+    runTest {
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+      advanceUntilIdle()
+
+      viewModel.saveUsername("  Monet  ")
+      advanceUntilIdle()
+
+      assertEquals("Monet", usernameCache.getUsername(userId))
+    }
+  }
+
+  @Test
+  fun saveUsername_whenWriteFails_thenForgetsTheCachedName() {
+    runTest {
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+      advanceUntilIdle()
+      userRepository.writeFailure = AppException.Network("offline")
+
+      viewModel.saveUsername("Monet")
+      advanceUntilIdle()
+
+      assertNull(usernameCache.getUsername(userId))
     }
   }
 
