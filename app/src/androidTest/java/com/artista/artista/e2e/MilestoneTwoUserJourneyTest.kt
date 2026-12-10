@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Sonnet 5.5
@@ -61,6 +63,7 @@ import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.preferences.ArtistPreferencesTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
 import com.artista.artista.ui.search.SearchScreenTestTags
+import com.artista.artista.utils.userNamed
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -110,6 +113,11 @@ class MilestoneTwoUserJourneyTest {
     authRepository = FakeAuthRepository().apply { user = FakeAuthUser(userId) }
     AuthRepositoryProvider.repository = authRepository
     UserRepositoryProvider.resetFakeRepository()
+    // The gate opens the graph for a user who already has a name. The journey then renames it from
+    // the profile card, so it starts from a different one.
+    runBlocking {
+      UserRepositoryProvider.repository.createUser(userNamed(MILESTONE_START_NAME, uid = userId))
+    }
 
     val mockRepository = ArtworkRepositoryProvider.mockRepository
     mockRepository.clear()
@@ -405,7 +413,10 @@ class MilestoneTwoUserJourneyTest {
     composeTestRule.onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
     composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
     composeTestRule.onDisplayed(UserProfileTestTags.USERNAME, scrollTo = true).performClick()
-    composeTestRule.onDisplayed(UserProfileTestTags.USERNAME_FIELD).performTextInput("MilestoneTwo")
+    // The field is prefilled with the seeded name, so the new one replaces it instead of appending.
+    composeTestRule
+        .onDisplayed(UserProfileTestTags.USERNAME_FIELD)
+        .performTextReplacement("MilestoneTwo")
     composeTestRule.onDisplayed(UserProfileTestTags.USERNAME_SAVE).performClick()
     // The UI takes the new username before the Firestore write completes. Wait until the backend
     // really holds it, otherwise signing out right after could race with (or cancel) the save and
@@ -538,5 +549,8 @@ class MilestoneTwoUserJourneyTest {
 
     /** Identifier of Gustav Klimt among the mock artists. */
     const val KLIMT_ID = "mock-artist-005"
+
+    /** Name the profile starts with, before the journey renames it to "MilestoneTwo". */
+    const val MILESTONE_START_NAME = "MilestoneTwoBefore"
   }
 }

@@ -2,11 +2,14 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista
 
+import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
@@ -29,8 +32,12 @@ import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
+import com.artista.artista.ui.permission.LocationPermissionTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
+import com.artista.artista.ui.profile.UsernameOnboardingTestTags
+import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,14 +45,16 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 
 /**
  * Local (Robolectric) tests for the session gate of [ArtistaApp].
  *
  * Drives the gate through a [FakeAuthRepository] and a [FakeGoogleCredentialProvider], so each of
- * the three layouts it chooses from - nothing while the session is restored, the sign-in screen,
- * the graph of the signed-in application - is observed without Firebase and without Credential
- * Manager's account chooser. Elements are located exclusively by test tag.
+ * its layouts is observed without Firebase and without Credential Manager's account chooser:
+ * nothing while the session is restored, the sign-in screen, a progress indicator while the profile
+ * is read, the onboarding screen while the profile holds no username, and the graph of the
+ * signed-in application. Elements are located exclusively by test tag.
  *
  * @author timo-by
  */
@@ -143,6 +152,9 @@ class ArtistaAppSessionGateTest {
    */
   @Test
   fun signInDisplaysTheOverview() {
+    // The default showApp() repository holds a named profile for UID, so the signed-in user must be
+    // that profile's owner for the gate to open the graph.
+    repository.user = FakeAuthUser(uid = UID)
     showApp()
     composeTestRule.waitForIdle()
 
@@ -184,6 +196,8 @@ class ArtistaAppSessionGateTest {
 
     composeTestRule.onNodeWithTag(C.Tag.profile_initialization_warning).assertDoesNotExist()
     assertEquals(UID, userRepository.storedUser(UID)?.uid)
+    // The retried initialization now finds a profile that has no name, so the gate asks for one.
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.SCREEN).assertIsDisplayed()
   }
 
   /**
@@ -250,8 +264,112 @@ class ArtistaAppSessionGateTest {
     composeTestRule.onNodeWithTag(C.Tag.auth_error_message).assertIsDisplayed()
   }
 
-  /** Composes [ArtistaApp] with the fakes and no Firebase. */
-  private fun showApp(userRepository: UserRepository = UserRepositoryLocal()) {
+  /**
+   * Verifies that a signed-in user whose profile has no username is asked for one instead of
+   * reaching the graph.
+   */
+  @Test
+  fun signedInWithoutAUsernameShowsUsernameOnboarding() {
+    repository.setAuthState(FakeAuthUser(uid = UID))
+    showApp(UserRepositoryLocal())
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertDoesNotExist()
+  }
+
+  /** Verifies that saving a username opens the graph without waiting for the write to settle. */
+  @Test
+  fun savingAUsernameOpensTheOverview() {
+    val userRepository = FakeUserRepository()
+    repository.setAuthState(FakeAuthUser(uid = UID))
+    showApp(userRepository)
+    composeTestRule.waitForIdle()
+
+    // The write never finishes while the test runs: the graph has to open before Firestore
+    // acknowledges the name, not because the fake answered at once.
+    userRepository.writeDelays[UID] = PENDING_DELAY_MILLIS
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.FIELD).performTextInput("Monet")
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.CONTINUE).performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.SCREEN).assertDoesNotExist()
+  }
+
+  /**
+   * Verifies that a profile that cannot be read lets the user into the app, so an offline launch is
+   * not a lockout.
+   */
+  @Test
+  fun unreadableProfileFailsOpenToTheOverview() {
+    val userRepository =
+        FakeUserRepository().apply { readFailure = AppException.Network("offline") }
+    repository.setAuthState(FakeAuthUser(uid = UID))
+    showApp(userRepository)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.SCREEN).assertDoesNotExist()
+  }
+
+  /**
+   * Verifies that a progress indicator is shown while the profile read is still running: the gate
+   * never guesses, so it cannot flash the screen for a user who has a name, and the read can take
+   * seconds when the profile is not cached.
+   */
+  @Test
+  fun pendingProfileReadShowsAProgressIndicator() {
+    val pending = FakeUserRepository().apply { readDelays[UID] = PENDING_DELAY_MILLIS }
+    repository.setAuthState(FakeAuthUser(uid = UID))
+    showApp(pending)
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(C.Tag.username_onboarding_loading).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.SCREEN).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(OverviewTestTags.SCREEN).assertDoesNotExist()
+    composeTestRule.onNodeWithTag(C.Tag.auth_screen_container).assertDoesNotExist()
+  }
+
+  /** Verifies that the onboarding screen offers the same way out as the profile screen. */
+  @Test
+  fun logoutFromUsernameOnboardingShowsTheSignInScreen() {
+    repository.setAuthState(FakeAuthUser(uid = UID))
+    showApp(UserRepositoryLocal())
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.LOGOUT).performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(C.Tag.auth_screen_container).assertIsDisplayed()
+  }
+
+  /**
+   * Verifies that naming oneself before granting location opens the rationale, as for any other
+   * signed-in user: the gate does not change the order of the existing onboarding steps.
+   */
+  @Test
+  fun savingAUsernameWithoutLocationPermissionShowsTheRationale() {
+    shadowOf(ApplicationProvider.getApplicationContext<Application>())
+        .denyPermissions(*USER_LOCATION_PERMISSIONS.toTypedArray())
+    repository.setAuthState(FakeAuthUser(uid = UID))
+    showApp(UserRepositoryLocal())
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.FIELD).performTextInput("Monet")
+    composeTestRule.onNodeWithTag(UsernameOnboardingTestTags.CONTINUE).performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(LocationPermissionTestTags.SCREEN).assertIsDisplayed()
+  }
+
+  /**
+   * Composes [ArtistaApp] with the fakes and no Firebase.
+   *
+   * The default repository holds a named profile, so the gate opens the graph: a test about another
+   * part of the root composes the application as an already onboarded user.
+   */
+  private fun showApp(userRepository: UserRepository = namedProfileRepository()) {
     // Built once the test has configured the repository: the ViewModel starts collecting the
     // session
     // at construction, so a repository configured afterwards would have reported already. It is
@@ -272,10 +390,21 @@ class ArtistaAppSessionGateTest {
     }
   }
 
+  /**
+   * A local repository holding a profile that already has a username, so the gate opens the graph.
+   *
+   * @return the repository, seeded with a named profile for [UID]
+   */
+  private fun namedProfileRepository(): UserRepository =
+      UserRepositoryLocal().apply { runBlocking { createUser(userNamed("Test User", uid = UID)) } }
+
   private companion object {
     const val UID = "user-1"
     const val GOOGLE_ID_TOKEN = "fake-id-token"
     const val STREAM_ERROR_MESSAGE = "the session stream failed"
     const val TIMEOUT_MILLIS = 5_000L
+
+    /** Delay long enough that a read or a write is still running when the gate composes. */
+    const val PENDING_DELAY_MILLIS = 60_000L
   }
 }

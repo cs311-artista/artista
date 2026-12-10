@@ -30,8 +30,9 @@ const val TEST_OTHER_PICTURE_URL = "https://lh3.googleusercontent.com/a/artista-
  * so that both always build the same user when [User] changes.
  *
  * @param userName the name of the user, or null for a user without a name.
- * @return a user with a fixed uid and default preferences.
+ * @param uid the identifier of the user, `uid-1` unless a test signs in as someone else.
+ * @return a user with the given uid and default preferences.
  * @author Timz3rr
  */
-fun userNamed(userName: String?): User =
-    User(uid = "uid-1", userName = userName, preference = UserPreference())
+fun userNamed(userName: String?, uid: String = "uid-1"): User =
+    User(uid = uid, userName = userName, preference = UserPreference())

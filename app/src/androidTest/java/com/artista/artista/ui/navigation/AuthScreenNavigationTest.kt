@@ -1,5 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-// Co-authored-by: DeepSeek Flash
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.navigation
 
 import android.app.Instrumentation
@@ -19,6 +19,8 @@ import com.artista.artista.resources.C
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.FakeGoogleCredentialProvider
 import com.artista.artista.ui.overview.OverviewTestTags
+import com.artista.artista.utils.userNamed
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -53,11 +55,20 @@ class AuthScreenNavigationTest {
         android.Manifest.permission.ACCESS_COARSE_LOCATION,
     )
     instrumentation.uiAutomation.dropShellPermissionIdentity()
+
+    val authRepository = FakeAuthRepository()
+    val userRepository = UserRepositoryLocal()
+    // The gate opens the graph for a user who already has a name; this test is about the sign-in
+    // screen handing over to the graph, not about onboarding.
+    runBlocking {
+      userRepository.createUser(userNamed("Journey User", uid = authRepository.user.uid))
+    }
+    authViewModel = AuthViewModel(authRepository, userRepository)
   }
 
-  // Built outside the composition: a ViewModel belongs to a ViewModelStoreOwner, and the root only
-  // needs the state it exposes.
-  private val authViewModel = AuthViewModel(FakeAuthRepository(), UserRepositoryLocal())
+  // Built in setup(), outside the composition: a ViewModel belongs to a ViewModelStoreOwner, and
+  // the root only needs the state it exposes.
+  private lateinit var authViewModel: AuthViewModel
 
   private val credentialProvider = FakeGoogleCredentialProvider()
 

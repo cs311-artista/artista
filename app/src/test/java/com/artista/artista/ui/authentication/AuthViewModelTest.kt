@@ -22,8 +22,10 @@ import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
+import com.artista.artista.model.user.UsernameCacheInMemory
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
+import com.artista.artista.utils.userNamed
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -67,6 +69,7 @@ class AuthViewModelTest {
   private lateinit var repository: FakeAuthRepository
   private lateinit var userRepository: FakeUserRepository
   private lateinit var viewModel: AuthViewModel
+  private val usernameCache = UsernameCacheInMemory()
 
   @Before
   fun setUp() {
@@ -1096,6 +1099,341 @@ class AuthViewModelTest {
       assertEquals(TEST_PICTURE_URL, userRepository.storedUser(userId)?.photoUrl)
       assertEquals(1, userRepository.writeCount)
       assertFalse(viewModel.uiState.value.profileInitializationFailed)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenProfileHasName_thenReady() {
+    runTest {
+      userRepository.store(User(uid = userId, userName = "Monet", preference = UserPreference()))
+
+      givenSignedInUser()
+
+      assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenProfileHasNoName_thenNeedsName() {
+    runTest {
+      // A blank name carries no information, so every form of "no name" is the same answer.
+      listOf(null, "", "   ").forEach { storedName ->
+        userRepository = FakeUserRepository()
+        userRepository.store(
+            User(uid = userId, userName = storedName, preference = UserPreference())
+        )
+
+        givenSignedInUser()
+
+        assertEquals(
+            "stored name '$storedName'",
+            UsernameOnboarding.NeedsName,
+            viewModel.uiState.value.usernameOnboarding,
+        )
+      }
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenProfileIsMissing_thenCreatesItAndNeedsName() {
+    runTest {
+      givenSignedInUser()
+
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+      assertTrue(userRepository.storedUser(userId) != null)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenProfileReadFails_thenReady() {
+    runTest {
+      // Every failure the read can raise fails open, not only being offline.
+      listOf(
+              AppException.Network("offline"),
+              AppException.Unauthorized("denied"),
+              AppException.InvalidData("malformed"),
+          )
+          .forEach { failure ->
+            userRepository = FakeUserRepository().apply { readFailure = failure }
+
+            givenSignedInUser()
+
+            // Failing open is what keeps a user out of a lockout: the app opens, and the next
+            // launch
+            // asks again while the name is still missing.
+            assertEquals(
+                "failure $failure",
+                UsernameOnboarding.Ready,
+                viewModel.uiState.value.usernameOnboarding,
+            )
+            if (failure is AppException.Network) {
+              // A session restored offline stays quiet; the other failures keep the warning that
+              // the existing profile initialization raises for them.
+              assertFalse(viewModel.uiState.value.profileInitializationFailed)
+            }
+          }
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenSessionEnds_thenResetsToUnknown() {
+    runTest {
+      givenSignedInUser()
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+
+      repository.setAuthState(null)
+      advanceUntilIdle()
+
+      // The next user must not inherit the previous user's verdict.
+      assertEquals(UsernameOnboarding.Unknown, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun profileInitialization_whenSessionIsInitialized_thenReadsTheProfileOnce() {
+    runTest {
+      givenSignedInUser()
+
+      // A repeated notification of the same user, as a token refresh can cause, must neither read
+      // the profile again nor turn the verdict back into Unknown.
+      repository.reemitAuthState()
+      advanceUntilIdle()
+
+      // The verdict comes from the read the initialization already performs, so the gate adds no
+      // round trip of its own.
+      assertEquals(1, userRepository.readCount)
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun saveUsername_whenValid_thenWritesNormalizedNameAndOpensTheApp() {
+    runTest {
+      givenSignedInUser()
+      val writesBefore = userRepository.writeCount
+
+      viewModel.saveUsername("  Monet  ")
+
+      // The app opens before the write is even started: the verdict flips synchronously, and the
+      // write runs on the ViewModel scope afterwards.
+      assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
+
+      advanceUntilIdle()
+
+      assertEquals("Monet", userRepository.storedUser(userId)?.userName)
+      // Exactly one write: the profile creation from the sign-in is not repeated.
+      assertEquals(writesBefore + 1, userRepository.writeCount)
+    }
+  }
+
+  @Test
+  fun saveUsername_whenAlreadyReady_thenWritesNothing() {
+    runTest {
+      givenSignedInUser()
+      viewModel.saveUsername("Monet")
+      advanceUntilIdle()
+      val writesAfterTheFirstSave = userRepository.writeCount
+
+      // A second tap, or a screen outliving the verdict, must not write the name twice.
+      viewModel.saveUsername("Renoir")
+      advanceUntilIdle()
+
+      assertEquals(writesAfterTheFirstSave, userRepository.writeCount)
+      assertEquals("Monet", userRepository.storedUser(userId)?.userName)
+    }
+  }
+
+  @Test
+  fun saveUsername_whenSessionEndsBeforeTheWriteFails_thenDoesNotReportForTheNextUser() {
+    runTest {
+      givenSignedInUser()
+      // Long enough that the sign-out happens while the write is still queued, and the fake keeps
+      // running it to its end so the failure arrives after the cancellation, as Firestore can.
+      userRepository.writeDelays[userId] = 1_000L
+      userRepository.writesIgnoreCancellation = true
+      userRepository.writeFailure = AppException.Network("offline")
+
+      viewModel.saveUsername("Monet")
+      runCurrent()
+
+      repository.setAuthState(null)
+      advanceUntilIdle()
+
+      // The save was cancelled with its session, so its failure is not reported on anyone's behalf.
+      assertFalse(viewModel.uiState.value.profileInitializationFailed)
+
+      userRepository.writeFailure = null
+      repository.setAuthState(FakeAuthUser(uid = "user-2"))
+      advanceUntilIdle()
+
+      assertFalse(viewModel.uiState.value.profileInitializationFailed)
+    }
+  }
+
+  @Test
+  fun saveUsername_whenInvalid_thenWritesNothing() {
+    runTest {
+      givenSignedInUser()
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+      val writesBefore = userRepository.writeCount
+
+      viewModel.saveUsername("   ")
+      advanceUntilIdle()
+
+      assertEquals(writesBefore, userRepository.writeCount)
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun saveUsername_whenWriteFails_thenStaysReadyAndOffersRetry() {
+    runTest {
+      givenSignedInUser()
+      userRepository.writeFailure = AppException.Network("offline")
+
+      viewModel.saveUsername("Monet")
+      advanceUntilIdle()
+
+      // The user is in the app with the name on their device; the existing snackbar is what tells
+      // them the save did not reach the backend.
+      assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
+      assertTrue(viewModel.uiState.value.profileInitializationFailed)
+    }
+  }
+
+  @Test
+  fun retryProfileInitialization_whenNameIsStillMissing_thenNeedsName() {
+    runTest {
+      givenSignedInUser()
+      userRepository.writeFailure = AppException.Network("offline")
+      viewModel.saveUsername("Monet")
+      advanceUntilIdle()
+
+      userRepository.writeFailure = null
+      viewModel.retryProfileInitialization()
+      advanceUntilIdle()
+
+      // The retry re-reads the profile, which still has no name, so the gate asks again.
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+      assertFalse(viewModel.uiState.value.profileInitializationFailed)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenNameIsCached_thenReadyWithoutWaitingForTheRead() {
+    runTest {
+      usernameCache.saveUsername(userId, "Monet")
+      userRepository.readDelays[userId] = 1_000L
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+
+      // The cached name opens the app while the profile is still being read.
+      runCurrent()
+
+      assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenCachedNameIsStale_thenNeedsNameAndClearsTheCache() {
+    runTest {
+      usernameCache.saveUsername(userId, "Monet")
+      userRepository.store(userNamed(null, uid = userId))
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+
+      advanceUntilIdle()
+
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+      assertNull(usernameCache.getUsername(userId))
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenProfileHasName_thenCachesIt() {
+    runTest {
+      userRepository.store(userNamed("Monet", uid = userId))
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+
+      advanceUntilIdle()
+
+      assertEquals("Monet", usernameCache.getUsername(userId))
+    }
+  }
+
+  @Test
+  fun saveUsername_whenValid_thenCachesTheName() {
+    runTest {
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+      advanceUntilIdle()
+
+      viewModel.saveUsername("  Monet  ")
+      advanceUntilIdle()
+
+      assertEquals("Monet", usernameCache.getUsername(userId))
+    }
+  }
+
+  @Test
+  fun saveUsername_whenWriteFails_thenForgetsTheCachedName() {
+    runTest {
+      repository = FakeAuthRepository(FakeAuthUser(uid = userId))
+      viewModel = AuthViewModel(repository, userRepository, usernameCache = usernameCache)
+      advanceUntilIdle()
+      userRepository.writeFailure = AppException.Network("offline")
+
+      viewModel.saveUsername("Monet")
+      advanceUntilIdle()
+
+      assertNull(usernameCache.getUsername(userId))
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenPictureRefreshIsPending_thenDecidedWithoutWaiting() {
+    runTest {
+      // The profile has a name and the provider reports a new picture, so the refresh writes, and
+      // that write never completes during the test.
+      userRepository.store(userNamed("Monet", uid = userId))
+      userRepository.writeDelays[userId] = 1_000L
+
+      givenRestoredSessionPending(TEST_PICTURE_URL)
+
+      // The gate does not wait for the picture: the name was already known.
+      assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenNamelessAndPictureRefreshFails_thenStaysNeedsName() {
+    runTest {
+      userRepository.store(userNamed(null, uid = userId))
+      userRepository.writeFailure = AppException.Network("offline")
+
+      givenRestoredSession(TEST_PICTURE_URL)
+
+      // The failure belongs to the picture: it must not let a user without a name into the app.
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenNameWasSaved_thenNextSessionIsReady() {
+    runTest {
+      givenSignedInUser()
+      viewModel.saveUsername("Monet")
+      advanceUntilIdle()
+
+      // Sign out and back in on the same ViewModel, so a sign-out that stopped resetting the
+      // verdict would be caught.
+      repository.setAuthState(null)
+      advanceUntilIdle()
+      repository.setAuthState(FakeAuthUser(uid = userId))
+      advanceUntilIdle()
+
+      assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
     }
   }
 

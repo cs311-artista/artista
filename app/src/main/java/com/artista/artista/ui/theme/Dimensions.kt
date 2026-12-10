@@ -234,6 +234,13 @@ internal object Dimensions {
   val profileSheetCancelVerticalPadding = 14.dp
   val profileInitializationWarningPadding = 16.dp
 
+  // Username onboarding screen.
+  val usernameOnboardingHorizontalPadding = 24.dp
+  val usernameOnboardingVerticalPadding = 32.dp
+  val usernameOnboardingTitleSpacing = 8.dp
+  val usernameOnboardingFieldSpacing = 24.dp
+  val usernameOnboardingButtonSpacing = 16.dp
+
   // Friend list screen.
   val friendSearchHorizontalPadding = 16.dp
   val friendSearchVerticalPadding = 8.dp

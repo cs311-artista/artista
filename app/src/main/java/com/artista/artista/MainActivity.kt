@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -78,6 +79,7 @@ import com.artista.artista.ui.authentication.AuthScreen
 import com.artista.artista.ui.authentication.AuthSession
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.GoogleCredentialProvider
+import com.artista.artista.ui.authentication.UsernameOnboarding
 import com.artista.artista.ui.authentication.rememberGoogleCredentialProvider
 import com.artista.artista.ui.friend.FriendListScreen
 import com.artista.artista.ui.friend.FriendListViewModel
@@ -96,6 +98,7 @@ import com.artista.artista.ui.preferences.ArtistPreferencesScreen
 import com.artista.artista.ui.preferences.ArtistPreferencesViewModel
 import com.artista.artista.ui.profile.UserProfileScreen
 import com.artista.artista.ui.profile.UserProfileViewModel
+import com.artista.artista.ui.profile.UsernameOnboardingScreen
 import com.artista.artista.ui.search.SearchScreen
 import com.artista.artista.ui.search.SearchScreenViewModel
 import com.artista.artista.ui.theme.ArtistaTheme
@@ -142,8 +145,8 @@ class MainActivity : ComponentActivity() {
 /**
  * Root of the application: gates the navigation graph on the authentication session.
  *
- * The session, not a destination of the graph, decides what is displayed, so the three situations
- * it can be in map to three compositions instead of three entries in a back stack:
+ * The session, not a destination of the graph, decides what is displayed, so the states it can be
+ * in map to one composition each instead of entries in a back stack:
  *
  * - [AuthSession.Restoring]: the repository has not reported the persisted session yet, so nothing
  *   is drawn. The [Surface] of [MainActivity] already paints the app background, so the handover
@@ -151,7 +154,13 @@ class MainActivity : ComponentActivity() {
  *   offered a sign-in.
  * - [AuthSession.SignedOut]: the sign-in screen. It reports nothing when a sign-in succeeds; the
  *   session turning [AuthSession.SignedIn] replaces the composition.
- * - [AuthSession.SignedIn]: the navigation graph.
+ * - [AuthSession.SignedIn] with [UsernameOnboarding.NeedsName]: the onboarding screen, because the
+ *   profile holds no username. Nothing of the graph is composed behind it, so a user who has not
+ *   named themselves cannot reach a screen that shows them as "Unnamed user" to their friends.
+ * - [AuthSession.SignedIn] with [UsernameOnboarding.Ready]: the navigation graph.
+ * - [AuthSession.SignedIn] with [UsernameOnboarding.Unknown]: a progress indicator, while the
+ *   profile is read. Drawing either screen would guess the answer, and the onboarding screen would
+ *   then flash for a user who already has a name.
  *
  * Because the graph is only composed while a user is signed in, signing out - from the profile
  * screen, or because Firebase revoked the session - removes it along with its back stack. The next
@@ -209,6 +218,7 @@ fun ArtistaApp(
                       AuthRepositoryProvider.repository,
                       UserRepositoryProvider.repository,
                       configuredNotificationManager,
+                      UsernameCacheDataStore(context.applicationContext.usernameDataStore),
                   )
           )
   val screenSavedArtworksRepository =
@@ -247,36 +257,53 @@ fun ArtistaApp(
     AuthSession.Restoring -> Unit
     AuthSession.SignedOut ->
         AuthScreen(viewModel = resolvedAuthViewModel, credentialProvider = credentialProvider)
-    is AuthSession.SignedIn -> {
-      // Scoping the graph's ViewModelStore to this composition is what makes dropping the graph
-      // clear it: it is cleared when the owner leaves, whereas the activity's store would keep the
-      // destinations' ViewModels (and their running collectors) until the activity dies.
-      val graphViewModelStoreOwner = rememberViewModelStoreOwner()
-      Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalViewModelStoreOwner provides graphViewModelStoreOwner) {
-          ArtistaNavHost(
-              onLogout = resolvedAuthViewModel::signOut,
-              wikiDataRepository = wikiDataRepository,
-              savedArtworksRepository = screenSavedArtworksRepository,
-              walkingRouteRepository = walkingRouteRepository,
-              addressRepository = addressRepository,
-              locationProvider = locationProvider,
-              notificationManager = configuredNotificationManager,
-          )
+    is AuthSession.SignedIn ->
+        when (state.usernameOnboarding) {
+          // Nothing is decided yet: a progress indicator, because the read can take seconds offline
+          // and the sign-in screen's spinner is gone by the time the session turns signed in.
+          UsernameOnboarding.Unknown ->
+              Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    modifier = Modifier.testTag(C.Tag.username_onboarding_loading)
+                )
+              }
+          UsernameOnboarding.NeedsName ->
+              UsernameOnboardingScreen(
+                  onContinue = resolvedAuthViewModel::saveUsername,
+                  onLogout = resolvedAuthViewModel::signOut,
+              )
+          UsernameOnboarding.Ready -> {
+            // Scoping the graph's ViewModelStore to this composition is what makes dropping the
+            // graph clear it: it is cleared when the owner leaves, whereas the activity's store
+            // would keep the destinations' ViewModels (and their running collectors) until the
+            // activity dies.
+            val graphViewModelStoreOwner = rememberViewModelStoreOwner()
+            Box(Modifier.fillMaxSize()) {
+              CompositionLocalProvider(LocalViewModelStoreOwner provides graphViewModelStoreOwner) {
+                ArtistaNavHost(
+                    onLogout = resolvedAuthViewModel::signOut,
+                    wikiDataRepository = wikiDataRepository,
+                    savedArtworksRepository = screenSavedArtworksRepository,
+                    walkingRouteRepository = walkingRouteRepository,
+                    addressRepository = addressRepository,
+                    locationProvider = locationProvider,
+                    notificationManager = configuredNotificationManager,
+                )
+              }
+              SnackbarHost(
+                  hostState = snackbarHostState,
+                  modifier =
+                      Modifier.align(Alignment.TopCenter)
+                          .padding(Dimensions.profileInitializationWarningPadding),
+              ) { snackbarData ->
+                Snackbar(
+                    snackbarData = snackbarData,
+                    modifier = Modifier.testTag(C.Tag.profile_initialization_warning),
+                )
+              }
+            }
+          }
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier =
-                Modifier.align(Alignment.TopCenter)
-                    .padding(Dimensions.profileInitializationWarningPadding),
-        ) { snackbarData ->
-          Snackbar(
-              snackbarData = snackbarData,
-              modifier = Modifier.testTag(C.Tag.profile_initialization_warning),
-          )
-        }
-      }
-    }
   }
 }
 

@@ -1,5 +1,5 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
-// Co-authored-by: DeepSeek Flash
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.e2e
 
@@ -36,6 +36,7 @@ import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.preferences.ArtistPreferencesTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
+import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -69,13 +70,20 @@ class CurrentAppUserJourneyTest {
   // seams behind it are faked, since no test can drive Credential Manager's account chooser and
   // Firebase would need a network. Both are built outside the composition, as the application root
   // only needs the state the ViewModel exposes.
-  private val authViewModel = AuthViewModel(FakeAuthRepository(), UserRepositoryLocal())
+  private val authRepository = FakeAuthRepository()
+  private val userRepository = UserRepositoryLocal()
+  private val authViewModel = AuthViewModel(authRepository, userRepository)
 
   private val credentialProvider = FakeGoogleCredentialProvider()
 
   @Before
   fun setUp() {
     grantLocationPermissions()
+    // The gate opens the graph for a user who already has a name. This journey is about the screens
+    // after it, so it starts from a named profile instead of naming itself at the gate.
+    runBlocking {
+      userRepository.createUser(userNamed("Journey User", uid = authRepository.user.uid))
+    }
     val mockRepository = ArtworkRepositoryProvider.mockRepository
     mockRepository.clear()
     ArtworkRepositoryProvider.populateAPI(imageBackedMockArtworks)
