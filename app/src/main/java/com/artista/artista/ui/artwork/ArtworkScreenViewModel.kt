@@ -485,6 +485,12 @@ class ArtworkScreenViewModel(
     }
   }
 
+  /**
+   * Toggles the nearby-artwork notification status of the current artwork with an optimistic
+   * update.
+   *
+   * @author 5kyPhy
+   */
   fun toggleNotification() {
     val currentState = _uiState.value
     if (currentState.isToggleInProgress() || currentState.artwork == null) return
