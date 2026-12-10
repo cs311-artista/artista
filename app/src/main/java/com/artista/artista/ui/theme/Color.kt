@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 
@@ -72,6 +74,13 @@ internal object ArtistaColors {
    * shared with the overview screen in the Figma.
    */
   val ArtworkTileButtonScrim = Color(0x66000000)
+
+  /**
+   * Alpha of the primary color drawn over the profile picture picker's current tile, so the picture
+   * stays visible behind its check mark. An alpha rather than a fixed color, so the dark theme
+   * keeps tinting with its own primary.
+   */
+  val ProfilePicturePickerTileScrimAlpha = 0.35f
 
   /** Text and icons drawn over an artwork tile's image or band. */
   val OnArtworkTile = Color.White

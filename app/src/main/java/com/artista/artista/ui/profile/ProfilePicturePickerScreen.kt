@@ -52,13 +52,9 @@ import com.artista.artista.ui.artwork.ArtworkImage
 import com.artista.artista.ui.navigation.BackButton
 import com.artista.artista.ui.navigation.BottomNavigationMenu
 import com.artista.artista.ui.navigation.Tab
+import com.artista.artista.ui.theme.ArtistaColors
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
-
-/**
- * How much the current tile is dimmed under its check mark, so the picture stays visible behind it.
- */
-private const val CURRENT_TILE_SCRIM_ALPHA = 0.35f
 
 /**
  * Displays the artworks the user can use as their profile picture.
@@ -275,7 +271,9 @@ private fun ArtworkPictureTile(artwork: Artwork, isCurrent: Boolean, onClick: ()
           modifier =
               Modifier.matchParentSize()
                   .background(
-                      MaterialTheme.colorScheme.primary.copy(alpha = CURRENT_TILE_SCRIM_ALPHA)
+                      MaterialTheme.colorScheme.primary.copy(
+                          alpha = ArtistaColors.ProfilePicturePickerTileScrimAlpha
+                      )
                   )
       )
       Icon(
