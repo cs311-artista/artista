@@ -4,7 +4,6 @@
 package com.artista.artista.e2e
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
@@ -61,7 +60,6 @@ class CurrentAppUserJourneyTest {
 
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
-  private val timeoutMillis = 10_000L
   private val imageBackedMockArtworks = mockArtworks.map {
     it.copy(imageUrl = "https://example.com/image.jpg")
   }
@@ -112,7 +110,7 @@ class CurrentAppUserJourneyTest {
     // now that it goes through the repository, so the assertion waits for the gate to swap screens.
     composeTestRule.onNodeWithTag(C.Tag.auth_screen_container).assertIsDisplayed()
     composeTestRule.onNodeWithTag(C.Tag.auth_google_sign_in_button).performClick()
-    waitUntilDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
 
     // Visit the screens reachable from Overview and verify each return path.
     openSearch()
@@ -147,7 +145,7 @@ class CurrentAppUserJourneyTest {
         .performScrollTo()
         .assertIsDisplayed()
     composeTestRule.onNodeWithTag(UserProfileTestTags.LOGOUT_BUTTON).performClick()
-    waitUntilDisplayed(C.Tag.auth_screen_container)
+    composeTestRule.waitForDisplayed(C.Tag.auth_screen_container)
   }
 
   /**
@@ -156,9 +154,9 @@ class CurrentAppUserJourneyTest {
    */
   private fun openSearch() {
     composeTestRule.onNodeWithTag(OverviewTestTags.SEARCH_BAR).performClick()
-    waitUntilDisplayed("search_input")
+    composeTestRule.waitForDisplayed("search_input")
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Overview)).performClick()
-    waitUntilDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Overview)).assertIsSelected()
   }
 
@@ -169,10 +167,10 @@ class CurrentAppUserJourneyTest {
   private fun openMap() {
     grantLocationPermissions()
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Map)).performClick()
-    waitUntilDisplayed(MapScreenTestTags.MAP)
+    composeTestRule.waitForDisplayed(MapScreenTestTags.MAP)
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Map)).assertIsSelected()
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Overview)).performClick()
-    waitUntilDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /**
@@ -184,9 +182,9 @@ class CurrentAppUserJourneyTest {
         .onNodeWithTag(OverviewTestTags.ARTWORK_LIST)
         .performScrollToNode(hasTestTag(OverviewTestTags.ARTWORK_ITEM))
     composeTestRule.onAllNodesWithTag(OverviewTestTags.ARTWORK_ITEM)[0].performClick()
-    waitUntilDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+    composeTestRule.waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
     composeTestRule.onNodeWithTag(ArtworkTestTags.BACK_BUTTON).performClick()
-    waitUntilDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /**
@@ -198,27 +196,29 @@ class CurrentAppUserJourneyTest {
     val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(artwork.name.orEmpty())
     composeTestRule.onNodeWithTag(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
     composeTestRule.onNode(card).performClick()
-    waitUntilDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+    composeTestRule.waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
     composeTestRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON).performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(ArtworkTestTags.BACK_BUTTON).performClick()
-    waitUntilDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /** Opens Saved Artworks and verifies that every artwork saved by the journey is displayed. */
   private fun openSavedArtworks(artworks: List<Artwork>) {
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
-    waitUntilDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
     composeTestRule
         .onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON)
         .performScrollTo()
         .assertIsDisplayed()
     composeTestRule.onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON).performClick()
-    waitUntilDisplayed(SavedArtworksTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(SavedArtworksTestTags.SCREEN)
 
-    artworks.forEach { artwork -> waitUntilDisplayed(ArtworkTileTestTags.tile(artwork)) }
+    artworks.forEach { artwork ->
+      composeTestRule.waitForDisplayed(ArtworkTileTestTags.tile(artwork))
+    }
     composeTestRule.onNodeWithTag(SavedArtworksTestTags.BACK_BUTTON).performClick()
-    waitUntilDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
   }
 
   /** Removes the first artwork from Saved Artworks and verifies that its card disappears. */
@@ -228,15 +228,15 @@ class CurrentAppUserJourneyTest {
         .performScrollTo()
         .assertIsDisplayed()
     composeTestRule.onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON).performClick()
-    waitUntilDisplayed(SavedArtworksTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(SavedArtworksTestTags.SCREEN)
     val savedArtworkCard = ArtworkTileTestTags.tile(artwork)
     composeTestRule.onNodeWithTag(ArtworkTileTestTags.saveButton(artwork)).performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.waitUntil(timeoutMillis = timeoutMillis) {
+    composeTestRule.waitForCondition("$savedArtworkCard to be removed") {
       composeTestRule.onAllNodesWithTag(savedArtworkCard).fetchSemanticsNodes().isEmpty()
     }
     composeTestRule.onNodeWithTag(SavedArtworksTestTags.BACK_BUTTON).performClick()
-    waitUntilDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
   }
 
   /**
@@ -249,19 +249,19 @@ class CurrentAppUserJourneyTest {
         .onNodeWithTag(OverviewTestTags.ARTWORK_LIST)
         .performScrollToNode(hasTestTag(OverviewTestTags.ARTWORK_ITEM))
     composeTestRule.onAllNodesWithTag(OverviewTestTags.ARTWORK_ITEM)[0].performClick()
-    waitUntilDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+    composeTestRule.waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
     composeTestRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON).performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(ArtworkTestTags.BACK_BUTTON).performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
-    waitUntilDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
     composeTestRule
         .onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON)
         .performScrollTo()
         .assertIsDisplayed()
     composeTestRule.onNodeWithTag(UserProfileTestTags.SAVED_ARTWORK_BUTTON).performClick()
-    waitUntilDisplayed(SavedArtworksTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(SavedArtworksTestTags.SCREEN)
 
     mockArtworks.forEach { artwork ->
       if (composeTestRule.onNodeWithTag(ArtworkTileTestTags.tile(artwork)).isDisplayed()) {
@@ -272,7 +272,7 @@ class CurrentAppUserJourneyTest {
     }
 
     composeTestRule.onNodeWithTag(SavedArtworksTestTags.BACK_BUTTON).performClick()
-    waitUntilDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
   }
 
   /**
@@ -284,67 +284,14 @@ class CurrentAppUserJourneyTest {
    */
   private fun openPreferences() {
     composeTestRule.onNodeWithTag(UserProfileTestTags.PREFERENCES_BUTTON).performClick()
-    waitUntilDisplayed(ArtistPreferencesTestTags.SCREEN)
-    composeTestRule.waitUntil(timeoutMillis) {
+    composeTestRule.waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
+    composeTestRule.waitForCondition("Artist Preferences to finish loading") {
       listOf(ArtistPreferencesTestTags.ARTISTS_GRID, ArtistPreferencesTestTags.EMPTY_STATE).any {
         composeTestRule.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty()
       }
     }
 
     composeTestRule.onNodeWithTag(ArtistPreferencesTestTags.BACK_BUTTON).performClick()
-    waitUntilDisplayed(UserProfileTestTags.SCREEN)
-  }
-
-  /**
-   * Waits until the node with [tag] is displayed, then asserts it.
-   *
-   * [waitUntil][androidx.compose.ui.test.junit4.ComposeTestRule.waitUntil] checks again and again
-   * whether a node with [tag] exists, letting the app run between checks, until one appears or
-   * [timeoutMillis] runs out. A single check right after `waitForIdle()` was too early on CI's
-   * slow, freshly booted emulator and failed the whole journey.
-   *
-   * While the Activity briefly has no Compose content, the check throws `IllegalStateException: No
-   * compose hierarchies found`. That case is caught and treated as "not ready yet", so polling
-   * continues instead of failing the test at once.
-   *
-   * Once the node exists, it is asserted to be displayed, so the check is as strict as before.
-   *
-   * @param tag test tag of the node to wait for
-   * @throws androidx.compose.ui.test.ComposeTimeoutException if no node with [tag] appears within
-   *   [timeoutMillis]
-   * @throws AssertionError if the node exists but is not displayed
-   * @author krfpn
-   */
-  private fun waitUntilDisplayed(tag: String) {
-    waitUntil("$tag to be displayed") { composeTestRule.onNodeWithTag(tag).isDisplayed() }
-    composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
-  }
-
-  private fun waitUntil(description: String, condition: () -> Boolean) {
-    try {
-      composeTestRule.waitUntil(timeoutMillis) {
-        try {
-          condition()
-        } catch (e: IllegalStateException) {
-          // Thrown as "No compose hierarchies found" while no root is attached
-          false
-        }
-      }
-    } catch (e: ComposeTimeoutException) {
-      throw AssertionError("Timed out waiting for: $description", e)
-    }
-  }
-
-  /** Grants the location permissions. */
-  private fun grantLocationPermissions() {
-    instrumentation.uiAutomation.adoptShellPermissionIdentity()
-    instrumentation.uiAutomation.grantRuntimePermission(
-        instrumentation.targetContext.packageName,
-        android.Manifest.permission.ACCESS_FINE_LOCATION,
-    )
-    instrumentation.uiAutomation.grantRuntimePermission(
-        instrumentation.targetContext.packageName,
-        android.Manifest.permission.ACCESS_COARSE_LOCATION,
-    )
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
   }
 }

@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
-package com.artista.artista.model.friends
+package com.artista.artista.model.friend
 
 import com.artista.artista.model.error.AppException
 import com.google.firebase.auth.FirebaseAuth

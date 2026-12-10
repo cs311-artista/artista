@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.components
 
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +47,7 @@ import com.artista.artista.ui.theme.Dimensions
  * @param subtitleTestTag test tag of the subtitle text
  * @param imageTestTag test tag of the picture
  * @param fallbackTestTag test tag of the icon shown while the picture is missing or loading
+ * @param subtitleColor color of the subtitle
  * @param overlay content drawn over the picture, such as buttons; nothing by default
  * @author krfpn
  */
@@ -60,6 +63,7 @@ fun ImageTile(
     subtitleTestTag: String,
     imageTestTag: String,
     fallbackTestTag: String,
+    subtitleColor: Color = ArtistaColors.OnArtworkTile,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
   Box(
@@ -103,7 +107,7 @@ fun ImageTile(
       Text(
           text = subtitle,
           style = MaterialTheme.typography.bodySmall,
-          color = ArtistaColors.OnArtworkTile,
+          color = subtitleColor,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.testTag(subtitleTestTag),

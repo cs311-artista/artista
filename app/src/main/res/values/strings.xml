@@ -82,6 +82,8 @@
     <string name="artist_preferences_empty_state">You have no favorite artist yet</string>
     <string name="artist_preferences_saved_artists_load_error">Your saved artist couldn\'t be loaded. Try again</string>
     <string name="artist_card_picture_description">Picture of %1$s</string>
+    <string name="artist_save">Save %1$s as a favorite artist</string>
+    <string name="artist_unsave">Remove %1$s from favorite artists</string>
     <!-- Map screen -->
     <string name="map_artwork_navigate">Navigate to artwork</string>
     <string name="map_artwork_dismiss">Dismiss artwork</string>
@@ -98,11 +100,15 @@
     <string name="map_route_google_maps_action">Open in Google Maps</string>
     <string name="map_route_google_maps_unavailable">No app is available to open directions.</string>
     <string name="map_route_google_maps_dismiss">Dismiss suggestion</string>
+    <string name="map_search_radius_km">%1$d km</string>
+    <string name="map_search_radius_description">Search radius</string>
+    <string name="map_search_origin_reset">Back to my location</string>
+    <string name="map_search_origin_marker">Search area center</string>
+    <string name="map_search_locked_by_route">Close the route to change the search area</string>
     <!-- Friend list screen -->
     <string name="friends_title">Friends</string>
     <string name="friends_empty_message">Connect with your friends</string>
     <string name="friends_search_placeholder">Add friend by code</string>
-    <string name="friends_search_close">Close friend search</string>
     <string name="friends_search_clear">Clear code</string>
     <string name="friends_code_not_found">No user found with this code</string>
     <string name="friends_load_error">Your friends couldn\'t be loaded.</string>
@@ -158,13 +164,17 @@
     <string name="overview_saved_artworks_action">Saved artworks</string>
     <string name="overview_no_nearby_artworks">No artworks around you yet.</string>
     <string name="overview_search_placeholder">Search artworks or artists</string>
-    <string name="overview_close_saved_artworks_title">One of your favorites is close!</string>
+    <plurals name="overview_close_saved_artworks_title">
+        <item quantity="one">One of your favorites is close!</item>
+        <item quantity="other">Some of your favorites are close!</item>
+    </plurals>
     <string name="overview_nearby_artworks_title">Nearby artworks you might like.</string>
     <string name="overview_show_as_list">Show artworks as a list</string>
     <string name="overview_show_as_grid">Show artworks as a grid</string>
     <string name="overview_empty_filter_results">No artwork was found.\nTry to lessen the filters.</string>
     <string name="overview_no_other_nearby_artworks_match_filters">No other nearby artworks match your filters.</string>
     <string name="overview_clear_filters">Clear filters</string>
+    <string name="overview_pull_to_refresh_hint">Pull down to refresh</string>
     <string name="search_artwork_placeholder">Search artworks</string>
     <string name="search_artist_placeholder">Search artists</string>
     <string name="search_loading">Loading artworks</string>
@@ -218,6 +228,8 @@
     <string name="error_rate_limited_daily">You\'ve reached the usage limit. Please try again tomorrow.</string>
     <string name="error_user_location">We\'re unable to acquire your location. Please make sure device location is turned on.</string>
     <string name="error_permissions">You have not granted the necessary app permissions to use this feature. Please make sure to grant all required permission to the app inside the apps settings.</string>
+    <string name="error_notification_limit_reached">The maximum number of artworks with notifications has been reached.</string>
+    <string name="error_notification_location_unavailable">This artwork needs a location before you can enable notifications.</string>
     <string name="error_unknown">Something went wrong. Please try again.</string>
 
     <!-- Shared actions, used by every screen that offers them -->

@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
-package com.artista.artista.ui.friends
+package com.artista.artista.ui.friend
 
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -7,7 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.error.AppException
-import com.artista.artista.model.friends.FriendRepository
+import com.artista.artista.model.friend.FriendRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserRepository
@@ -50,7 +50,7 @@ sealed interface FriendCodeResult {
 }
 
 /**
- * The signed-in user's friends, as shown while the search bar is hidden.
+ * The signed-in user's friends, as shown while there is no code result.
  *
  * @author hixeum
  */
@@ -251,7 +251,7 @@ class FriendListViewModel(
   }
 
   /**
-   * Leaves edit mode, e.g. with the done button or when the search bar opens. A confirmation still
+   * Leaves edit mode, e.g. with the done button or when a code is submitted. A confirmation still
    * asked is dropped with it, unless the removal is already running.
    */
   fun stopEditing() {
@@ -304,8 +304,8 @@ class FriendListViewModel(
       _uiState.update { current ->
         val friendsList = current.friendsList.without(friend)
         val hasFriendsLeft = (friendsList as? FriendsList.Loaded)?.friends?.isNotEmpty() == true
-        // The result of a code is kept while the bar is closed: without this, reopening it would
-        // still show the removed friend as one, with no add button.
+        // The screen shows the friends or a code result, but the state can hold both: without this,
+        // a result for the removed friend would still show them as one, with no add button.
         val codeResult = current.codeResult
         val showsRemovedFriend =
             codeResult is FriendCodeResult.Found && codeResult.user.uid == friend.uid
