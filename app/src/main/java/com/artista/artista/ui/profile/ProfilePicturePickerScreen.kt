@@ -2,6 +2,7 @@
 package com.artista.artista.ui.profile
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -134,10 +135,14 @@ private fun ProfilePicturePickerContent(
     onTabSelected: (Tab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+  // Popping the destination clears its ViewModel, which cancels the write in flight: the user would
+  // leave without the picture they just picked, and without knowing. The bottom bar still
+  // navigates away, so this guards the accidental tap rather than locking the screen.
+  BackHandler(enabled = uiState.isSaving) {}
   Scaffold(
       modifier = modifier.fillMaxSize().testTag(ProfilePicturePickerTestTags.SCREEN),
       containerColor = MaterialTheme.colorScheme.background,
-      topBar = { PickerTopBar(onBackClick = onBackClick) },
+      topBar = { PickerTopBar(onBackClick = onBackClick, isSaving = uiState.isSaving) },
       // Shared bottom navigation, with no tab selected: picking a picture belongs to the profile.
       bottomBar = { BottomNavigationMenu(selectedTab = null, onTabSelected = onTabSelected) },
   ) { innerPadding ->
@@ -160,10 +165,11 @@ private fun ProfilePicturePickerContent(
  * Top bar of the picker, holding the title and the way back to the profile.
  *
  * @param onBackClick called when the user taps the back arrow
+ * @param isSaving whether a picture is being written, which the arrow must not interrupt
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PickerTopBar(onBackClick: () -> Unit) {
+private fun PickerTopBar(onBackClick: () -> Unit, isSaving: Boolean) {
   CenterAlignedTopAppBar(
       // Blends the bar with the screen background, as on the other profile sub-screens.
       colors =
@@ -189,8 +195,10 @@ private fun PickerTopBar(onBackClick: () -> Unit) {
         }
       },
       navigationIcon = {
+        // Ignoring the tap, rather than rendering the arrow disabled, keeps the icon unchanged
+        // while the tile's spinner explains why nothing happens.
         BackButton(
-            onClick = onBackClick,
+            onClick = { if (!isSaving) onBackClick() },
             modifier = Modifier.testTag(ProfilePicturePickerTestTags.BACK_BUTTON),
         )
       },

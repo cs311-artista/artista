@@ -24,6 +24,7 @@ import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.theme.ArtistaTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -307,6 +308,50 @@ class ProfilePicturePickerScreenTest {
     composeTestRule
         .onNodeWithTag(ProfilePicturePickerTestTags.currentMarker(guernica), useUnmergedTree = true)
         .assertIsDisplayed()
+  }
+
+  /**
+   * Checks that neither the back arrow nor the system back leaves the screen during a save.
+   *
+   * Popping the destination clears the ViewModel and cancels the write, so the user would lose the
+   * picture they just picked without being told.
+   */
+  @Test
+  fun backWhileSaving_isIgnored() {
+    savedArtworksRepository.savedList = listOf(guernica)
+    userRepository.writeDelays[userId] = 1_000
+    var wentBack = false
+    setPickerContent(onBackClick = { wentBack = true })
+
+    composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.tile(guernica)).performClick()
+    composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.BACK_BUTTON).performClick()
+    composeTestRule.runOnUiThread {
+      composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+    }
+
+    composeTestRule.runOnIdle { assertFalse(wentBack) }
+    // The write is still running and lands: the press was swallowed, not the save.
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      userRepository.storedUser(userId)?.photoUrl == guernica.imageUrl
+    }
+  }
+
+  /** Checks that the back arrow works again once the save is over. */
+  @Test
+  fun backAfterTheSave_invokesTheBackCallback() {
+    savedArtworksRepository.savedList = listOf(guernica)
+    userRepository.writeDelays[userId] = 1_000
+    var wentBack = false
+    setPickerContent(onBackClick = { wentBack = true })
+
+    composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.tile(guernica)).performClick()
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      userRepository.storedUser(userId)?.photoUrl == guernica.imageUrl
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.BACK_BUTTON).performClick()
+
+    composeTestRule.runOnIdle { assertTrue(wentBack) }
   }
 
   /**
