@@ -128,10 +128,6 @@ fun UserProfileScreen(
   // text is resolved here, in the UI.
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
 
-  // The picker writes the picture on another destination, behind this ViewModel's back, so the
-  // banner reads it again on every entry. Only the picture is read, so the name never blanks.
-  LaunchedEffect(Unit) { userProfileViewModel.refreshPicture() }
-
   // Errors are shown in a toast: a short message that disappears by itself and does not block the
   // screen. LaunchedEffect runs only when the message changes, not on every recomposition, so the
   // toast is shown once per error.

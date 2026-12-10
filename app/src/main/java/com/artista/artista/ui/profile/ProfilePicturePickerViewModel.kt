@@ -18,8 +18,11 @@ import com.artista.artista.model.user.UserRepository
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -97,6 +100,16 @@ class ProfilePicturePickerViewModel(
   /** Identifier of the signed-in user, or null when nobody is signed in. */
   private var signedInUid: UserId? = null
 
+  private val _pictureSaves = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+  /**
+   * Notifies each picture this picker wrote, so the profile knows to read it again on the way back
+   * without reading it on every visit.
+   *
+   * @author timo-by
+   */
+  val pictureSaves: SharedFlow<Unit> = _pictureSaves.asSharedFlow()
+
   // A load or a write of a user who has since signed out would offer their artworks to the next
   // user, or set a picture for an account nobody looks at: only the latest one is kept running.
   private var loadJob: Job? = null
@@ -156,6 +169,9 @@ class ProfilePicturePickerViewModel(
                 errorMessageResId = null,
             )
           }
+          // Only after the write landed: a failed one keeps the stored picture, and the profile has
+          // nothing to read.
+          _pictureSaves.emit(Unit)
         }
   }
 

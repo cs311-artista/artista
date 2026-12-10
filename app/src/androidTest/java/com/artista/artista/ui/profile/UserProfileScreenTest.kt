@@ -353,27 +353,6 @@ class UserProfileScreenTest {
         .assertDoesNotExist()
   }
 
-  /**
-   * Verifies that entering the profile re-reads the picture, so a pick made in the picker shows.
-   */
-  @Test
-  fun userProfileScreen_onEntry_refreshesThePicture() {
-    val user = userWithPicture(TEST_PICTURE_URL)
-    val userRepository = FakeUserRepository().apply { store(user) }
-    val viewModel =
-        UserProfileViewModel(
-            FakeAuthRepository(FakeAuthUser(user.uid, photoUrl = TEST_PICTURE_URL)),
-            userRepository,
-            UsernameCacheInMemory(),
-        )
-
-    setProfileContent(viewModel = viewModel)
-    composeTestRule.waitForIdle()
-
-    // One read for the sign-in load, one for the refresh on entry.
-    assertEquals(2, userRepository.readCount)
-  }
-
   /** Verifies that the Google source cannot be picked when the account has no picture. */
   @Test
   fun googleCard_withoutAProviderPicture_isDisabled() {
