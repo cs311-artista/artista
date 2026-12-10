@@ -3,8 +3,6 @@ package com.artista.artista.e2e
 
 import android.annotation.SuppressLint
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.ComposeTimeoutException
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
@@ -15,7 +13,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -60,7 +57,6 @@ class SaveArtistFromSearchJourneyTest {
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
-  private val timeoutMillis = 15_000L
   private val credentialProvider = FakeGoogleCredentialProvider()
   private lateinit var authRepository: FakeAuthRepository
   private lateinit var userId: String
@@ -116,11 +112,11 @@ class SaveArtistFromSearchJourneyTest {
     searchForMonet()
     toggleMonetInSearch(expectSavedAfter = true)
     openArtistPreferences()
-    waitForDisplayed(monetCardInPreferences)
-    onDisplayed(monetCardInPreferences).assertIsOn()
+    composeTestRule.waitForDisplayed(monetCardInPreferences)
+    composeTestRule.onDisplayed(monetCardInPreferences).assertIsOn()
 
     searchForMonet()
-    waitUntil("Monet to be shown as saved in Search") {
+    composeTestRule.waitForCondition("Monet to be shown as saved in Search") {
       composeTestRule
           .onAllNodes(hasTestTag(monetCardInSearch) and isOn())
           .fetchSemanticsNodes()
@@ -137,26 +133,28 @@ class SaveArtistFromSearchJourneyTest {
 
   /** Signs in through the fake Google credential seam shared with the other end-to-end tests. */
   private fun signIn() {
-    waitForDisplayed(C.Tag.auth_screen_container)
-    onDisplayed(C.Tag.auth_google_sign_in_button).performClick()
-    waitForDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(C.Tag.auth_screen_container)
+    composeTestRule.onDisplayed(C.Tag.auth_google_sign_in_button).performClick()
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /** Opens Search from the Overview, selects the Artists tab and submits a search for Monet. */
   private fun searchForMonet() {
-    onDisplayed(NavigationTestTags.getTabTestTag(Tab.Overview)).performClick()
-    waitForDisplayed(OverviewTestTags.SCREEN)
-    onDisplayed(OverviewTestTags.SEARCH_BAR).performClick()
-    waitForDisplayed(SearchScreenTestTags.SEARCH_INPUT)
+    composeTestRule.onDisplayed(NavigationTestTags.getTabTestTag(Tab.Overview)).performClick()
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.onDisplayed(OverviewTestTags.SEARCH_BAR).performClick()
+    composeTestRule.waitForDisplayed(SearchScreenTestTags.SEARCH_INPUT)
 
     // The tab is picked before typing: with an empty query, switching tabs starts no search, so
     // the submitted search below is the only one and targets the artists.
-    onDisplayed(SearchScreenTestTags.tab(SearchTab.ARTISTS)).performClick()
+    composeTestRule.onDisplayed(SearchScreenTestTags.tab(SearchTab.ARTISTS)).performClick()
     // Sets the text directly instead of simulating keystrokes, which hangs on small screens.
-    onDisplayed(SearchScreenTestTags.SEARCH_INPUT).performTextReplacement(MONET_QUERY)
-    onDisplayed(SearchScreenTestTags.SEARCH_INPUT).performImeAction()
+    composeTestRule
+        .onDisplayed(SearchScreenTestTags.SEARCH_INPUT)
+        .performTextReplacement(MONET_QUERY)
+    composeTestRule.onDisplayed(SearchScreenTestTags.SEARCH_INPUT).performImeAction()
 
-    waitUntil("Monet to appear in the artist results") {
+    composeTestRule.waitForCondition("Monet to appear in the artist results") {
       composeTestRule.onAllNodesWithTag(monetCardInSearch).fetchSemanticsNodes().isNotEmpty()
     }
     composeTestRule
@@ -171,18 +169,20 @@ class SaveArtistFromSearchJourneyTest {
    */
   private fun toggleMonetInSearch(expectSavedAfter: Boolean) {
     // The cards stay disabled until the user's saved artists have loaded.
-    waitUntil("Monet's card to be enabled") {
+    composeTestRule.waitForCondition("Monet's card to be enabled") {
       composeTestRule
           .onAllNodes(hasTestTag(monetCardInSearch) and isEnabled())
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
-    val card = onDisplayed(monetCardInSearch).performClick()
+    val card = composeTestRule.onDisplayed(monetCardInSearch).performClick()
     if (expectSavedAfter) card.assertIsOn() else card.assertIsOff()
 
     // The card switches before the write ends; waiting for the backend keeps the next screens
     // from reading a stale preference.
-    waitUntil("Monet to be ${if (expectSavedAfter) "saved" else "removed"} in the backend") {
+    composeTestRule.waitForCondition(
+        "Monet to be ${if (expectSavedAfter) "saved" else "removed"} in the backend"
+    ) {
       runCatching {
         runBlocking {
           MONET_ID in UserRepositoryProvider.repository.getUser(userId).preference.artists
@@ -194,85 +194,26 @@ class SaveArtistFromSearchJourneyTest {
 
   /** Goes to the Profile tab and opens Artist Preferences. */
   private fun openArtistPreferences() {
-    onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
-    onDisplayed(UserProfileTestTags.PREFERENCES_BUTTON, scrollTo = true).performClick()
-    waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
+    composeTestRule.onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule
+        .onDisplayed(UserProfileTestTags.PREFERENCES_BUTTON, scrollTo = true)
+        .performClick()
+    composeTestRule.waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
   }
 
   /** Checks that Artist Preferences shows its empty state and no card for Monet. */
   private fun verifyNoSavedArtist() {
-    waitForDisplayed(ArtistPreferencesTestTags.EMPTY_STATE)
+    composeTestRule.waitForDisplayed(ArtistPreferencesTestTags.EMPTY_STATE)
     composeTestRule.onNodeWithTag(monetCardInPreferences).assertDoesNotExist()
   }
 
   /** Leaves Artist Preferences, signs out from the Profile and signs back in as the same user. */
   private fun signOutAndSignBackIn() {
-    onDisplayed(ArtistPreferencesTestTags.BACK_BUTTON).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
-    onDisplayed(UserProfileTestTags.LOGOUT_BUTTON, scrollTo = true).performClick()
+    composeTestRule.onDisplayed(ArtistPreferencesTestTags.BACK_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.onDisplayed(UserProfileTestTags.LOGOUT_BUTTON, scrollTo = true).performClick()
     signIn()
-  }
-
-  /**
-   * Returns the node with [tag] after checking that it is displayed.
-   *
-   * @param tag test tag of the node
-   * @param scrollTo true to scroll to the node before checking it
-   * @return the interaction on the node
-   */
-  private fun onDisplayed(tag: String, scrollTo: Boolean = false) =
-      composeTestRule.onNodeWithTag(tag).apply {
-        assertExists()
-        if (scrollTo) performScrollTo()
-        assertIsDisplayed()
-      }
-
-  /**
-   * Waits until a node with [tag] exists, then checks that it is displayed.
-   *
-   * @param tag test tag of the node
-   */
-  private fun waitForDisplayed(tag: String) {
-    waitUntil("$tag to be displayed") {
-      composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-    }
-    onDisplayed(tag)
-  }
-
-  /**
-   * Waits for an asynchronous condition; the description makes CI timeouts self-explanatory.
-   *
-   * @param description what is awaited, shown in the failure message
-   * @param condition returns true once the awaited state is reached
-   * @throws AssertionError if the condition is still false after the timeout
-   */
-  private fun waitUntil(description: String, condition: () -> Boolean) {
-    try {
-      composeTestRule.waitUntil(timeoutMillis) {
-        try {
-          condition()
-        } catch (e: IllegalStateException) {
-          // "No compose hierarchies found" while the root is not attached yet on a fresh emulator.
-          false
-        }
-      }
-    } catch (e: ComposeTimeoutException) {
-      throw AssertionError("Timed out waiting for: $description", e)
-    }
-  }
-
-  /** Grants location permissions so the location permission screen does not show after sign-in. */
-  private fun grantLocationPermissions() {
-    instrumentation.uiAutomation.adoptShellPermissionIdentity()
-    instrumentation.uiAutomation.grantRuntimePermission(
-        instrumentation.targetContext.packageName,
-        android.Manifest.permission.ACCESS_FINE_LOCATION,
-    )
-    instrumentation.uiAutomation.grantRuntimePermission(
-        instrumentation.targetContext.packageName,
-        android.Manifest.permission.ACCESS_COARSE_LOCATION,
-    )
   }
 
   private companion object {
