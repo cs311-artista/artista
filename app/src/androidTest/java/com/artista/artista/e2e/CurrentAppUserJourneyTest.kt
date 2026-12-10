@@ -23,8 +23,6 @@ import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.location.FakeLocationProvider
-import com.artista.artista.model.user.User
-import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.resources.C
 import com.artista.artista.ui.artwork.ArtworkTestTags
@@ -38,6 +36,7 @@ import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.preferences.ArtistPreferencesTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
+import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -83,13 +82,7 @@ class CurrentAppUserJourneyTest {
     // The gate opens the graph for a user who already has a name. This journey is about the screens
     // after it, so it starts from a named profile instead of naming itself at the gate.
     runBlocking {
-      userRepository.createUser(
-          User(
-              uid = authRepository.user.uid,
-              userName = "Journey User",
-              preference = UserPreference(),
-          )
-      )
+      userRepository.createUser(userNamed("Journey User", uid = authRepository.user.uid))
     }
     val mockRepository = ArtworkRepositoryProvider.mockRepository
     mockRepository.clear()

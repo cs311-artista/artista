@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.e2e
 
@@ -35,6 +37,7 @@ import com.artista.artista.ui.preferences.ArtistPreferencesTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
 import com.artista.artista.ui.search.SearchScreenTestTags
 import com.artista.artista.ui.search.SearchTab
+import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -75,6 +78,10 @@ class SaveArtistFromSearchJourneyTest {
     authRepository = FakeAuthRepository().apply { user = FakeAuthUser(userId) }
     AuthRepositoryProvider.repository = authRepository
     UserRepositoryProvider.resetFakeRepository()
+    // The gate opens the graph for a user who already has a name.
+    runBlocking {
+      UserRepositoryProvider.repository.createUser(userNamed("Journey User", uid = userId))
+    }
 
     val mockRepository = ArtworkRepositoryProvider.mockRepository
     mockRepository.clear()

@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.e2e
 
@@ -37,6 +39,7 @@ import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
+import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -90,6 +93,8 @@ class FriendJourneyTest {
     AuthRepositoryProvider.repository = authRepository
     UserRepositoryProvider.resetFakeRepository()
     runBlocking {
+      // The gate opens the graph for a user who already has a name.
+      UserRepositoryProvider.repository.createUser(userNamed("Journey User", uid = userId))
       UserRepositoryProvider.repository.createUser(
           User(
               uid = friendId,

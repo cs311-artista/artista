@@ -14,13 +14,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.ArtistaApp
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.authentication.FakeAuthRepository
-import com.artista.artista.model.user.User
-import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.resources.C
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.FakeGoogleCredentialProvider
 import com.artista.artista.ui.overview.OverviewTestTags
+import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
@@ -62,13 +61,7 @@ class AuthScreenNavigationTest {
     // The gate opens the graph for a user who already has a name; this test is about the sign-in
     // screen handing over to the graph, not about onboarding.
     runBlocking {
-      userRepository.createUser(
-          User(
-              uid = authRepository.user.uid,
-              userName = "Journey User",
-              preference = UserPreference(),
-          )
-      )
+      userRepository.createUser(userNamed("Journey User", uid = authRepository.user.uid))
     }
     authViewModel = AuthViewModel(authRepository, userRepository)
   }

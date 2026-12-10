@@ -45,8 +45,6 @@ import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Coordinate
-import com.artista.artista.model.user.User
-import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepositoryProvider
 import com.artista.artista.model.walking.WalkingRoute
 import com.artista.artista.model.walking.WalkingRouteRepository
@@ -65,6 +63,7 @@ import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.preferences.ArtistPreferencesTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
 import com.artista.artista.ui.search.SearchScreenTestTags
+import com.artista.artista.utils.userNamed
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -114,12 +113,10 @@ class MilestoneTwoUserJourneyTest {
     authRepository = FakeAuthRepository().apply { user = FakeAuthUser(userId) }
     AuthRepositoryProvider.repository = authRepository
     UserRepositoryProvider.resetFakeRepository()
-    // The gate opens the graph for a user who already has a name. This journey is about the screens
-    // after it, so it starts from a named profile instead of naming itself at the gate.
+    // The gate opens the graph for a user who already has a name. The journey then renames it from
+    // the profile card, so it starts from a different one.
     runBlocking {
-      UserRepositoryProvider.repository.createUser(
-          User(uid = userId, userName = "MilestoneTwo", preference = UserPreference())
-      )
+      UserRepositoryProvider.repository.createUser(userNamed(MILESTONE_START_NAME, uid = userId))
     }
 
     val mockRepository = ArtworkRepositoryProvider.mockRepository
@@ -173,6 +170,7 @@ class MilestoneTwoUserJourneyTest {
     saveArtwork(secondArtworkTitle)
     applyOverviewFilter()
     startWalkingRoute()
+    editUsername()
     seedArtistPreferences()
     removeArtistPreference()
     verifyArtistPreferenceAfterReopening()
@@ -410,6 +408,29 @@ class MilestoneTwoUserJourneyTest {
     composeTestRule.waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
   }
 
+  /** Edits the username in Profile and verifies the saved value reaches the backend. */
+  private fun editUsername() {
+    composeTestRule.onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.onDisplayed(UserProfileTestTags.USERNAME, scrollTo = true).performClick()
+    // The field is prefilled with the seeded name, so the new one replaces it instead of appending.
+    composeTestRule
+        .onDisplayed(UserProfileTestTags.USERNAME_FIELD)
+        .performTextReplacement("MilestoneTwo")
+    composeTestRule.onDisplayed(UserProfileTestTags.USERNAME_SAVE).performClick()
+    // The UI takes the new username before the Firestore write completes. Wait until the backend
+    // really holds it, otherwise signing out right after could race with (or cancel) the save and
+    // make the persistence check flaky.
+    composeTestRule.waitForCondition("Username to be persisted in the backend") {
+      runCatching {
+            runBlocking {
+              UserRepositoryProvider.repository.getUser(userId).userName == "MilestoneTwo"
+            }
+          }
+          .getOrDefault(false)
+    }
+  }
+
   /**
    * Saves Monet and Klimt as favorite artists directly in the profile, since the preferences screen
    * only shows and removes artists the user saved from the search screen.
@@ -528,5 +549,8 @@ class MilestoneTwoUserJourneyTest {
 
     /** Identifier of Gustav Klimt among the mock artists. */
     const val KLIMT_ID = "mock-artist-005"
+
+    /** Name the profile starts with, before the journey renames it to "MilestoneTwo". */
+    const val MILESTONE_START_NAME = "MilestoneTwoBefore"
   }
 }

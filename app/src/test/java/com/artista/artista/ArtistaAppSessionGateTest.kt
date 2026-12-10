@@ -20,8 +20,6 @@ import com.artista.artista.model.error.AppException
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.user.FakeUserRepository
-import com.artista.artista.model.user.User
-import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.model.user.UserRepositoryProvider
@@ -37,6 +35,7 @@ import com.artista.artista.ui.overview.OverviewTestTags
 import com.artista.artista.ui.permission.LocationPermissionTestTags
 import com.artista.artista.ui.profile.UserProfileTestTags
 import com.artista.artista.ui.profile.UsernameOnboardingTestTags
+import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -397,11 +396,7 @@ class ArtistaAppSessionGateTest {
    * @return the repository, seeded with a named profile for [UID]
    */
   private fun namedProfileRepository(): UserRepository =
-      UserRepositoryLocal().apply {
-        runBlocking {
-          createUser(User(uid = UID, userName = "Test User", preference = UserPreference()))
-        }
-      }
+      UserRepositoryLocal().apply { runBlocking { createUser(userNamed("Test User", uid = UID)) } }
 
   private companion object {
     const val UID = "user-1"
