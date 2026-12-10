@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.artwork
 
 import androidx.compose.foundation.layout.padding
@@ -73,6 +74,7 @@ object ArtworkTileTestTags {
  * @param onClick called with [artwork] when the user taps the tile to open its details
  * @param onSaveClick called with [artwork] when the user taps the bookmark to save or unsave it
  * @param onMapClick called with [artwork] when the user taps the map button
+ * @param isArtistSaved whether [artwork]'s artist is among the user's saved artists
  * @author Timz3rr, hixeum
  */
 @Composable
@@ -83,6 +85,7 @@ fun ArtworkTile(
     onClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
+    isArtistSaved: Boolean = false,
 ) {
   // The title also names the artwork in the image and button descriptions, so they always match.
   val title = artwork.name ?: stringResource(R.string.artwork_unknown_title)
@@ -92,6 +95,9 @@ fun ArtworkTile(
       imageDescription = stringResource(R.string.artwork_card_image_description, title),
       title = title,
       subtitle = artwork.artist?.name ?: stringResource(R.string.artwork_unknown_artist),
+      subtitleColor =
+          if (isArtistSaved && artwork.artist != null) ArtistaColors.InversePrimary
+          else ArtistaColors.OnArtworkTile,
       onClick = { onClick(artwork) },
       titleTestTag = ArtworkTileTestTags.title(artwork),
       subtitleTestTag = ArtworkTileTestTags.artist(artwork),

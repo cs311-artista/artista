@@ -1,4 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.artwork
 
 import android.content.Context
@@ -22,16 +23,23 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.Dimension
+import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,6 +84,45 @@ class ArtworkScreenLayoutTest {
     setScreenContent(sampleArtwork)
 
     assertTopBarTitle("Mona Lisa")
+  }
+
+  /** Checks that a signed-in user can save the artwork's artist from its details screen. */
+  @Test
+  fun artworkScreen_artistSaveButton_savesArtist() {
+    val userId = "artwork-screen-layout-user"
+    val authRepository = FakeAuthRepository(FakeAuthUser(userId))
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    setScreenContent(
+        sampleArtwork,
+        authRepository = authRepository,
+        userRepository = userRepository,
+    )
+
+    composeTestRule
+        .onNodeWithTag(ArtworkTestTags.ARTIST_SAVE_BUTTON)
+        .assertHasClickAction()
+        .assert(
+            hasContentDescription(
+                ApplicationProvider.getApplicationContext<Context>()
+                    .getString(R.string.artist_save, "Leonardo da Vinci")
+            )
+        )
+        .performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(
+        listOf(sampleArtwork.artist!!.uid),
+        runBlocking { userRepository.getUser(userId).preference.artists },
+    )
+    composeTestRule
+        .onNodeWithTag(ArtworkTestTags.ARTIST_SAVE_BUTTON)
+        .assert(
+            hasContentDescription(
+                ApplicationProvider.getApplicationContext<Context>()
+                    .getString(R.string.artist_unsave, "Leonardo da Vinci")
+            )
+        )
   }
 
   /** Checks that the top bar shows the fallback title when the artwork has no name. */
@@ -414,6 +461,8 @@ class ArtworkScreenLayoutTest {
       artwork: Artwork,
       locationProvider: LocationProvider = FakeLocationProvider(),
       onShowOnMapClick: (Artwork) -> Unit = {},
+      authRepository: FakeAuthRepository = FakeAuthRepository(),
+      userRepository: FakeUserRepository = FakeUserRepository(),
   ) {
     val wikiDataRepository =
         ArtworkRepositoryLocal().apply { putArtworkInRepositoryUnsavedSection(artwork) }
@@ -424,6 +473,8 @@ class ArtworkScreenLayoutTest {
             ArtworkRepositoryLocal(),
             FakeAddressRepository(),
             locationProvider,
+            authRepository,
+            SavedArtistsRepository(userRepository),
         )
     composeTestRule.setContent {
       MaterialTheme {

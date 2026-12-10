@@ -16,13 +16,16 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.test.FakeImage
 import coil3.test.FakeImageLoaderEngine
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
+import com.artista.artista.model.user.FakeUserRepository
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -152,6 +155,8 @@ class ArtworkScreenImageTest {
             repository,
             FakeAddressRepository(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     composeTestRule.setContent {
       MaterialTheme {
