@@ -61,7 +61,13 @@
     <string name="profile_change_photo_library_subtitle">Pick a photo from your device</string>
     <string name="profile_change_photo_saved_artwork">Choose from Saved Artworks</string>
     <string name="profile_change_photo_saved_artwork_subtitle">Use an artwork you have saved</string>
+    <!-- Announces the current picture on both the sheet's card and the picker's tile. -->
+    <string name="profile_change_photo_current">Current profile picture</string>
     <string name="profile_change_photo_cancel">Cancel</string>
+    <!-- Profile picture picker -->
+    <string name="profile_picture_picker_title">Profile Picture</string>
+    <string name="profile_picture_picker_empty">Save an artwork to use it as your profile picture.</string>
+    <string name="profile_picture_picker_load_error">Your artworks couldn\'t be loaded.</string>
     <string name="profile_username_dialog_title">How should we call you?</string>
     <string name="profile_username_label">Your name</string>
     <string name="profile_username_example">e.g. Claude Monet</string>

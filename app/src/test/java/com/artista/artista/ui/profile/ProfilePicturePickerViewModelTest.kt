@@ -347,6 +347,47 @@ class ProfilePicturePickerViewModelTest {
   }
 
   /**
+   * Checks that the picker names the artwork being written while its save runs.
+   *
+   * The screen spins that tile from this field: without it a tap would look ignored until the
+   * marker moves.
+   */
+  @Test
+  fun select_whileSaving_exposesTheArtworkBeingWritten() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa, guernica)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    userRepository.writeDelays[userId] = 1_000
+    startPicker()
+
+    viewModel.selectArtwork(guernica)
+    runCurrent()
+
+    assertEquals(guernica.uid, viewModel.uiState.value.savingArtworkUid)
+    assertTrue(viewModel.uiState.value.isSaving)
+
+    advanceUntilIdle()
+
+    assertNull(viewModel.uiState.value.savingArtworkUid)
+    assertFalse(viewModel.uiState.value.isSaving)
+  }
+
+  /** Checks that a failed write stops naming an artwork, so that no tile spins once it is over. */
+  @Test
+  fun select_onFailure_stopsNamingTheArtworkBeingWritten() = runTest {
+    savedArtworksRepository.savedList = listOf(guernica)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    userRepository.writeFailure = AppException.Network("offline")
+    startPicker()
+
+    viewModel.selectArtwork(guernica)
+    advanceUntilIdle()
+
+    val state = viewModel.uiState.value
+    assertNull(state.savingArtworkUid)
+    assertFalse(state.isSaving)
+  }
+
+  /**
    * Checks that a load overtaken by a newer one cannot replace the newer list.
    *
    * A user who refreshes before the first answer arrives would otherwise see an older list win.
@@ -462,6 +503,9 @@ class ProfilePicturePickerViewModelTest {
 
     assertEquals(0, userRepository.writeCount)
     assertNull(userRepository.storedUser(userId)?.photoUrl)
+    // The picker forgets the write it dropped: a tile left spinning would report a save that is
+    // never going to land.
+    assertNull(viewModel.uiState.value.savingArtworkUid)
   }
 
   // ---- Factory ----
