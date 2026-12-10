@@ -242,6 +242,18 @@ internal fun remoteArtworksNotSaved(
 }
 
 /**
+ * Returns the marker style an artwork is displayed with: saved artworks keep the saved style.
+ *
+ * @param artwork artwork to display
+ * @param savedArtworks artworks that use the saved marker style
+ * @return the marker type matching the artwork's source
+ * @author 5kyPhy
+ */
+internal fun markerTypeFor(artwork: Artwork, savedArtworks: List<Artwork>): MarkerType =
+    if (savedArtworks.any { it.uid == artwork.uid }) MarkerType.SavedArtwork
+    else MarkerType.RemoteArtwork
+
+/**
  * Returns the focused artwork only when it is not already represented by another marker.
  *
  * @param focusedArtwork artwork requested from another screen
@@ -478,24 +490,35 @@ fun MapScreen(
             onClick = { true }, // no info window, and a tap doesn't select anything
         )
       }
-      uiState.savedArtworks.forEach { artwork ->
-        DisplayArtworkMarker(artwork, mapViewModel::selectArtwork, MarkerType.SavedArtwork)
-      }
-      val remoteArtworks = remoteArtworksNotSaved(uiState.savedArtworks, uiState.remoteArtworks)
-      remoteArtworks.forEach { artwork ->
-        DisplayArtworkMarker(artwork, mapViewModel::selectArtwork, MarkerType.RemoteArtwork)
-      }
-      val focusedArtwork =
-          focusedArtworkNotDisplayed(
-              uiState.focusedArtwork,
-              uiState.savedArtworks,
-              remoteArtworks,
-          )
-      focusedArtwork?.let {
-        DisplayArtworkMarker(it, mapViewModel::selectArtwork, MarkerType.RemoteArtwork)
+      val success = routeUiState as? RouteUiState.Success
+
+      val activeDestination = if (isRouteActive) success?.destination else null
+
+      if (activeDestination != null) {
+        DisplayArtworkMarker(
+            activeDestination,
+            mapViewModel::selectArtwork,
+            markerTypeFor(activeDestination, uiState.savedArtworks),
+        )
+      } else {
+        uiState.savedArtworks.forEach { artwork ->
+          DisplayArtworkMarker(artwork, mapViewModel::selectArtwork, MarkerType.SavedArtwork)
+        }
+        val remoteArtworks = remoteArtworksNotSaved(uiState.savedArtworks, uiState.remoteArtworks)
+        remoteArtworks.forEach { artwork ->
+          DisplayArtworkMarker(artwork, mapViewModel::selectArtwork, MarkerType.RemoteArtwork)
+        }
+        val focusedArtwork =
+            focusedArtworkNotDisplayed(
+                    uiState.focusedArtwork,
+                    uiState.savedArtworks,
+                    remoteArtworks,
+                )
+                ?.let {
+                  DisplayArtworkMarker(it, mapViewModel::selectArtwork, MarkerType.RemoteArtwork)
+                }
       }
 
-      val success = routeUiState as? RouteUiState.Success
       success?.let { routeState ->
         // Fall back to the full path until the first progress is computed.
         val path = routeProgressUiState?.path ?: routeState.route.path
@@ -504,21 +527,6 @@ fun MapScreen(
               points = path.map { LatLng(it.latitude, it.longitude) },
               color = ArtistaColors.Primary,
               width = Dimensions.POLY_LINE_WIDTH,
-          )
-        }
-        // Ensure the destination artwork is displayed if it's not already shown
-        val displayedArtworkIds =
-            (uiState.savedArtworks + remoteArtworks + listOfNotNull(focusedArtwork))
-                .map { it.uid }
-                .toSet()
-        if (
-            routeState.destination.uid !in displayedArtworkIds &&
-                routeState.destination.location != null
-        ) {
-          DisplayArtworkMarker(
-              routeState.destination,
-              mapViewModel::selectArtwork,
-              MarkerType.RemoteArtwork,
           )
         }
       }
