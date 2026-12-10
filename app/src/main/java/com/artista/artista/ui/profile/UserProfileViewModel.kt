@@ -485,19 +485,14 @@ class UserProfileViewModel(
             tag = TAG,
             onError = { error ->
               // The store still holds the previous picture, so displaying the provider one would
-              // make the sheet mark as current a choice that was never saved. A failure of a write
-              // that belonged to a session which has since ended is dropped: the picture on screen
-              // is then the next user's, if they are signed in at all.
-              _uiState.update { state ->
-                if (signedInUid != uid) {
-                  state
-                } else {
-                  state.copy(
-                      photoUrl = previous.photoUrl,
-                      photoSource = previous.photoSource,
-                      errorMessageResId = error.toMessageRes(),
-                  )
-                }
+              // make the sheet mark as current a choice that was never saved. A session change
+              // cancels this write, so the handler never runs for a user who has left.
+              _uiState.update {
+                it.copy(
+                    photoUrl = previous.photoUrl,
+                    photoSource = previous.photoSource,
+                    errorMessageResId = error.toMessageRes(),
+                )
               }
             },
         ) {

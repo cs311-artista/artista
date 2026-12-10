@@ -166,11 +166,11 @@ class UserProfileViewModelTest {
   }
 
   /**
-   * Checks that a provider write whose failure arrives after the session moved on restores nothing.
+   * Checks that a provider write stopped by a sign-out repaints nothing of the user who left.
    *
-   * The write is stopped on sign-out, and a backend can still report a failure after that, which is
-   * the path this covers: whatever the handler receives, the picture of the user who left must not
-   * reappear on the next user's screen.
+   * The write ignores cancellation, as a backend may, so the failure really arrives: the point is
+   * that the ViewModel stops waiting for it, so it never reaches the handler that would put the
+   * previous user's picture back.
    */
   @Test
   fun useProviderPicture_whenTheSessionChangedBeforeTheWriteFails_doesNotRestoreThePicture() {
