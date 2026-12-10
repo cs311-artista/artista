@@ -51,7 +51,7 @@ class UserRepositoryFirestore(
     }
 
     // Only create the profile after confirming that the UID is not already stored.
-    documentReference.set(user).await()
+    documentReference.set(user.toFirestoreData()).await()
   }
 
   /**
@@ -97,7 +97,7 @@ class UserRepositoryFirestore(
       throw AppException.NotFound("User '$userId' was not found")
     }
 
-    db.collection(collectionPath).document(userId).set(newValue).await()
+    db.collection(collectionPath).document(userId).set(newValue.toFirestoreData()).await()
   }
 
   /**
@@ -383,6 +383,33 @@ class UserRepositoryFirestore(
     )
   }
 }
+
+/**
+ * Converts a user profile into the document stored in Firestore.
+ *
+ * The keys are written by hand rather than letting Firestore serialize the object by reflection:
+ * the release build obfuscates property names, so reflection would store fields such as `a` and
+ * `b`, and the security rules, which require the `uid` field, would deny the write. The keys mirror
+ * the ones `documentToUser` reads.
+ *
+ * @return the profile as Firestore-compatible maps, lists and scalar values
+ * @author krfpn
+ */
+internal fun User.toFirestoreData(): Map<String, Any?> =
+    mapOf(
+        "uid" to uid,
+        "userName" to userName,
+        "preference" to
+            mapOf(
+                "artists" to preference.artists,
+                "type" to preference.type,
+                "timePeriod" to preference.timePeriod,
+                "notifyingArtworks" to preference.notifyingArtworks,
+            ),
+        "photoUrl" to photoUrl,
+        // The name of the constant, as updatePhotoUrl writes it, so the rules can read it.
+        "photoSource" to photoSource.name,
+    )
 
 /**
  * Converts one Firestore listener callback into the snapshot to emit or the error to close with.
