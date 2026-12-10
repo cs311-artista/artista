@@ -6,10 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onChildAt
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
@@ -597,6 +600,66 @@ class SavedArtworksScreenTest {
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
+  }
+
+  /** Verifies that the undo snackbar action restores an unsaved artwork. */
+  @Test
+  fun savedArtworksScreen_whenUndoIsClicked_restoresArtwork() {
+    fakeRepository.savedArtworks.add(savedArtwork)
+    setScreenContent()
+
+    waitForTile(savedArtwork)
+    composeTestRule.onNodeWithTag(ArtworkTileTestTags.saveButton(savedArtwork)).performClick()
+    waitForSnackbar()
+    composeTestRule.onNodeWithTag(SavedArtworksTestTags.UNDO_ACTION).performClick()
+
+    waitUntilSaved(savedArtwork)
+    waitForTile(savedArtwork)
+  }
+
+  /**
+   * Verifies that unsaving several artworks shows one merged snackbar and Undo restores them all.
+   */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun savedArtworksScreen_whenSeveralArtworksAreUnsaved_undoRestoresAll() {
+    fakeRepository.savedArtworks.addAll(listOf(savedArtwork, vermeerArtwork))
+    setScreenContent()
+    val mergedMessage =
+        InstrumentationRegistry.getInstrumentation()
+            .targetContext
+            .resources
+            .getQuantityString(R.plurals.saved_artworks_removed, 2, 2)
+
+    waitForTile(savedArtwork)
+    waitForTile(vermeerArtwork)
+    composeTestRule.onNodeWithTag(ArtworkTileTestTags.saveButton(savedArtwork)).performClick()
+    composeTestRule.onNodeWithTag(ArtworkTileTestTags.saveButton(vermeerArtwork)).performClick()
+
+    // The first snackbar is replaced by the merged one, so wait until only the merged one is left.
+    composeTestRule.waitUntilExactlyOneExists(hasText(mergedMessage), 3_000)
+    composeTestRule.onNodeWithTag(SavedArtworksTestTags.UNDO_ACTION).performClick()
+
+    waitUntilSaved(savedArtwork, vermeerArtwork)
+    waitForTile(savedArtwork)
+    waitForTile(vermeerArtwork)
+  }
+
+  @OptIn(ExperimentalTestApi::class)
+  private fun waitForTile(artwork: Artwork) {
+    composeTestRule.waitUntilExactlyOneExists(hasTestTag(ArtworkTileTestTags.tile(artwork)), 3_000)
+  }
+
+  @OptIn(ExperimentalTestApi::class)
+  private fun waitForSnackbar() {
+    composeTestRule.waitUntilExactlyOneExists(
+        hasTestTag(SavedArtworksTestTags.UNDO_SNACKBAR),
+        3_000,
+    )
+  }
+
+  private fun waitUntilSaved(vararg artworks: Artwork) {
+    composeTestRule.waitUntil(3_000) { fakeRepository.savedArtworks.containsAll(artworks.toList()) }
   }
 
   /**

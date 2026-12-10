@@ -26,7 +26,7 @@ import org.junit.Test
 /**
  * Unit tests for [SavedArtworksViewModel].
  *
- * @author krfpn, hixeum
+ * @author krfpn, hixeum, patrickmcdan
  */
 class SavedArtworksViewModelTest {
 
@@ -300,6 +300,211 @@ class SavedArtworksViewModelTest {
     assertTrue(viewModel.uiState.value.artworks.isEmpty())
     assertEquals(listOf("Pablo Picasso"), viewModel.uiState.value.artistOptions)
     assertEquals(listOf("Reina Sofia"), viewModel.uiState.value.museumOptions)
+  }
+
+  /** Verifies that unsaving immediately removes an artwork and adds it to the undo batch. */
+  @Test
+  fun onArtworkUnsave_addsArtworkToPendingUndoBatch() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+
+    viewModel.onArtworkUnsave(monaLisa)
+
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+    assertEquals(1, viewModel.uiState.value.pendingUndoCount)
+  }
+
+  /** Verifies that successive unsaves merge into the same pending batch. */
+  @Test
+  fun onArtworkUnsave_mergesArtworksIntoPendingUndoBatch() {
+    repository.savedList = listOf(monaLisa, guernica)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+
+    viewModel.onArtworkUnsave(monaLisa)
+    viewModel.onArtworkUnsave(guernica)
+    runPendingCoroutines()
+
+    assertEquals(2, viewModel.uiState.value.pendingUndoCount)
+  }
+
+  /** Verifies that undo re-saves every artwork and restores its original list order. */
+  @Test
+  fun undoPendingUnsave_resavesBatchAndRestoresOriginalOrder() {
+    repository.savedList = listOf(monaLisa, guernica)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+
+    viewModel.onArtworkUnsave(monaLisa)
+    viewModel.onArtworkUnsave(guernica)
+    runPendingCoroutines()
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+
+    assertEquals(listOf(monaLisa, guernica), viewModel.uiState.value.artworks)
+    assertEquals(listOf(monaLisa, guernica), repository.saveCalls)
+    assertEquals(0, viewModel.uiState.value.pendingUndoCount)
+  }
+
+  /**
+   * Verifies that undo waits for an in-flight removal, so the delete cannot land after the save.
+   */
+  @Test
+  fun undoPendingUnsave_whileRemovalInFlight_savesOnlyAfterRemovalCompletes() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+    val gate = CompletableDeferred<Unit>()
+    repository.removeGate = gate
+
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+
+    assertTrue(repository.saveCalls.isEmpty())
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+
+    gate.complete(Unit)
+    runPendingCoroutines()
+
+    assertEquals(listOf("remove:${monaLisa.uid}", "save:${monaLisa.uid}"), repository.writeLog)
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+  }
+
+  /** Verifies that a removal failing after undo leaves the artwork displayed exactly once. */
+  @Test
+  fun undoPendingUnsave_whileRemovalInFlightAndRemovalFails_showsArtworkOnce() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+    val gate = CompletableDeferred<Unit>()
+    repository.removeGate = gate
+
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+    repository.removeFailure = IllegalStateException("boom")
+    gate.complete(Unit)
+    runPendingCoroutines()
+
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+    assertEquals(0, viewModel.uiState.value.pendingUndoCount)
+    assertNotNull(viewModel.uiState.value.unsaveErrorMessageResId)
+  }
+
+  /** Verifies that unsaving again right after an undo is also ordered behind the earlier writes. */
+  @Test
+  fun onArtworkUnsave_afterUndoWhileRemovalInFlight_keepsWritesInOrder() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+    val gate = CompletableDeferred<Unit>()
+    repository.removeGate = gate
+
+    viewModel.onArtworkUnsave(monaLisa)
+    viewModel.undoPendingUnsave()
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    gate.complete(Unit)
+    runPendingCoroutines()
+
+    val uid = monaLisa.uid
+    assertEquals(listOf("remove:$uid", "save:$uid", "remove:$uid"), repository.writeLog)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+  }
+
+  /** Verifies that dismissing the undo snackbar clears its batch without re-saving artworks. */
+  @Test
+  fun clearPendingUndo_discardsBatchWithoutSaving() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    viewModel.clearPendingUndo()
+
+    assertEquals(0, viewModel.uiState.value.pendingUndoCount)
+    assertTrue(repository.saveCalls.isEmpty())
+  }
+
+  /** Verifies that an unsave after undo starts a fresh batch. */
+  @Test
+  fun onArtworkUnsave_afterUndo_startsNewBatch() {
+    repository.savedList = listOf(monaLisa, guernica)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+    viewModel.onArtworkUnsave(guernica)
+    runPendingCoroutines()
+
+    assertEquals(1, viewModel.uiState.value.pendingUndoCount)
+    assertEquals(listOf(monaLisa), repository.saveCalls)
+  }
+
+  /** Verifies that undo restores the original order when the unsaved artworks were not adjacent. */
+  @Test
+  fun undoPendingUnsave_withNonAdjacentArtworks_restoresOriginalOrder() {
+    repository.savedList = listOf(monaLisa, guernica, olderArtwork)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+
+    viewModel.onArtworkUnsave(monaLisa)
+    viewModel.onArtworkUnsave(olderArtwork)
+    runPendingCoroutines()
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+
+    assertEquals(listOf(monaLisa, guernica, olderArtwork), viewModel.uiState.value.artworks)
+  }
+
+  /** Verifies that an unsave that fails is removed from the undo batch and shown again. */
+  @Test
+  fun onArtworkUnsave_onFailure_removesArtworkFromPendingUndoBatch() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+    repository.removeFailure = IllegalStateException("boom")
+
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+
+    assertEquals(0, viewModel.uiState.value.pendingUndoCount)
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+  }
+
+  /** Verifies that a failed re-save during undo hides the artwork again and reports the error. */
+  @Test
+  fun undoPendingUnsave_onSaveFailure_removesArtworkAndShowsError() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    repository.saveFailure = IllegalStateException("boom")
+
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
+    assertNotNull(viewModel.uiState.value.unsaveErrorMessageResId)
+  }
+
+  /** Verifies that undo without a pending batch does nothing. */
+  @Test
+  fun undoPendingUnsave_withEmptyBatch_doesNothing() {
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+
+    assertTrue(repository.saveCalls.isEmpty())
+    assertEquals(0, viewModel.uiState.value.pendingUndoCount)
   }
 
   /** Verifies that an unsave failure restores the artwork in its original unfiltered position. */

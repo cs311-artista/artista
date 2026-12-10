@@ -127,6 +127,11 @@
     <string name="saved_artworks_empty">You have no saved artworks yet.</string>
     <string name="saved_artworks_loading">Loading saved artworks…</string>
     <string name="saved_artworks_load_error_state">Your saved artworks couldn\'t be loaded.</string>
+    <plurals name="saved_artworks_removed">
+        <item quantity="one">%1$d artwork removed</item>
+        <item quantity="other">%1$d artworks removed</item>
+    </plurals>
+    <string name="saved_artworks_undo">Undo</string>
     <string name="artwork_save">Save %1$s</string>
     <string name="artwork_unsave">Remove %1$s from saved artworks</string>
     <string name="artwork_show_on_map">Show %1$s on the map</string>

@@ -26,9 +26,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +88,8 @@ fun SavedArtworksScreen(
 ) {
   val uiState by viewModel.uiState.collectAsState()
 
+  DisposableEffect(viewModel) { onDispose { viewModel.clearPendingUndo() } }
+
   // NavHost only composes the top destination, so this runs on every visit, including when the
   // user comes back from the details screen to a ViewModel that kept its previous list.
   // This prevents stale list to be displayed when user performs save/unsave actions.
@@ -94,6 +105,8 @@ fun SavedArtworksScreen(
       onRetry = viewModel::refreshSavedArtworks,
       onLoadErrorHandled = viewModel::clearLoadError,
       onUnsaveErrorHandled = viewModel::clearUnsaveError,
+      onUndo = viewModel::undoPendingUnsave,
+      onUndoDismissed = viewModel::clearPendingUndo,
       onMapClick = onMapClick,
       onTabSelected = onTabSelected,
       modifier = modifier,
@@ -116,6 +129,8 @@ fun SavedArtworksScreen(
  * @param onRetry called when the user requests another loading attempt
  * @param onLoadErrorHandled called after the loading error toast is displayed
  * @param onUnsaveErrorHandled called after the unsave error toast is displayed
+ * @param onUndo called when the user chooses to undo the pending unsaves
+ * @param onUndoDismissed called when the undo snackbar is dismissed
  * @param onTabSelected called when the user selects a bottom-navigation destination
  * @author Kaio R. Freitas Pereira Nascimento (krfpn)
  */
@@ -132,13 +147,39 @@ private fun SavedArtworksScreenLayout(
     onRetry: () -> Unit,
     onLoadErrorHandled: () -> Unit,
     onUnsaveErrorHandled: () -> Unit,
+    onUndo: () -> Unit,
+    onUndoDismissed: () -> Unit,
     onTabSelected: (Tab) -> Unit,
     onMapClick: (Artwork) -> Unit,
 ) {
   val context = LocalContext.current
   val loadErrorMessage = uiState.loadErrorMessageResId?.let { stringResource(it) }
   val unsaveErrorMessage = uiState.unsaveErrorMessageResId?.let { stringResource(it) }
+  val undoMessage =
+      pluralStringResource(
+          R.plurals.saved_artworks_removed,
+          uiState.pendingUndoCount,
+          uiState.pendingUndoCount,
+      )
+  val undoLabel = stringResource(R.string.saved_artworks_undo)
+  val snackbarHostState = remember { SnackbarHostState() }
   var filterDialogVisible by remember { mutableStateOf(false) }
+
+  LaunchedEffect(uiState.pendingUndoCount, undoMessage, undoLabel) {
+    if (uiState.pendingUndoCount > 0) {
+      val result =
+          snackbarHostState.showSnackbar(
+              message = undoMessage,
+              actionLabel = undoLabel,
+              duration = SnackbarDuration.Short,
+          )
+      if (result == SnackbarResult.ActionPerformed) {
+        onUndo()
+      } else {
+        onUndoDismissed()
+      }
+    }
+  }
 
   LaunchedEffect(loadErrorMessage) {
     loadErrorMessage?.let { message ->
@@ -207,6 +248,31 @@ private fun SavedArtworksScreenLayout(
             onTabSelected = onTabSelected,
         )
       },
+      snackbarHost = {
+        SnackbarHost(hostState = snackbarHostState) { snackbarData ->
+          Snackbar(
+              modifier =
+                  Modifier.padding(horizontal = Dimensions.snackbarHorizontalPadding)
+                      .testTag(SavedArtworksTestTags.UNDO_SNACKBAR),
+              action = {
+                snackbarData.visuals.actionLabel?.let { actionLabel ->
+                  TextButton(
+                      modifier = Modifier.testTag(SavedArtworksTestTags.UNDO_ACTION),
+                      onClick = snackbarData::performAction,
+                      colors =
+                          ButtonDefaults.textButtonColors(
+                              contentColor = SnackbarDefaults.actionColor,
+                          ),
+                  ) {
+                    Text(actionLabel)
+                  }
+                }
+              },
+          ) {
+            Text(snackbarData.visuals.message)
+          }
+        }
+      },
   ) { innerPadding ->
     if (filterDialogVisible) {
       ArtworkFilterDialog(
@@ -274,6 +340,8 @@ object SavedArtworksTestTags {
   const val LOADING_STATE = "saved_artworks_loading_state"
   const val LOAD_ERROR_STATE = "saved_artworks_load_error_state"
   const val RETRY_BUTTON = "saved_artworks_retry_button"
+  const val UNDO_SNACKBAR = "saved_artworks_undo_snackbar"
+  const val UNDO_ACTION = "saved_artworks_undo_action"
 }
 
 /**
@@ -424,6 +492,8 @@ internal fun SavedArtworksScreenPreview() {
         onRetry = {},
         onLoadErrorHandled = {},
         onUnsaveErrorHandled = {},
+        onUndo = {},
+        onUndoDismissed = {},
     )
   }
 }
