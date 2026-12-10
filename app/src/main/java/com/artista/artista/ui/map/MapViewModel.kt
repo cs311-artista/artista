@@ -1,5 +1,4 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
-
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.map
@@ -29,6 +28,7 @@ import com.artista.artista.model.walking.trimPath
 import com.artista.artista.resources.C
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
+import com.artista.artista.ui.map.MapViewModel.Companion.toCoordinate
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.DurationUnit
 import kotlinx.coroutines.Job
@@ -64,13 +64,18 @@ data class MapCamera(val latitude: Double, val longitude: Double, val zoom: Floa
  * @property isFollowingUser Indicates whether the map is following the user's location.
  * @property lastCamera The last camera position, or null if not available.
  * @property pendingCamera The pending camera position, or null if not available.
+ * @property searchOrigin Custom point artworks are searched around, or null to search around the
+ *   user
+ * @property isLoadingRemoteArtworks Covers the remote artwork request
+ * @property searchCircleCenter Chooses the center of the search circle: the custom origin when set,
+ *   otherwise the user.
  * @author Felix Burchardt
  */
 data class MapViewUiState(
     val userLocation: UserLocation? = null,
     val savedArtworks: List<Artwork> = listOf(),
     val remoteArtworks: List<Artwork> = listOf(),
-    val remoteArtworkSearchRadiusKm: Double? = null,
+    val remoteArtworkSearchRadiusKm: Double = C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
     val hasLocationPermission: Boolean = false,
     @param:StringRes val errorMsg: Int? = null,
     val selectedArtwork: Artwork? = null,
@@ -78,7 +83,13 @@ data class MapViewUiState(
     val isFollowingUser: Boolean = true,
     val lastCamera: MapCamera? = null,
     val pendingCamera: MapCamera? = null,
-)
+    val searchOrigin: Coordinate? = null,
+    val isLoadingRemoteArtworks: Boolean = false,
+    val pendingSearchAreaFit: SearchAreaFit? = null,
+) {
+  val searchCircleCenter: Coordinate?
+    get() = searchOrigin ?: userLocation?.toCoordinate()
+}
 
 /**
  * Describes the outcome of a walking route request.
@@ -121,7 +132,7 @@ sealed interface RouteUiState {
  * The part of the active walking route that is still ahead of the user.
  *
  * @property path remaining route geometry, starting at the user's projected position
- * @property remainingDistanceMeters length of [path]
+ * @property remainingDistanceMeters length of path
  * @property remainingDurationSeconds walking time left, proportional to the remaining distance
  * @author patrickmcdan
  */
@@ -177,6 +188,13 @@ data class RouteRecalculationUiState(
     get() = isAvailable && !isLoading && !isCoolingDown
 }
 
+internal fun isRouteInProgress(routeUiState: RouteUiState, hasArrived: Boolean): Boolean =
+    when (routeUiState) {
+      RouteUiState.Loading -> true
+      is RouteUiState.Success -> !hasArrived
+      else -> false
+    }
+
 /**
  * Provides the user location to the map screen.
  *
@@ -203,6 +221,9 @@ class MapViewModel(
   private var remoteArtworkLoadJob: Job? = null
   private var savedArtworkLoadJob: Job? = null
   private val _hasArrived = MutableStateFlow(false)
+
+  private val isRouteActive: Boolean
+    get() = isRouteInProgress(_routeUiState.value, _hasArrived.value)
 
   /** Exposes the latest map state for reactive UI rendering. */
   val uiStateFlow: StateFlow<MapViewUiState> = _uiState.asStateFlow()
@@ -359,14 +380,15 @@ class MapViewModel(
   }
 
   /**
-   * Updates the location shown on the map also searching for nearby artworks.
+   * Updates the location shown on the map and searches for nearby artworks only when no custom
+   * search origin is set.
    *
    * @param location Latest location reported by the device.
    * @author Felix Burchardt, patrickmcdan
    */
   fun updateUserLocation(location: UserLocation) {
     applyLocation(location)
-    loadRemoteArtworks(location)
+    if (_uiState.value.searchOrigin == null) loadRemoteArtworks(location.toCoordinate())
   }
 
   /**
@@ -473,33 +495,142 @@ class MapViewModel(
   }
 
   /**
-   * Loads artworks located near the user's current position.
+   * Loads artworks located near [center].
    *
-   * @param location center of the geographic artwork search
+   * @param center center of the geographic artwork search
    * @author Felix Burchardt
    */
-  private fun loadRemoteArtworks(location: UserLocation) {
+  private fun loadRemoteArtworks(center: Coordinate) {
     remoteArtworkLoadJob?.cancel()
-    val radiusKm =
-        _uiState.value.remoteArtworkSearchRadiusKm
-            ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
+
+    val radiusKm = _uiState.value.remoteArtworkSearchRadiusKm
+
+    _uiState.update { it.copy(isLoadingRemoteArtworks = true) }
+
     remoteArtworkLoadJob =
         viewModelScope.launchCatching(
-            tag = MapViewModel::class.java.simpleName,
-            onError = ::setRepositoryError,
+            tag = TAG,
+            onError = ::setRemoteArtworksError,
         ) {
           val artworks =
               wikiDataRepository.getArtworksNearLocation(
                   searchArea =
                       SearchArea(
-                          latitude = location.latitude,
-                          longitude = location.longitude,
+                          latitude = center.latitude,
+                          longitude = center.longitude,
                           radiusKm = radiusKm,
                       ),
                   limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
               )
-          _uiState.update { it.copy(remoteArtworks = artworks) }
+
+          _uiState.update {
+            it.copy(
+                remoteArtworks = artworks,
+                isLoadingRemoteArtworks = false,
+            )
+          }
         }
+  }
+
+  private fun setRemoteArtworksError(error: AppException) {
+    _uiState.update { it.copy(isLoadingRemoteArtworks = false) }
+    setRepositoryError(error)
+  }
+
+  private fun reloadRemoteArtworks() {
+    val origin = _uiState.value.searchOrigin ?: _uiState.value.userLocation?.toCoordinate()
+
+    if (origin == null) {
+      remoteArtworkLoadJob?.cancel()
+      _uiState.update { it.copy(isLoadingRemoteArtworks = false) }
+      return
+    }
+
+    loadRemoteArtworks(origin)
+  }
+
+  /**
+   * Sets [origin] as the center for nearby artwork searches, stops following the user, and reloads
+   * remote artworks. Does nothing while a route is active.
+   *
+   * @param origin coordinate around which artworks should be searched
+   * @return true if the origin was set, or false if a route is active
+   * @author IJJA3141
+   */
+  fun setSearchOrigin(origin: Coordinate): Boolean {
+    if (isRouteActive) return false
+
+    clearRoute()
+
+    _uiState.update {
+      it.copy(
+          searchOrigin = origin,
+          remoteArtworks = emptyList(),
+          isFollowingUser = false,
+          pendingSearchAreaFit = SearchAreaFit(origin, it.remoteArtworkSearchRadiusKm),
+      )
+    }
+
+    loadRemoteArtworks(origin)
+    return true
+  }
+
+  /**
+   * Clears the custom search origin and resumes searching around the user. If no custom origin is
+   * set, the current state is left unchanged. Does nothing while a route is active.
+   *
+   * @return true if the origin was reset or already clear, or false if a route is active
+   * @author IJJA3141
+   */
+  fun resetSearchOrigin(): Boolean {
+    if (isRouteActive) return false
+    if (_uiState.value.searchOrigin == null) return true
+
+    _uiState.update {
+      it.copy(
+          searchOrigin = null,
+          remoteArtworks = emptyList(),
+          remoteArtworkSearchRadiusKm = C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
+      )
+    }
+
+    followUser()
+    reloadRemoteArtworks()
+    return true
+  }
+
+  /**
+   * Sets the nearby artwork search radius, clamped to the allowed range, and reloads remote
+   * artworks if the effective value changes. Does nothing while a route is active.
+   *
+   * @param km requested search radius in kilometers
+   * @return true if the radius was accepted, including when unchanged, or false if a route is
+   *   active
+   * @author IJJA3141
+   */
+  fun setSearchRadiusKm(km: Double): Boolean {
+    if (isRouteActive) return false
+
+    val clamped =
+        km.coerceIn(
+            C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM,
+            C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM,
+        )
+
+    if (clamped == _uiState.value.remoteArtworkSearchRadiusKm) return true
+
+    _uiState.update { state ->
+      state.copy(
+          remoteArtworkSearchRadiusKm = clamped,
+          remoteArtworks = emptyList(),
+          pendingSearchAreaFit =
+              state.searchCircleCenter?.let { SearchAreaFit(it, clamped) }
+                  ?: state.pendingSearchAreaFit,
+      )
+    }
+
+    reloadRemoteArtworks()
+    return true
   }
 
   /**
@@ -805,6 +936,18 @@ class MapViewModel(
   }
 
   /**
+   * Consumes [request] only if it is still the pending search-area fit.
+   *
+   * @param request fit request that has completed
+   * @author IJJA3141
+   */
+  fun consumeSearchAreaFit(request: SearchAreaFit) {
+    _uiState.update {
+      if (it.pendingSearchAreaFit == request) it.copy(pendingSearchAreaFit = null) else it
+    }
+  }
+
+  /**
    * Selects [artwork], stops following the user and asks the camera to move to it.
    *
    * @param artwork artwork whose card should be shown
@@ -826,6 +969,8 @@ class MapViewModel(
 
   companion object {
     private var TAG = MapViewModel::class.java.simpleName
+
+    internal fun UserLocation.toCoordinate() = Coordinate(latitude, longitude)
 
     /**
      * Creates a factory for a map ViewModel with its repository dependencies.

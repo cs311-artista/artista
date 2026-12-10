@@ -34,6 +34,8 @@ object C {
   object LocationBasedArtworkDefaults {
     const val SEARCH_RADIUS_KM = 15.0
     const val SEARCH_LIMIT = 100
+    const val MIN_SEARCH_RADIUS_KM = 1.0
+    const val MAX_SEARCH_RADIUS_KM = 25.0
   }
 
   object Constants {

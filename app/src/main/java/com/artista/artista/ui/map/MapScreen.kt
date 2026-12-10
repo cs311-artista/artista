@@ -5,6 +5,7 @@ package com.artista.artista.ui.map
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,32 +28,43 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -85,11 +97,13 @@ import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.maps.android.compose.CameraMoveStartedReason
+import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
@@ -179,6 +193,24 @@ object MapScreenTestTags {
   /** Tag identifying the go to details action on the selected-artwork card. */
   const val ARTWORK_CARD_DETAILS = "map_artwork_details_button"
 
+  /** Tag identifying the search area card. */
+  const val SEARCH_AREA_CARD = "map_search_area_card"
+
+  /** Tag identifying the search radius slider. */
+  const val SEARCH_RADIUS_SLIDER = "map_search_radius_slider"
+
+  /** Tag identifying the search radius label. */
+  const val SEARCH_RADIUS_LABEL = "map_search_radius_label"
+
+  /** Tag identifying the reset search origin button. */
+  const val SEARCH_ORIGIN_RESET_BUTTON = "map_search_origin_reset_button"
+
+  /** Tag identifying the search area loading indicator. */
+  const val SEARCH_AREA_PROGRESS = "map_search_area_progress"
+
+  /** Tag identifying the custom search origin marker. */
+  const val SEARCH_ORIGIN_MARKER = "map_search_origin_marker"
+
   /**
    * Returns the tag identifying the artworkMarker of a specific artwork.
    *
@@ -253,6 +285,17 @@ fun MapScreen(
       mapViewModel.dismissedGoogleMapsSuggestionsFlow.collectAsStateWithLifecycle()
   val hasArrived by mapViewModel.hasArrived.collectAsStateWithLifecycle()
   val isRouteActive = routeUiState is RouteUiState.Success && !hasArrived
+
+  val haptic = LocalHapticFeedback.current
+  val searchLockedMessage = stringResource(R.string.map_search_locked_by_route)
+  val originMarkerDescription = stringResource(R.string.map_search_origin_marker)
+  val circleStrokePx = with(LocalDensity.current) { Dimensions.mapSearchCircleStrokeWidth.toPx() }
+  // Dragging only moves the circle; the ViewModel (and Wikidata) is hit on release.
+  var draftRadiusKm by
+      remember(uiState.remoteArtworkSearchRadiusKm) {
+        mutableFloatStateOf(uiState.remoteArtworkSearchRadiusKm.toFloat())
+      }
+
   val context = LocalContext.current
   val userLocation = uiState.userLocation
   val mapStyle = remember { MapStyleOptions(MAP_STYLE_JSON) }
@@ -362,11 +405,35 @@ fun MapScreen(
       cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, padding))
     }
 
+    SearchAreaFitEffect(
+        mapLoaded = mapLoaded,
+        mapSize = mapSize,
+        pendingSearchAreaFit = uiState.pendingSearchAreaFit,
+        onFit = { bounds, padding ->
+          animateCameraToBounds(
+              bounds = bounds,
+              padding = padding,
+              createCameraUpdate = { fitBounds, fitPadding ->
+                CameraUpdateFactory.newLatLngBounds(fitBounds, fitPadding)
+              },
+              animate = { cameraUpdate -> cameraPositionState.animate(cameraUpdate) },
+          )
+        },
+        onConsumed = mapViewModel::consumeSearchAreaFit,
+    )
+
     GoogleMap(
         modifier = Modifier.fillMaxSize().testTag(MapScreenTestTags.MAP),
         cameraPositionState = cameraPositionState,
         onMapLoaded = { mapLoaded = true },
         onMapClick = { mapViewModel.dismissSelectedArtwork() },
+        onMapLongClick = { latLng ->
+          if (mapViewModel.setSearchOrigin(Coordinate(latLng.latitude, latLng.longitude))) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          } else {
+            Toast.makeText(context, searchLockedMessage, Toast.LENGTH_SHORT).show()
+          }
+        },
         properties =
             MapProperties(
                 isMyLocationEnabled = uiState.hasLocationPermission,
@@ -387,6 +454,30 @@ fun MapScreen(
                 top = Dimensions.topMapToolBarPadding,
             ),
     ) {
+      uiState.searchCircleCenter?.let { center ->
+        Circle(
+            center = LatLng(center.latitude, center.longitude),
+            radius = searchRadiusMeters(draftRadiusKm),
+            fillColor = ArtistaColors.TransparentSearchCircleFill,
+            strokeColor = ArtistaColors.TransparentSearchCircleStroke,
+            strokeWidth = circleStrokePx,
+            clickable = false, // taps and long-presses fall through to the map
+        )
+      }
+      uiState.searchOrigin?.let { origin ->
+        val originState =
+            remember(origin) { MarkerState(LatLng(origin.latitude, origin.longitude)) }
+        val originIcon = remember {
+          BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+        }
+        Marker(
+            tag = MapScreenTestTags.SEARCH_ORIGIN_MARKER,
+            state = originState,
+            icon = originIcon,
+            contentDescription = originMarkerDescription,
+            onClick = { true }, // no info window, and a tap doesn't select anything
+        )
+      }
       uiState.savedArtworks.forEach { artwork ->
         DisplayArtworkMarker(artwork, mapViewModel::selectArtwork, MarkerType.SavedArtwork)
       }
@@ -468,6 +559,17 @@ fun MapScreen(
           mapViewModel.unselectArtwork()
           onDetailsButtonClicked(artwork)
         },
+        searchArea = { cardModifier ->
+          SearchAreaCard(
+              modifier = cardModifier,
+              radiusKm = draftRadiusKm,
+              hasCustomOrigin = uiState.searchOrigin != null,
+              isLoading = uiState.isLoadingRemoteArtworks,
+              onRadiusChange = { draftRadiusKm = it },
+              onRadiusChangeFinished = { mapViewModel.setSearchRadiusKm(draftRadiusKm.toDouble()) },
+              onResetOrigin = mapViewModel::resetSearchOrigin,
+          )
+        },
         modifier =
             Modifier.align(Alignment.TopCenter)
                 .padding(
@@ -481,6 +583,116 @@ fun MapScreen(
         selectedTab = Tab.Map,
         onTabSelected = { tab -> onNavigationBarTabSelected(tab) },
     )
+  }
+}
+
+/**
+ * Displays the search radius and custom search origin controls.
+ *
+ * @param modifier the modifier ot be applied
+ * @param radiusKm current search radius in kilometres
+ * @param hasCustomOrigin whether a custom search origin is active
+ * @param isLoading whether remote artworks are currently loading
+ * @param onRadiusChange called while the radius slider is dragged
+ * @param onRadiusChangeFinished called when the slider interaction ends
+ * @param onResetOrigin called when the user resets the search origin
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SearchAreaCard(
+    modifier: Modifier = Modifier,
+    radiusKm: Float,
+    hasCustomOrigin: Boolean,
+    isLoading: Boolean,
+    onRadiusChange: (Float) -> Unit,
+    onRadiusChangeFinished: () -> Unit,
+    onResetOrigin: () -> Unit,
+) {
+  val min = C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM.toFloat()
+  val max = C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM.toFloat()
+  val interactionSource = remember { MutableInteractionSource() }
+  val radiusSliderDescription = stringResource(R.string.map_search_radius_description)
+
+  Card(
+      modifier = modifier.fillMaxWidth().testTag(MapScreenTestTags.SEARCH_AREA_CARD),
+      colors =
+          CardDefaults.cardColors(
+              containerColor = MaterialTheme.colorScheme.surface,
+          ),
+  ) {
+    Row(
+        modifier =
+            Modifier.padding(
+                horizontal = Dimensions.mapRouteOverlayContentPadding,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(
+          imageVector = Icons.Outlined.TravelExplore,
+          contentDescription = null,
+      )
+
+      Slider(
+          value = radiusKm.coerceIn(min, max),
+          onValueChange = onRadiusChange,
+          onValueChangeFinished = onRadiusChangeFinished,
+          valueRange = min..max,
+          interactionSource = interactionSource,
+          thumb = {
+            SliderDefaults.Thumb(
+                interactionSource = interactionSource,
+                thumbSize = Dimensions.mapSearchRadiusSliderThumbSize,
+            )
+          },
+          modifier =
+              Modifier.weight(1f)
+                  .padding(
+                      horizontal = Dimensions.mapRouteOverlaySpacing,
+                  )
+                  .semantics { contentDescription = radiusSliderDescription }
+                  .testTag(MapScreenTestTags.SEARCH_RADIUS_SLIDER),
+      )
+
+      Text(
+          modifier =
+              Modifier.testTag(
+                  MapScreenTestTags.SEARCH_RADIUS_LABEL,
+              ),
+          text =
+              stringResource(
+                  R.string.map_search_radius_km,
+                  radiusKm.roundToInt(),
+              ),
+          style = MaterialTheme.typography.bodyMedium,
+      )
+
+      if (hasCustomOrigin) {
+        IconButton(
+            modifier =
+                Modifier.testTag(
+                    MapScreenTestTags.SEARCH_ORIGIN_RESET_BUTTON,
+                ),
+            onClick = onResetOrigin,
+        ) {
+          Icon(
+              imageVector = Icons.Default.Close,
+              contentDescription =
+                  stringResource(
+                      R.string.map_search_origin_reset,
+                  ),
+          )
+        }
+      }
+    }
+    Box(
+        modifier = Modifier.fillMaxWidth().height(Dimensions.mapSearchAreaProgressHeight),
+    ) {
+      if (isLoading) {
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth().testTag(MapScreenTestTags.SEARCH_AREA_PROGRESS),
+        )
+      }
+    }
   }
 }
 
@@ -531,6 +743,7 @@ internal fun routeBounds(
  * @param hasArrived whether the user is within the arrival threshold of the destination
  * @param onDetailsButtonClicked called when the selected artwork's details button, the displayed
  *   image, its fallback or the image placeholder is pressed
+ * @param searchArea content shown while no route is active and no artwork is selected
  * @author patrickmcdan
  */
 @Composable
@@ -549,22 +762,25 @@ internal fun RouteOverlay(
     recalculationUiState: RouteRecalculationUiState,
     hasArrived: Boolean,
     onDetailsButtonClicked: (Artwork) -> Unit,
+    searchArea: (@Composable (Modifier) -> Unit)? = null,
 ) {
   when (routeUiState) {
     RouteUiState.Idle -> {
-      selectedArtwork?.let { artwork ->
+      if (selectedArtwork != null) {
         ArtworkCard(
-            name = artwork.name ?: stringResource(R.string.artwork_unknown_title),
-            imageUrl = artwork.imageUrl,
+            name = selectedArtwork.name ?: stringResource(R.string.artwork_unknown_title),
+            imageUrl = selectedArtwork.imageUrl,
             showImage = true,
             showSend = true,
             showDetails = true,
             onNavigate = onNavigate,
             onDismiss = onClearRoute,
-            onDetails = { onDetailsButtonClicked(artwork) },
+            onDetails = { onDetailsButtonClicked(selectedArtwork) },
             cardTestTag = MapScreenTestTags.ARTWORK_CARD,
             modifier = modifier,
         )
+      } else {
+        searchArea?.invoke(modifier)
       }
     }
     RouteUiState.Loading -> {

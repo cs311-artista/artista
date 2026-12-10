@@ -5,12 +5,15 @@ package com.artista.artista.ui.artwork
 
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.location.LocationProvider
@@ -20,6 +23,10 @@ import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.notifications.ArtworkNotificationManager
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
+import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.distanceMeters
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -96,6 +103,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
   }
 
@@ -117,6 +126,227 @@ class ArtworkScreenViewModelTest {
   }
 
   @Test
+  fun isArtistSaved_isDerivedFromArtworkAndSavedArtistIds() {
+    val state =
+        ArtworkScreenUIState(
+            artwork = sampleArtwork,
+            savedArtistIds = setOf(sampleArtwork.artist!!.uid),
+        )
+
+    assertTrue(state.isArtistSaved)
+    assertFalse(state.copy(savedArtistIds = emptySet()).isArtistSaved)
+    assertFalse(state.copy(artwork = sampleArtwork.copy(artist = null)).isArtistSaved)
+  }
+
+  @Test
+  fun toggleSaveArtist_addsAndRemovesArtistFromUserPreferences() = runTest {
+    val userId = "artwork-screen-artist-user"
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    viewModel =
+        ArtworkScreenViewModel(
+            sampleArtwork.uid,
+            wikiDataRepository,
+            savedRepository,
+            addressRepository,
+            FakeLocationProvider(),
+            FakeAuthRepository(FakeAuthUser(userId)),
+            SavedArtistsRepository(userRepository),
+        )
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    viewModel.toggleSaveArtist()
+    assertTrue(viewModel.uiState.value.isArtistSaved)
+    assertTrue(viewModel.uiState.value.isArtistSaveInProgress)
+    viewModel.toggleSaveArtist()
+    assertTrue(viewModel.uiState.value.isArtistSaved)
+    advanceUntilIdle()
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(
+        listOf(sampleArtwork.artist!!.uid),
+        userRepository.getUser(userId).preference.artists,
+    )
+
+    viewModel.toggleSaveArtist()
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    advanceUntilIdle()
+    assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
+  }
+
+  @Test
+  fun toggleSaveArtist_whenPreferenceUpdateFails_revertsOptimisticState() = runTest {
+    val userId = "artwork-screen-save-failure-user"
+    val backingRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    val userRepository =
+        object : UserRepository by backingRepository {
+          override suspend fun updateUser(userId: String, newValue: User) {
+            throw AppException.Network()
+          }
+        }
+    viewModel =
+        artistSaveViewModel(
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+        )
+    advanceUntilIdle()
+    viewModel.clearErrorMessage()
+
+    viewModel.toggleSaveArtist()
+    assertTrue(viewModel.uiState.value.isArtistSaved)
+    assertTrue(viewModel.uiState.value.isArtistSaveInProgress)
+
+    advanceUntilIdle()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(R.string.error_network, viewModel.uiState.value.errorMessageResId)
+  }
+
+  @Test
+  fun toggleSaveArtist_whenUserChangesBeforeFailure_doesNotRestorePreviousUsersState() = runTest {
+    val firstUserId = "artwork-screen-first-save-user"
+    val secondUserId = "artwork-screen-second-save-user"
+    val updateResult = CompletableDeferred<Unit>()
+    val backingRepository =
+        FakeUserRepository().apply {
+          store(User(uid = firstUserId, preference = UserPreference()))
+          store(User(uid = secondUserId, preference = UserPreference()))
+        }
+    val userRepository =
+        object : UserRepository by backingRepository {
+          override suspend fun updateUser(userId: String, newValue: User) {
+            updateResult.await()
+          }
+        }
+    val authRepository = FakeAuthRepository(FakeAuthUser(firstUserId))
+    viewModel = artistSaveViewModel(authRepository, userRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSaveArtist()
+    runCurrent()
+    assertTrue(viewModel.uiState.value.isArtistSaved)
+
+    authRepository.setAuthState(FakeAuthUser(secondUserId))
+    runCurrent()
+    assertTrue(viewModel.uiState.value.isSignedIn)
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+
+    updateResult.completeExceptionally(AppException.Network())
+    advanceUntilIdle()
+
+    assertEquals(emptySet<String>(), viewModel.uiState.value.savedArtistIds)
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(null, viewModel.uiState.value.errorMessageResId)
+  }
+
+  @Test
+  fun toggleSaveArtist_whenSignedOut_doesNothing() = runTest {
+    val userId = "artwork-screen-signed-out-user"
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    viewModel = artistSaveViewModel(FakeAuthRepository(), userRepository)
+    advanceUntilIdle()
+
+    viewModel.toggleSaveArtist()
+
+    assertFalse(viewModel.uiState.value.isSignedIn)
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
+  }
+
+  @Test
+  fun toggleSaveArtist_whileArtistPreferencesAreLoading_doesNothing() = runTest {
+    val userId = "artwork-screen-loading-user"
+    val userResult = CompletableDeferred<User>()
+    var profileReadCount = 0
+    val userRepository =
+        object : UserRepository by FakeUserRepository() {
+          override suspend fun getUser(userId: String): User {
+            profileReadCount++
+            return userResult.await()
+          }
+        }
+    viewModel =
+        artistSaveViewModel(
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+        )
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isSignedIn)
+    assertTrue(viewModel.uiState.value.isArtistPreferencesLoading)
+    val readsBeforeToggle = profileReadCount
+    viewModel.toggleSaveArtist()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(readsBeforeToggle, profileReadCount)
+
+    userResult.complete(User(uid = userId, preference = UserPreference()))
+    advanceUntilIdle()
+    assertEquals(readsBeforeToggle, profileReadCount)
+  }
+
+  @Test
+  fun toggleSaveArtist_whenArtistPreferencesFailedToLoad_doesNothing() = runTest {
+    val userId = "artwork-screen-failed-load-user"
+    var profileReadCount = 0
+    val userRepository =
+        object : UserRepository by FakeUserRepository() {
+          override suspend fun getUser(userId: String): User {
+            profileReadCount++
+            throw AppException.Network()
+          }
+        }
+    viewModel =
+        artistSaveViewModel(
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+        )
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isSignedIn)
+    assertTrue(viewModel.uiState.value.hasArtistPreferencesLoadFailed)
+    val readsBeforeToggle = profileReadCount
+    viewModel.toggleSaveArtist()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertEquals(readsBeforeToggle, profileReadCount)
+  }
+
+  @Test
+  fun toggleSaveArtist_whenArtworkHasNoArtist_doesNothing() = runTest {
+    val userId = "artwork-screen-no-artist-user"
+    val userRepository =
+        FakeUserRepository().apply { store(User(uid = userId, preference = UserPreference())) }
+    val artistlessRepository =
+        object : WikiDataRepository by wikiDataRepository {
+          override suspend fun getArtwork(uid: ArtworkId): Artwork =
+              sampleArtwork.copy(artist = null)
+        }
+    viewModel =
+        artistSaveViewModel(
+            FakeAuthRepository(FakeAuthUser(userId)),
+            userRepository,
+            artistlessRepository,
+        )
+    advanceUntilIdle()
+
+    assertTrue(viewModel.uiState.value.isSignedIn)
+    assertEquals(null, viewModel.uiState.value.artwork?.artist)
+    viewModel.toggleSaveArtist()
+
+    assertFalse(viewModel.uiState.value.isArtistSaved)
+    assertFalse(viewModel.uiState.value.isArtistSaveInProgress)
+    assertTrue(userRepository.getUser(userId).preference.artists.isEmpty())
+  }
+
+  @Test
   fun setArtwork_exposesLoadingUntilArtworkIsFetched() = runTest {
     val artworkResult = CompletableDeferred<Artwork>()
     val delayedRepository =
@@ -130,6 +360,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     assertTrue(viewModel.uiState.value.isLoading)
@@ -160,6 +392,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
 
@@ -194,6 +428,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
 
     assertTrue(viewModel.uiState.value.isLoading)
@@ -225,6 +461,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     firstResult.completeExceptionally(AppException.Network())
     advanceUntilIdle()
@@ -299,6 +537,8 @@ class ArtworkScreenViewModelTest {
             failingSavedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -337,6 +577,8 @@ class ArtworkScreenViewModelTest {
             countingSavedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -374,6 +616,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -414,6 +658,8 @@ class ArtworkScreenViewModelTest {
             delayedSavedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -455,6 +701,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -487,6 +735,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -527,6 +777,8 @@ class ArtworkScreenViewModelTest {
             countingSavedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -554,6 +806,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -584,6 +838,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -612,6 +868,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     advanceUntilIdle()
@@ -710,6 +968,8 @@ class ArtworkScreenViewModelTest {
                 failingSavedRepository,
                 addressRepository,
                 FakeLocationProvider(),
+                FakeAuthRepository(),
+                SavedArtistsRepository(FakeUserRepository()),
             )
 
         advanceUntilIdle()
@@ -1124,6 +1384,8 @@ class ArtworkScreenViewModelTest {
             ),
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     advanceUntilIdle()
 
@@ -1149,6 +1411,8 @@ class ArtworkScreenViewModelTest {
             ),
             addressRepository,
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     advanceUntilIdle()
 
@@ -1213,6 +1477,8 @@ class ArtworkScreenViewModelTest {
             savedRepository,
             addressRepository,
             countingProvider,
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     advanceUntilIdle()
 
@@ -1644,6 +1910,8 @@ class ArtworkScreenViewModelTest {
           CacheFirstSavedRepository(cached, fresh, pendingSave),
           addressRepository,
           locationProvider,
+          FakeAuthRepository(),
+          SavedArtistsRepository(FakeUserRepository()),
           notificationManager,
       )
 
@@ -1680,8 +1948,25 @@ class ArtworkScreenViewModelTest {
         savedArtworksRepository,
         addressRepository,
         locationProvider,
+        FakeAuthRepository(),
+        SavedArtistsRepository(FakeUserRepository()),
     )
   }
+
+  private fun artistSaveViewModel(
+      authRepository: FakeAuthRepository,
+      userRepository: UserRepository,
+      artworkRepository: WikiDataRepository = wikiDataRepository,
+  ): ArtworkScreenViewModel =
+      ArtworkScreenViewModel(
+          sampleArtwork.uid,
+          artworkRepository,
+          savedRepository,
+          addressRepository,
+          FakeLocationProvider(),
+          authRepository,
+          SavedArtistsRepository(userRepository),
+      )
 
   /**
    * Returns an address repository whose lookups answer only when the test completes [result], to

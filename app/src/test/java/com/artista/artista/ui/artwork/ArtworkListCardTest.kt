@@ -1,19 +1,24 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.artwork
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.map.Location
+import com.artista.artista.ui.theme.ArtistaColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -63,6 +68,57 @@ class ArtworkListCardTest {
     composeTestRule
         .onNodeWithTag(ArtworkListCardTestTags.place(artwork), useUnmergedTree = true)
         .assertTextEquals("Musée de Morat")
+  }
+
+  /** Checks that a saved artist's name uses the theme's primary color. */
+  @Test
+  fun artworkListCard_highlightsSavedArtistName() {
+    val layouts = mutableListOf<TextLayoutResult>()
+    var primaryColor = androidx.compose.ui.graphics.Color.Unspecified
+    composeTestRule.setContent {
+      MaterialTheme {
+        primaryColor = ArtistaColors.InversePrimary
+        ArtworkListCard(
+            artwork = artwork,
+            isSaved = false,
+            isArtistSaved = true,
+            onClick = {},
+            onSaveClick = {},
+            onMapClick = {},
+        )
+      }
+    }
+
+    composeTestRule
+        .onNodeWithTag(ArtworkListCardTestTags.artist(artwork), useUnmergedTree = true)
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+
+    assertEquals(primaryColor, layouts.single().layoutInput.style.color)
+  }
+
+  /** Checks that an unsaved artist's name retains the default list-card text color. */
+  @Test
+  fun artworkListCard_keepsDefaultArtistNameColorWhenArtistIsNotSaved() {
+    val layouts = mutableListOf<TextLayoutResult>()
+    var defaultColor = androidx.compose.ui.graphics.Color.Unspecified
+    composeTestRule.setContent {
+      MaterialTheme {
+        defaultColor = ArtistaColors.OnArtworkTile
+        ArtworkListCard(
+            artwork = artwork,
+            isSaved = false,
+            onClick = {},
+            onSaveClick = {},
+            onMapClick = {},
+        )
+      }
+    }
+
+    composeTestRule
+        .onNodeWithTag(ArtworkListCardTestTags.artist(artwork), useUnmergedTree = true)
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+
+    assertEquals(defaultColor, layouts.single().layoutInput.style.color)
   }
 
   /** Checks that an artwork without a museum shows its location name instead. */

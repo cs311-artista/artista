@@ -591,6 +591,8 @@ fun ArtistaNavHost(
                             savedArtworksRepository,
                             addressRepository,
                             locationProvider,
+                            authRepository,
+                            savedArtistsRepository,
                             notificationManager,
                         )
                 ),

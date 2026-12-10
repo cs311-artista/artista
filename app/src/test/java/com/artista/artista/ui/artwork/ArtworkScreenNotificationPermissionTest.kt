@@ -12,12 +12,15 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
+import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
 import com.artista.artista.model.notifications.ArtworkNotificationManager
+import com.artista.artista.model.user.FakeUserRepository
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -80,6 +83,8 @@ class ArtworkScreenNotificationPermissionTest {
             artworkRepository,
             FakeAddressRepository(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     composeRule.setContent {
@@ -125,6 +130,8 @@ class ArtworkScreenNotificationPermissionTest {
             artworkRepository,
             FakeAddressRepository(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
             notificationManager,
         )
     composeRule.setContent {
@@ -224,6 +231,8 @@ class ArtworkScreenNotificationPermissionTest {
         artworkRepository,
         FakeAddressRepository(),
         FakeLocationProvider(),
+        FakeAuthRepository(),
+        SavedArtistsRepository(FakeUserRepository()),
         notificationManager,
     )
   }
