@@ -159,9 +159,42 @@ class OverviewScreenTest {
         3_000,
     )
     composeTestRule.onNodeWithTag(OverviewTestTags.EMPTY_NEARBY_ARTWORKS).assertIsDisplayed()
+    composeTestRule.onNodeWithText("One of your favorites is close!").assertIsDisplayed()
     composeTestRule
         .onNodeWithTag(ArtworkTileTestTags.title(savedArtwork), useUnmergedTree = true)
         .assertIsDisplayed()
+  }
+
+  /** Verifies that multiple close saved artworks use the plural section title. */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun overviewScreen_whenMultipleSavedArtworksAreClose_showsPluralTitle() {
+    val userLocation = UserLocation(latitude = 0.0, longitude = 0.0)
+    val savedArtworks =
+        listOf(
+            artwork(name = "Example One", artistName = "Local Artist")
+                .copy(imageUrl = null, location = Location(0.0, 0.0, "Nearby")),
+            artwork(name = "Example Two", artistName = "Another Artist")
+                .copy(imageUrl = null, location = Location(0.0, 0.0, "Nearby")),
+        )
+    val repository = ArtworkRepositoryLocal()
+    runBlocking { savedArtworks.forEach { repository.saveArtwork(it) } }
+    val viewModel =
+        OverviewViewModel(
+            repository,
+            repository,
+            FakeLocationProvider(providedLocation = userLocation),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
+        )
+
+    setOverviewContent(viewModel)
+
+    composeTestRule.waitUntilExactlyOneExists(
+        hasTestTag(OverviewTestTags.CLOSE_SAVED_ARTWORKS),
+        3_000,
+    )
+    composeTestRule.onNodeWithText("Some of your favorites are close!").assertIsDisplayed()
   }
 
   /** Verifies that the overview map action reports the tapped artwork. */
