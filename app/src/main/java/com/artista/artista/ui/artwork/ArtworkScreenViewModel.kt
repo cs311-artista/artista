@@ -21,6 +21,7 @@ import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.notifications.ArtworkNotificationManager
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.walking.distanceMeters
 import com.artista.artista.ui.error.launchCatching
@@ -110,18 +111,22 @@ internal fun distanceStateOf(meters: Double): ArtworkDistanceState =
  * @property isLoading true while the artwork is being fetched
  * @property isSaved true if this artwork is currently bookmarked in local storage[cite: 1]
  * @property isSaveInProgress true while a bookmark change is being persisted
+ * @property isNotificationActive true if the user has enabled nearby-artwork notifications for this
+ *   artwork
+ * @property isNotificationRegistrationInProgress true while a notification registration change is
+ *   being persisted
  * @property hasLoadFailed true when the latest artwork fetch failed
  * @property loadErrorMessageResId localized message for the latest artwork fetch failure
  * @property errorMessageResId localized message for the most recent repository failure
  * @property addressState state of the address of the artwork coordinates, stored with a saved
  *   artwork or looked up
  * @property distanceState state of the distance from the user to the artwork
- * @property isArtistSaved true if the current user has saved the artwork's artist
  * @property isArtistSaveInProgress true while an artist preference change is being persisted
  * @property isSignedIn whether a user is signed in
  * @property isArtistPreferencesLoading whether saved artist preferences are being loaded
  * @property hasArtistPreferencesLoadFailed whether loading saved artist preferences failed
  * @property savedArtistIds artist identifiers saved by the current user
+ * @property isArtistSaved true if the current user has saved the artwork's artist
  * @author hixeum, Timz3rr
  */
 data class ArtworkScreenUIState(
@@ -129,6 +134,8 @@ data class ArtworkScreenUIState(
     val isLoading: Boolean = true,
     val isSaved: Boolean = false,
     val isSaveInProgress: Boolean = false,
+    val isNotificationActive: Boolean = false,
+    val isNotificationRegistrationInProgress: Boolean = false,
     val hasLoadFailed: Boolean = false,
     @param:StringRes val loadErrorMessageResId: Int? = null,
     @param:StringRes val errorMessageResId: Int? = null,
@@ -143,6 +150,9 @@ data class ArtworkScreenUIState(
   val isArtistSaved: Boolean
     get() = artwork?.artist?.uid in savedArtistIds
 }
+
+internal fun ArtworkScreenUIState.isToggleInProgress(): Boolean =
+    isSaveInProgress || isNotificationRegistrationInProgress
 
 /**
  * ViewModel managing UI state and persistence operations for [ArtworkScreen][cite: 1].
@@ -159,6 +169,7 @@ data class ArtworkScreenUIState(
  *   artwork
  * @param authRepository provides the current signed-in user for artist preferences
  * @param savedArtistsRepository manages the saved artist IDs in user profiles
+ * @param notificationManager manager for nearby-artwork notifications; injectable for testing
  * @author hixeum, Timz3rr
  */
 class ArtworkScreenViewModel(
@@ -169,12 +180,15 @@ class ArtworkScreenViewModel(
     private val locationProvider: LocationProvider,
     private val authRepository: AuthRepository,
     private val savedArtistsRepository: SavedArtistsRepository,
+    private val notificationManager: ArtworkNotificationManager? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(ArtworkScreenUIState())
 
   /** Exposes read-only state for UI observation to ensure unidirectional data flow[cite: 1]. */
   val uiState: StateFlow<ArtworkScreenUIState> = _uiState.asStateFlow()
+
+  private var activeNotificationIds: Set<ArtworkId> = emptySet()
 
   // Declared before init: init starts the first load, which can assign this field right away on
   // the main dispatcher, and a later initializer would then reset it to null.
@@ -187,6 +201,19 @@ class ArtworkScreenViewModel(
   init {
     setArtwork(artworkId)
     viewModelScope.launch { authRepository.authState.collect(::onAuthStateChanged) }
+    notificationManager?.let { manager ->
+      viewModelScope.launchCatching(
+          tag = TAG,
+          onError = { error ->
+            _uiState.update { it.copy(errorMessageResId = error.toMessageRes()) }
+          },
+      ) {
+        manager.notifyingArtworkIds.collect { ids ->
+          activeNotificationIds = ids
+          _uiState.update { it.copy(isNotificationActive = it.artwork?.uid in ids) }
+        }
+      }
+    }
   }
 
   /**
@@ -286,7 +313,22 @@ class ArtworkScreenViewModel(
     if (fresh == null) {
       // A successful read returning null means the artwork is no longer saved. Keeping the
       // bookmark on would make the next tap fail with NotFound.
-      _uiState.update { if (it.isSaveInProgress) it else it.copy(isSaved = false) }
+      // Either toggle my be saving the artwork right now, which this read can predate, so neither
+      // the bell nor the bookmark is touched while one is running.
+      if (_uiState.value.isToggleInProgress()) return
+      try {
+        if (notificationManager?.isNotifying(artworkId) == true) {
+          notificationManager.disable(artworkId)
+        }
+      } catch (cancellation: CancellationException) {
+        throw cancellation
+      } catch (exception: Exception) {
+        Log.e(TAG, "Could not disable notifications for unsaved artwork '$artworkId'", exception)
+        val appException = exception as? AppException ?: AppException.Unknown(cause = exception)
+        _uiState.update { it.copy(errorMessageResId = appException.toMessageRes()) }
+      }
+      // Chcked again on the state being updated: a toggle my have started while disabling.
+      _uiState.update { if (it.isToggleInProgress()) it else it.copy(isSaved = false) }
       return
     }
     if (fresh == cached) return
@@ -313,6 +355,7 @@ class ArtworkScreenViewModel(
           artwork = artwork,
           isLoading = false,
           isSaved = isSaved,
+          isNotificationActive = artwork.uid in activeNotificationIds,
           hasLoadFailed = false,
           loadErrorMessageResId = null,
           errorMessageResId = null,
@@ -430,7 +473,7 @@ class ArtworkScreenViewModel(
   fun toggleSaveArtwork() {
     val currentState = _uiState.value
     val artwork = currentState.artwork ?: return
-    if (currentState.isSaveInProgress) return
+    if (currentState.isToggleInProgress()) return
     val wasSaved = currentState.isSaved
 
     // 1. Optimistic UI update
@@ -465,6 +508,63 @@ class ArtworkScreenViewModel(
         }
       } finally {
         _uiState.update { it.copy(isSaveInProgress = false) }
+      }
+    }
+  }
+
+  /**
+   * Toggles the nearby-artwork notification status of the current artwork with an optimistic
+   * update.
+   *
+   * @author 5kyPhy
+   */
+  fun toggleNotification() {
+    val currentState = _uiState.value
+    if (currentState.isToggleInProgress() || currentState.artwork == null) return
+    val wasNotificationActive = currentState.isNotificationActive
+    val artwork = currentState.artwork
+
+    _uiState.update {
+      it.copy(
+          isNotificationRegistrationInProgress = true,
+          errorMessageResId = null,
+      )
+    }
+
+    viewModelScope.launchCatching(
+        tag = TAG,
+        onError = { error ->
+          _uiState.update {
+            it.copy(
+                isNotificationRegistrationInProgress = false,
+                errorMessageResId = error.toMessageRes(),
+            )
+          }
+        },
+    ) {
+      try {
+        val manager =
+            notificationManager
+                ?: throw AppException.Unknown("Notification manager is not configured")
+        if (wasNotificationActive) {
+          manager.disable(artwork.uid)
+        } else {
+          if (artwork.location == null) {
+            throw AppException.ArtworkLocationUnavailable(
+                "Artwork '${artwork.uid}' has no location"
+            )
+          }
+          manager.ensureCanEnable(artwork.uid)
+          if (!currentState.isSaved) {
+            savedArtworksRepository.saveArtwork(artwork)
+            _uiState.update { state ->
+              if (state.artwork?.uid == artwork.uid) state.copy(isSaved = true) else state
+            }
+          }
+          manager.enable(artwork)
+        }
+      } finally {
+        _uiState.update { it.copy(isNotificationRegistrationInProgress = false) }
       }
     }
   }
@@ -588,6 +688,7 @@ class ArtworkScreenViewModel(
      * @param locationProvider the provider of the user location
      * @param authRepository the repository for the current signed-in user
      * @param savedArtistsRepository the repository for saved artist preferences
+     * @param notificationManager the manager for nearby-artwork notifications
      * @return factory capable of producing instances of [ArtworkScreenViewModel][cite: 1]
      */
     fun provideFactory(
@@ -598,6 +699,7 @@ class ArtworkScreenViewModel(
         locationProvider: LocationProvider,
         authRepository: AuthRepository,
         savedArtistsRepository: SavedArtistsRepository,
+        notificationManager: ArtworkNotificationManager? = null,
     ): ViewModelProvider.Factory =
         object : ViewModelProvider.Factory {
           @Suppress("UNCHECKED_CAST")
@@ -611,6 +713,7 @@ class ArtworkScreenViewModel(
                   locationProvider,
                   authRepository,
                   savedArtistsRepository,
+                  notificationManager,
               )
                   as T
             }

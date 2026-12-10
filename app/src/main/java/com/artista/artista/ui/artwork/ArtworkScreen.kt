@@ -22,11 +22,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,6 +48,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,6 +81,7 @@ import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
 import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.resources.C
+import com.artista.artista.ui.location.NearbyAlertsPermission
 import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.map.formatDistance
 import com.artista.artista.ui.navigation.BackButton
@@ -110,6 +115,7 @@ object ArtworkTestTags {
   const val ARTWORK_SCREEN = "artwork_screen"
   const val ARTWORK_DETAILS_COLUMN = "artwork_details_column"
   const val SAVE_BUTTON = "artwork_save_button"
+  const val ARTWORK_NOTIFICATION_BELL = "artwork_notification_bell"
   const val BACK_BUTTON = "artwork_back_button"
   const val ARTWORK_TITLE = "artwork_title"
   const val ARTWORK_MAP_ACTIONS_COLUMN = "artwork_map_actions_column"
@@ -155,15 +161,30 @@ fun ArtworkScreen(
   val uiState by artworkScreenViewModel.uiState.collectAsState()
   val isSaved = uiState.isSaved
   val artwork = uiState.artwork
+  val isNotificationActive = uiState.isNotificationActive
   val hasLoadFailed = uiState.hasLoadFailed
   val context = LocalContext.current
   val errorMessage = uiState.errorMessageResId?.let { stringResource(it) }
+  val loadErrorMessage = uiState.loadErrorMessageResId?.let { stringResource(it) }
+  var requestingNearbyAlertPermissions by remember { mutableStateOf(false) }
+  var notificationEnablePending by remember { mutableStateOf(false) }
+  var permissionRequestKey by remember { mutableIntStateOf(0) }
   var mapTileRecenterClicked by remember { mutableStateOf(false) }
 
   LaunchedEffect(errorMessage) {
     errorMessage?.let { message ->
       Toast.makeText(context, message, Toast.LENGTH_LONG).show()
       artworkScreenViewModel.clearErrorMessage()
+    }
+  }
+
+  key(permissionRequestKey) {
+    NearbyAlertsPermission(requestingNearbyAlertPermissions) { granted ->
+      if (granted && notificationEnablePending) {
+        notificationEnablePending = false
+        requestingNearbyAlertPermissions = false
+        artworkScreenViewModel.toggleNotification()
+      }
     }
   }
 
@@ -203,9 +224,34 @@ fun ArtworkScreen(
             },
             actions = {
               if (!hasLoadFailed) {
+                if (artwork?.location != null) {
+                  IconButton(
+                      onClick = {
+                        if (isNotificationActive) {
+                          artworkScreenViewModel.toggleNotification()
+                        } else {
+                          notificationEnablePending = true
+                          requestingNearbyAlertPermissions = true
+                          permissionRequestKey++
+                        }
+                      },
+                      enabled = !uiState.isToggleInProgress(),
+                      modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL),
+                  ) {
+                    Icon(
+                        imageVector =
+                            if (isNotificationActive) Icons.Filled.NotificationsActive
+                            else Icons.Outlined.Notifications,
+                        contentDescription = stringResource(R.string.artwork_notification_bell),
+                        tint =
+                            if (isNotificationActive) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                    )
+                  }
+                }
                 IconButton(
                     onClick = { artworkScreenViewModel.toggleSaveArtwork() },
-                    enabled = !uiState.isSaveInProgress && (artwork != null),
+                    enabled = !uiState.isToggleInProgress() && (artwork != null),
                     modifier = Modifier.testTag(ArtworkTestTags.SAVE_BUTTON),
                 ) {
                   Icon(
