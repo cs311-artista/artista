@@ -372,24 +372,30 @@ class AuthViewModel(
       // profile. The same failure from the refresh means the document disappeared under us: a
       // failure to retry, never a profile to recreate over the data it holds.
       val storedProfile = findProfile(user.uid)
-      val needsUsername =
-          if (storedProfile == null) {
-            userRepository.createUser(
-                User(uid = user.uid, preference = UserPreference(), photoUrl = user.photoUrl),
-            )
-            // A profile is created without a name, so the gate asks for one.
-            true
-          } else {
-            refreshProfilePicture(storedProfile, user.photoUrl)
-            // A blank name carries no information, exactly as on the screens that display it.
-            storedProfile.userName.isNullOrBlank()
-          }
-      _uiState.update {
-        it.copy(
-            usernameOnboarding =
-                if (needsUsername) UsernameOnboarding.NeedsName else UsernameOnboarding.Ready,
-            profileInitializationFailed = false,
+      if (storedProfile == null) {
+        userRepository.createUser(
+            User(uid = user.uid, preference = UserPreference(), photoUrl = user.photoUrl),
         )
+        // A profile is created without a name, so the gate asks for one.
+        _uiState.update {
+          it.copy(
+              usernameOnboarding = UsernameOnboarding.NeedsName,
+              profileInitializationFailed = false,
+          )
+        }
+      } else {
+        // The name is known before the picture is touched, so the verdict is decided now: a picture
+        // write can stay queued offline, and waiting for it would keep the user on the spinner.
+        _uiState.update {
+          it.copy(
+              // A blank name carries no information, exactly as on the screens that display it.
+              usernameOnboarding =
+                  if (storedProfile.userName.isNullOrBlank()) UsernameOnboarding.NeedsName
+                  else UsernameOnboarding.Ready,
+              profileInitializationFailed = false,
+          )
+        }
+        refreshProfilePicture(storedProfile, user.photoUrl)
       }
     } catch (exception: CancellationException) {
       // Keep lifecycle cancellation observable to the parent coroutine.
@@ -403,9 +409,11 @@ class AuthViewModel(
       val isSilentNetworkFailure = silentOnNetworkFailure && (exception is AppException.Network)
       _uiState.update {
         it.copy(
-            // A profile that could not be read is not evidence of a missing name, so the gate fails
-            // open: the app opens, and the next launch asks again while the name is still missing.
-            usernameOnboarding = UsernameOnboarding.Ready,
+            // Fail open only while nothing is decided: a failure that arrives after the name was
+            // read belongs to the picture, and must not let a nameless user through.
+            usernameOnboarding =
+                if (it.usernameOnboarding == UsernameOnboarding.Unknown) UsernameOnboarding.Ready
+                else it.usernameOnboarding,
             profileInitializationFailed = !isSilentNetworkFailure,
         )
       }

@@ -24,6 +24,7 @@ import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
+import com.artista.artista.utils.userNamed
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -1317,15 +1318,46 @@ class AuthViewModelTest {
   }
 
   @Test
+  fun usernameOnboarding_whenPictureRefreshIsPending_thenDecidedWithoutWaiting() {
+    runTest {
+      // The profile has a name and the provider reports a new picture, so the refresh writes, and
+      // that write never completes during the test.
+      userRepository.store(userNamed("Monet", uid = userId))
+      userRepository.writeDelays[userId] = 1_000L
+
+      givenRestoredSessionPending(TEST_PICTURE_URL)
+
+      // The gate does not wait for the picture: the name was already known.
+      assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
+  fun usernameOnboarding_whenNamelessAndPictureRefreshFails_thenStaysNeedsName() {
+    runTest {
+      userRepository.store(userNamed(null, uid = userId))
+      userRepository.writeFailure = AppException.Network("offline")
+
+      givenRestoredSession(TEST_PICTURE_URL)
+
+      // The failure belongs to the picture: it must not let a user without a name into the app.
+      assertEquals(UsernameOnboarding.NeedsName, viewModel.uiState.value.usernameOnboarding)
+    }
+  }
+
+  @Test
   fun usernameOnboarding_whenNameWasSaved_thenNextSessionIsReady() {
     runTest {
       givenSignedInUser()
       viewModel.saveUsername("Monet")
       advanceUntilIdle()
 
+      // Sign out and back in on the same ViewModel, so a sign-out that stopped resetting the
+      // verdict would be caught.
       repository.setAuthState(null)
       advanceUntilIdle()
-      givenSignedInUser()
+      repository.setAuthState(FakeAuthUser(uid = userId))
+      advanceUntilIdle()
 
       assertEquals(UsernameOnboarding.Ready, viewModel.uiState.value.usernameOnboarding)
     }
