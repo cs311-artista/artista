@@ -18,7 +18,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.ArtistaApp
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
-import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.AuthRepositoryProvider
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
@@ -62,9 +61,6 @@ class FriendJourneyTest {
   private lateinit var friendRepository: FriendRepositoryLocal
   private lateinit var userId: String
   private lateinit var friendId: String
-  private val imageBackedMockArtworks = mockArtworks.map {
-    it.copy(imageUrl = "https://example.com/image.jpg")
-  }
 
   /** The friend's card in the result of the submitted code. */
   private val friendResultCard: SemanticsMatcher
@@ -81,8 +77,8 @@ class FriendJourneyTest {
             hasAnyAncestor(hasTestTag(FriendListTestTags.FRIENDS_LIST))
 
   /**
-   * Installs fake auth, user and friend repositories, seeds the friend and the mock artworks, then
-   * composes the app.
+   * Installs fake auth, user and friend repositories, seeds the friend, clears the mock artwork
+   * repository, then composes the app.
    */
   @Before
   fun setUp() {
@@ -105,9 +101,11 @@ class FriendJourneyTest {
     friendRepository = FriendRepositoryLocal { userId }
     FriendRepositoryProvider.repository = friendRepository
 
+    // No artwork is added: the journey only passes through the Overview, and the friend's artists
+    // come from the fixed mock artist list. The repository is still cleared, as it is shared by
+    // every e2e test, so that nothing a previous test saved shows up in this one.
     val mockRepository = ArtworkRepositoryProvider.mockRepository
     mockRepository.clear()
-    ArtworkRepositoryProvider.populateAPI(imageBackedMockArtworks)
 
     // Built outside the composition, where a recomposition would build it again; lint forbids it.
     val authViewModel = AuthViewModel(authRepository, UserRepositoryProvider.repository)
