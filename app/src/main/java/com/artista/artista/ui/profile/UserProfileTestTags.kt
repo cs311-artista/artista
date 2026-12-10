@@ -42,6 +42,12 @@ object UserProfileTestTags {
   /** Tag identifying the marker drawn on the Google option when it is the current picture. */
   const val CHANGE_PHOTO_GOOGLE_CURRENT = "user_profile_change_photo_google_current"
 
+  /**
+   * Tag identifying the trailing icon of a card that gives it no tag of its own, so a test can tell
+   * a card that leads somewhere from one that does not.
+   */
+  const val CARD_TRAILING_ICON = "user_profile_card_trailing_icon"
+
   /** Tag identifying the button closing the change photo sheet. */
   const val CHANGE_PHOTO_CANCEL = "user_profile_change_photo_cancel"
 

@@ -27,6 +27,8 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -394,6 +396,29 @@ class UserProfileScreenTest {
     composeTestRule
         .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION)
         .assertTextContains(string(R.string.profile_change_photo_google_unavailable))
+  }
+
+  /**
+   * Verifies that the sheet draws a chevron only on the card that leads somewhere.
+   *
+   * The unavailable Google card opens nothing, so a chevron would promise a screen that does not
+   * exist; the Saved Artwork card still opens the picker and keeps its own.
+   */
+  @Test
+  fun googleCard_withoutAProviderPicture_drawsNoChevron() {
+    setProfileContentWithPicture(stored = userWithPicture(null), providerPhotoUrl = null)
+
+    openChangePhotoSheet()
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION, useUnmergedTree = true)
+        .assert(!hasAnyDescendant(hasTestTag(UserProfileTestTags.CARD_TRAILING_ICON)))
+    composeTestRule
+        .onNodeWithTag(
+            UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION,
+            useUnmergedTree = true,
+        )
+        .assert(hasAnyDescendant(hasTestTag(UserProfileTestTags.CARD_TRAILING_ICON)))
   }
 
   /** Verifies that the Google source is marked when it already is the picture. */

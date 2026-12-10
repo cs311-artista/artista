@@ -439,11 +439,11 @@ private fun ProfileBanner(photoUrl: String?, onEditPhotoClick: () -> Unit) {
  * @param subtitle Secondary text shown under the title.
  * @param icon Icon shown in a grey box before the texts, or null to show none.
  * @param onClick Callback invoked when the card is clicked, or null to make it not clickable.
- * @param trailingIcon Icon drawn at the end of the row, a chevron by default.
+ * @param trailingIcon Icon drawn at the end of the row, a chevron by default, or null to draw none.
  * @param trailingContentDescription Description of [trailingIcon], or null when the title already
  *   names it.
- * @param trailingTestTag Tag identifying [trailingIcon] in the UI tests, or null to leave it
- *   untagged.
+ * @param trailingTestTag Tag identifying [trailingIcon] in the UI tests, or null to tag it as the
+ *   card's own icon.
  */
 @Composable
 private fun ProfileOptionCard(
@@ -452,7 +452,7 @@ private fun ProfileOptionCard(
     subtitle: String,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
-    trailingIcon: ImageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+    trailingIcon: ImageVector? = Icons.AutoMirrored.Filled.KeyboardArrowRight,
     trailingContentDescription: String? = null,
     trailingTestTag: String? = null,
 ) {
@@ -492,17 +492,17 @@ private fun ProfileOptionCard(
  * @param title Main text of the card.
  * @param subtitle Secondary text shown under the title.
  * @param icon Icon shown in a grey box before the texts, or null to show none.
- * @param trailingIcon Icon drawn at the end of the row.
+ * @param trailingIcon Icon drawn at the end of the row, or null to draw none.
  * @param trailingContentDescription Description of [trailingIcon], or null when the title names it.
- * @param trailingTestTag Tag identifying [trailingIcon] in the UI tests, or null to leave it
- *   untagged.
+ * @param trailingTestTag Tag identifying [trailingIcon] in the UI tests, or null to tag it as the
+ *   card's own icon.
  */
 @Composable
 private fun ProfileOptionCardContent(
     title: String,
     subtitle: String,
     icon: ImageVector?,
-    trailingIcon: ImageVector,
+    trailingIcon: ImageVector?,
     trailingContentDescription: String?,
     trailingTestTag: String?,
 ) {
@@ -551,13 +551,15 @@ private fun ProfileOptionCardContent(
           overflow = TextOverflow.Ellipsis,
       )
     }
-    Icon(
-        imageVector = trailingIcon,
-        contentDescription = trailingContentDescription,
-        // The tree stays untagged unless a test asked for the icon: a decorative icon needs no tag.
-        modifier = if (trailingTestTag == null) Modifier else Modifier.testTag(trailingTestTag),
-        tint = MaterialTheme.colorScheme.onSurface,
-    )
+    // A card with nothing to open draws no trailing icon: the chevron would promise a screen.
+    trailingIcon?.let { picturedIcon ->
+      Icon(
+          imageVector = picturedIcon,
+          contentDescription = trailingContentDescription,
+          modifier = Modifier.testTag(trailingTestTag ?: UserProfileTestTags.CARD_TRAILING_ICON),
+          tint = MaterialTheme.colorScheme.onSurface,
+      )
+    }
   }
 }
 
@@ -627,6 +629,8 @@ private fun ChangePhotoSheet(
         ProfileOptionCard(
             title = stringResource(R.string.profile_change_photo_google),
             subtitle = stringResource(R.string.profile_change_photo_google_unavailable),
+            // The card explains why it cannot be used and leads nowhere, so it keeps no chevron.
+            trailingIcon = null,
             modifier = Modifier.testTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION),
         )
       } else {
