@@ -54,6 +54,7 @@ import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.model.user.UsernameCacheInMemory
 import com.artista.artista.ui.artwork.failingImageEngine
 import com.artista.artista.ui.artwork.installFakeImageLoader
+import com.artista.artista.ui.artwork.recordingImageEngine
 import com.artista.artista.ui.artwork.waitUntilFallbackDisappears
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
@@ -1060,23 +1061,6 @@ class UserProfileScreenTest {
             .build()
     )
   }
-
-  /**
-   * Builds a fake engine that answers every request with an image and records what it was asked
-   * for, so a test can tell which links the screen requested.
-   *
-   * @param requested collects the data of each request
-   */
-  private fun recordingImageEngine(requested: MutableList<Any?>): FakeImageLoaderEngine =
-      FakeImageLoaderEngine.Builder()
-          .intercept(
-              predicate = { data ->
-                requested += data
-                true
-              },
-              image = ColorImage(Color.Red.toArgb()),
-          )
-          .build()
 
   /**
    * Displays a profile screen whose ViewModel holds the given user, with nobody signed in so the

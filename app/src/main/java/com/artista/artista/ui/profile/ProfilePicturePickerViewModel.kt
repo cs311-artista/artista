@@ -18,11 +18,8 @@ import com.artista.artista.model.user.UserRepository
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -41,6 +38,9 @@ import kotlinx.coroutines.launch
  * @property loadErrorMessageResId string resource of the message shown when gathering fails.
  * @property savingArtworkUid uid of the artwork being written as the picture, or null when no write
  *   runs. The screen spins that tile, and it is what [isSaving] is read from.
+ * @property savedPictureCount number of pictures this picker wrote since it was opened. It is what
+ *   the profile reads to know the picture changed, so a write that lands while this screen is not
+ *   on screen is still reported when it comes back.
  * @property errorMessageResId string resource of the message shown when writing the picture fails.
  * @author timo-by
  */
@@ -52,6 +52,7 @@ data class ProfilePicturePickerUiState(
     val hasLoadFailed: Boolean = false,
     @param:StringRes val loadErrorMessageResId: Int? = null,
     val savingArtworkUid: ArtworkId? = null,
+    val savedPictureCount: Int = 0,
     @param:StringRes val errorMessageResId: Int? = null,
 ) {
 
@@ -99,16 +100,6 @@ class ProfilePicturePickerViewModel(
 
   /** Identifier of the signed-in user, or null when nobody is signed in. */
   private var signedInUid: UserId? = null
-
-  private val _pictureSaves = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-
-  /**
-   * Notifies each picture this picker wrote, so the profile knows to read it again on the way back
-   * without reading it on every visit.
-   *
-   * @author timo-by
-   */
-  val pictureSaves: SharedFlow<Unit> = _pictureSaves.asSharedFlow()
 
   // A load or a write of a user who has since signed out would offer their artworks to the next
   // user, or set a picture for an account nobody looks at: only the latest one is kept running.
@@ -166,12 +157,13 @@ class ProfilePicturePickerViewModel(
                 savingArtworkUid = null,
                 currentPhotoUrl = pictureUrl,
                 currentPhotoSource = PhotoSource.ARTWORK,
+                // Counted only once the write landed: a failed one keeps the stored picture, and
+                // the
+                // profile has nothing to read.
+                savedPictureCount = it.savedPictureCount + 1,
                 errorMessageResId = null,
             )
           }
-          // Only after the write landed: a failed one keeps the stored picture, and the profile has
-          // nothing to read.
-          _pictureSaves.emit(Unit)
         }
   }
 

@@ -5,8 +5,6 @@ package com.artista.artista.ui.profile
 
 import android.app.Instrumentation
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -19,11 +17,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import coil3.ColorImage
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.annotation.ExperimentalCoilApi
-import coil3.test.FakeImageLoaderEngine
 import com.artista.artista.ArtistaNavHost
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
@@ -39,6 +35,7 @@ import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
 import com.artista.artista.resources.C
 import com.artista.artista.ui.artwork.SavedArtworksTestTags
 import com.artista.artista.ui.artwork.installFakeImageLoader
+import com.artista.artista.ui.artwork.recordingImageEngine
 import com.artista.artista.ui.friend.FriendListTestTags
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Screen
@@ -262,30 +259,43 @@ class UserProfileScreenNavigationTest {
   @Test
   fun pickedArtwork_showsOnTheBanner_whenBackFromThePicker() {
     val requested = mutableListOf<Any?>()
-    installRecordingImageLoader(requested)
+    // Without a memory cache, the banner asks the engine again for a picture the picker already
+    // displayed, which is what tells the two requests apart.
+    installFakeImageLoader(recordingImageEngine(requested), useMemoryCache = false)
     val picked = anArtworkWithAPicture()
     setSignedInProfileGraph(savedArtworks = listOf(picked))
     openPickerAndWaitForTheGrid()
 
     composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.tile(picked)).performClick()
+    // The marker sits inside the tile, whose click merges its descendants, so it is read unmerged.
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
       composeTestRule
-          .onAllNodesWithTag(ProfilePicturePickerTestTags.currentMarker(picked))
+          .onAllNodesWithTag(
+              ProfilePicturePickerTestTags.currentMarker(picked),
+              useUnmergedTree = true,
+          )
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
     composeTestRule.waitForIdle()
+    val requestsBeforeReturning = requested.count { it == TEST_PICTURE_URL }
 
-    // Cleared once the picker has drawn its tile, so only the profile can ask for the picture now.
-    requested.clear()
     composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.BACK_BUTTON).performClick()
-    composeTestRule.waitUntil(timeoutMillis = 5_000) { TEST_PICTURE_URL in requested }
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      composeTestRule
+          .onAllNodesWithTag(UserProfileTestTags.SCREEN)
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
     // The banner holds the picture once it has been downloaded, so the user sees the pick.
     composeTestRule.waitUntil(timeoutMillis = 5_000) {
       composeTestRule
           .onAllNodesWithTag(UserProfileTestTags.PROFILE_PICTURE_IMAGE, useUnmergedTree = true)
           .fetchSemanticsNodes()
           .isNotEmpty()
+    }
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      requested.count { it == TEST_PICTURE_URL } > requestsBeforeReturning
     }
   }
 
@@ -364,25 +374,6 @@ class UserProfileScreenNavigationTest {
   /** Builds an artwork holding a picture, so the picker offers it as a profile picture. */
   private fun anArtworkWithAPicture(): Artwork =
       mockArtworks.first().copy(imageUrl = TEST_PICTURE_URL)
-
-  /**
-   * Replaces Coil's loader with one answering every request and recording what it was asked for.
-   *
-   * @param requested collects the data of each request
-   */
-  private fun installRecordingImageLoader(requested: MutableList<Any?>) {
-    installFakeImageLoader(
-        FakeImageLoaderEngine.Builder()
-            .intercept(
-                predicate = { data ->
-                  requested += data
-                  true
-                },
-                image = ColorImage(Color.Red.toArgb()),
-            )
-            .build()
-    )
-  }
 
   /**
    * Checks that a username just saved is still shown on the Name card and prefilled in the edit

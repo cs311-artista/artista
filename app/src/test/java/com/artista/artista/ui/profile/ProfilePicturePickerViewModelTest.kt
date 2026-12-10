@@ -17,7 +17,6 @@ import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -225,40 +224,35 @@ class ProfilePicturePickerViewModelTest {
   }
 
   /**
-   * Checks that a write that succeeded notifies the screen, which is what the profile reads.
+   * Checks that a write that succeeded is counted, which is what the profile reads.
    *
-   * Without it the profile would either keep the old picture or read the profile on every visit.
+   * The count survives the screen being recreated, while a one-shot event would be lost when the
+   * write lands in that gap and the banner would keep the old picture.
    */
   @Test
-  fun select_whenTheWriteSucceeds_notifiesASavedPicture() = runTest {
+  fun select_whenTheWriteSucceeds_countsTheSavedPicture() = runTest {
     savedArtworksRepository.savedList = listOf(monaLisa)
     userRepository.store(User(uid = userId, preference = UserPreference()))
     startPicker()
-    var saves = 0
-    val collector = launch { viewModel.pictureSaves.collect { saves++ } }
 
     viewModel.selectArtwork(monaLisa)
     advanceUntilIdle()
 
-    collector.cancel()
-    assertEquals(1, saves)
+    assertEquals(1, viewModel.uiState.value.savedPictureCount)
   }
 
-  /** Checks that a failed write notifies nothing: the profile still holds the stored picture. */
+  /** Checks that a failed write is not counted: the stored picture did not change. */
   @Test
-  fun select_whenTheWriteFails_notifiesNothing() = runTest {
+  fun select_whenTheWriteFails_doesNotCountASavedPicture() = runTest {
     savedArtworksRepository.savedList = listOf(monaLisa)
     userRepository.store(User(uid = userId, preference = UserPreference()))
     userRepository.writeFailure = AppException.Network()
     startPicker()
-    var saves = 0
-    val collector = launch { viewModel.pictureSaves.collect { saves++ } }
 
     viewModel.selectArtwork(monaLisa)
     advanceUntilIdle()
 
-    collector.cancel()
-    assertEquals(0, saves)
+    assertEquals(0, viewModel.uiState.value.savedPictureCount)
   }
 
   /** Checks that picking an artwork leaves the name and the preferences alone. */

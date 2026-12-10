@@ -106,6 +106,8 @@ import com.artista.artista.ui.search.SearchScreenViewModel
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Key of the flag the picture picker sets on the profile entry once it has written a picture.
@@ -553,16 +555,33 @@ fun ArtistaNavHost(
                     )
             )
         // Reports a written picture to the profile entry underneath, so it reads the new one when
-        // the user comes back instead of on every visit to the tab.
+        // the user comes back instead of on every visit to the tab. The count is read rather than
+        // an event collected: a write that lands while this screen is being recreated would send an
+        // event nobody is listening to, and the banner would keep the old picture.
+        val reportSavedPicture: () -> Unit = {
+          navController.previousBackStackEntry?.savedStateHandle?.set(PICTURE_SAVED_KEY, true)
+        }
         LaunchedEffect(pickerViewModel) {
-          pickerViewModel.pictureSaves.collect {
-            navController.previousBackStackEntry?.savedStateHandle?.set(PICTURE_SAVED_KEY, true)
-          }
+          pickerViewModel.uiState
+              .map { it.savedPictureCount }
+              .distinctUntilChanged()
+              .collect { saved -> if (saved > 0) reportSavedPicture() }
         }
         ProfilePicturePickerScreen(
             viewModel = pickerViewModel,
             onBackClick = { navigationActions.goBack() },
-            onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
+            onTabSelected = { tab ->
+              // A write still running, or already written, changes the picture after this screen is
+              // gone: the profile is told now, so the next visit shows it. A failed write costs one
+              // harmless read.
+              if (
+                  pickerViewModel.uiState.value.isSaving ||
+                      pickerViewModel.uiState.value.savedPictureCount > 0
+              ) {
+                reportSavedPicture()
+              }
+              navigationActions.navigateTo(tab.destination)
+            },
         )
       }
       composable(Screen.FriendList.route) {
