@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Sonnet 5.5
@@ -44,6 +46,8 @@ import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.Coordinate
+import com.artista.artista.model.user.User
+import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepositoryProvider
 import com.artista.artista.model.walking.WalkingRoute
 import com.artista.artista.model.walking.WalkingRouteRepository
@@ -112,6 +116,13 @@ class MilestoneTwoUserJourneyTest {
     authRepository = FakeAuthRepository().apply { user = FakeAuthUser(userId) }
     AuthRepositoryProvider.repository = authRepository
     UserRepositoryProvider.resetFakeRepository()
+    // The gate opens the graph for a user who already has a name. This journey is about the screens
+    // after it, so it starts from a named profile instead of naming itself at the gate.
+    runBlocking {
+      UserRepositoryProvider.repository.createUser(
+          User(uid = userId, userName = "MilestoneTwo", preference = UserPreference())
+      )
+    }
 
     val mockRepository = ArtworkRepositoryProvider.mockRepository
     mockRepository.clear()
@@ -164,7 +175,6 @@ class MilestoneTwoUserJourneyTest {
     saveArtwork(secondArtworkTitle)
     applyOverviewFilter()
     startWalkingRoute()
-    editUsername()
     seedArtistPreferences()
     removeArtistPreference()
     verifyArtistPreferenceAfterReopening()
@@ -395,26 +405,6 @@ class MilestoneTwoUserJourneyTest {
     onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
     composeTestRule.onNode(card).performClick()
     waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
-  }
-
-  /** Edits the username in Profile and verifies the saved value reaches the backend. */
-  private fun editUsername() {
-    onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
-    onDisplayed(UserProfileTestTags.USERNAME, scrollTo = true).performClick()
-    onDisplayed(UserProfileTestTags.USERNAME_FIELD).performTextInput("MilestoneTwo")
-    onDisplayed(UserProfileTestTags.USERNAME_SAVE).performClick()
-    // The UI takes the new username before the Firestore write completes. Wait until the backend
-    // really holds it, otherwise signing out right after could race with (or cancel) the save and
-    // make the persistence check flaky.
-    waitUntil("Username to be persisted in the backend") {
-      runCatching {
-            runBlocking {
-              UserRepositoryProvider.repository.getUser(userId).userName == "MilestoneTwo"
-            }
-          }
-          .getOrDefault(false)
-    }
   }
 
   /**

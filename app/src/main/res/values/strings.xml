@@ -74,6 +74,10 @@
     <string name="profile_username_counter">%1$d / %2$d</string>
     <string name="profile_username_save">Save</string>
     <string name="profile_username_cancel">Cancel</string>
+    <!-- Username onboarding screen -->
+    <string name="username_onboarding_title">Choose your username</string>
+    <string name="username_onboarding_subtitle">This is how you appear in Artista. You can change it later in your profile.</string>
+    <string name="username_onboarding_continue">Continue</string>
     <!-- Artist preferences screen -->
     <string name="artist_preferences_title">Artist Pref</string>
     <string name="artist_preferences_search_placeholder">Filter by name</string>

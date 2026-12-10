@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.resources
@@ -22,6 +24,7 @@ object C {
     const val auth_loading_indicator = "auth_loading_indicator"
     const val auth_error_message = "auth_error_message"
     const val profile_initialization_warning = "profile_initialization_warning"
+    const val username_onboarding_loading = "username_onboarding_loading"
   }
 
   /**

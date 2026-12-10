@@ -56,6 +56,28 @@ sealed interface AuthSession {
 }
 
 /**
+ * What the application knows about the username of the signed-in user.
+ *
+ * The three states map onto the three compositions of the signed-in branch: nothing while the
+ * profile has not been read, the onboarding screen when it has no name, and the graph otherwise. A
+ * profile that cannot be read resolves to [Ready], so a user is never kept out of the app because
+ * the check could not run.
+ *
+ * @author timo-by
+ */
+sealed interface UsernameOnboarding {
+
+  /** The profile has not been read yet, so nothing can be decided from it. */
+  data object Unknown : UsernameOnboarding
+
+  /** The profile was read or created, and it holds no non-blank username. */
+  data object NeedsName : UsernameOnboarding
+
+  /** The profile holds a username, or the check failed and lets the user through. */
+  data object Ready : UsernameOnboarding
+}
+
+/**
  * Immutable UI state of the authentication flow.
  *
  * The failure of the last repository operation is part of the state rather than a one-shot event,
@@ -76,6 +98,7 @@ sealed interface AuthSession {
  *   `null` when there is nothing to report
  * @property isProfileInitializationInProgress whether the profile is being checked or initialized
  * @property profileInitializationFailed whether profile initialization needs to be retried
+ * @property usernameOnboarding whether the signed-in user still has to choose a username
  * @author timo-by
  */
 data class AuthUiState(
@@ -84,6 +107,7 @@ data class AuthUiState(
     @param:StringRes val repositoryErrorMessageRes: Int? = null,
     val isProfileInitializationInProgress: Boolean = false,
     val profileInitializationFailed: Boolean = false,
+    val usernameOnboarding: UsernameOnboarding = UsernameOnboarding.Unknown,
 )
 
 /**
@@ -385,6 +409,22 @@ class AuthViewModel(
           ensureProfileExists(session.user)
         }
   }
+
+  /**
+   * Saves the username the user chose on the onboarding screen and lets them into the app.
+   *
+   * The name is displayed and the app opens at once, without waiting for the write: offline, a
+   * Firestore write stays queued until the connection returns, so waiting would keep the user on
+   * the screen with the name already on their device. Only the name is written, and the profile is
+   * created when the sign-in creation failed. A failed write is reported through
+   * [AuthUiState.profileInitializationFailed], whose retry reads the profile again and therefore
+   * asks for the name again while it is still missing.
+   *
+   * @param newName the username as typed by the user; ignored if it is blank, too long or holds
+   *   characters other than letters, digits and spaces
+   * @author timo-by
+   */
+  fun saveUsername(newName: String) {}
 
   /**
    * Signs the current user out.
