@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -256,8 +257,12 @@ private fun SavedArtworksScreenLayout(
               action = {
                 snackbarData.visuals.actionLabel?.let { actionLabel ->
                   TextButton(
-                      onClick = snackbarData::performAction,
                       modifier = Modifier.testTag(SavedArtworksTestTags.UNDO_ACTION),
+                      onClick = snackbarData::performAction,
+                      colors =
+                          ButtonDefaults.textButtonColors(
+                              contentColor = SnackbarDefaults.actionColor,
+                          ),
                   ) {
                     Text(actionLabel)
                   }
