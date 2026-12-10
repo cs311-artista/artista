@@ -65,7 +65,7 @@ internal object ArtistaColors {
    * Light veil behind an artwork tile's title and artist: barely visible, as in the V2 mockup, but
    * enough to keep the white text readable on light images.
    */
-  val ArtworkTileBand = Color(0x33000000)
+  val ArtworkTileBand = Color(0x66000000)
 
   /**
    * Translucent circle behind an artwork tile's bookmark and map buttons, following the map button
@@ -77,10 +77,10 @@ internal object ArtistaColors {
   val OnArtworkTile = Color.White
 
   /** Grey of the overview list cards and action buttons in the V2 mockup. */
-  val OverviewContainer = Color(0xFFD9D9D9)
+  val OverviewContainer = Color(0xFFE1E1E1)
 
   /** Grey of the avatar circle in an artwork list card header. */
-  val OverviewAvatarContainer = Color(0xFFB3B3B3)
+  val OverviewAvatarContainer = Color(0xFFCCCCCC)
 
   val PrimaryDark = Color(0xFFD0BCFF)
   val OnPrimaryDark = Color(0xFF381E72)
@@ -126,4 +126,6 @@ internal object ArtistaColors {
   val OverviewAvatarContainerDark = Color(0xFF49454F)
 
   val Transparent = Color.Transparent
+  val TransparentSearchCircleFill = Primary.copy(alpha = 0.08f)
+  val TransparentSearchCircleStroke = Primary.copy(alpha = 0.45f)
 }

@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
-package com.artista.artista.ui.friends
+package com.artista.artista.ui.friend
 
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -7,7 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.error.AppException
-import com.artista.artista.model.friends.FriendRepository
+import com.artista.artista.model.friend.FriendRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserRepository

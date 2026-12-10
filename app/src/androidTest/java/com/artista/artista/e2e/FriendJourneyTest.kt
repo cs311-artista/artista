@@ -2,7 +2,6 @@
 package com.artista.artista.e2e
 
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -14,7 +13,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,8 +22,8 @@ import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.AuthRepositoryProvider
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
-import com.artista.artista.model.friends.FriendRepositoryLocal
-import com.artista.artista.model.friends.FriendRepositoryProvider
+import com.artista.artista.model.friend.FriendRepositoryLocal
+import com.artista.artista.model.friend.FriendRepositoryProvider
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
@@ -33,9 +31,9 @@ import com.artista.artista.model.user.UserRepositoryProvider
 import com.artista.artista.resources.C
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.FakeGoogleCredentialProvider
+import com.artista.artista.ui.friend.FriendCardTestTags
+import com.artista.artista.ui.friend.FriendListTestTags
 import com.artista.artista.ui.friend.FriendScreenTestTags
-import com.artista.artista.ui.friends.FriendCardTestTags
-import com.artista.artista.ui.friends.FriendListTestTags
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
 import com.artista.artista.ui.overview.OverviewTestTags
@@ -60,7 +58,6 @@ class FriendJourneyTest {
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
-  private val timeoutMillis = 15_000L
   private lateinit var authRepository: FakeAuthRepository
   private lateinit var friendRepository: FriendRepositoryLocal
   private lateinit var userId: String
@@ -156,34 +153,34 @@ class FriendJourneyTest {
 
   /** Signs in through the fake Google credential seam and waits for the Overview. */
   private fun signIn() {
-    onDisplayed(C.Tag.auth_screen_container)
-    onDisplayed(C.Tag.auth_google_sign_in_button).performClick()
-    waitForDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(C.Tag.auth_screen_container)
+    composeTestRule.onDisplayed(C.Tag.auth_google_sign_in_button).performClick()
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /** Opens Profile, then Friends, and checks that no friend is listed. */
   private fun openFriends() {
-    onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
-    onDisplayed(UserProfileTestTags.FRIENDS_BUTTON, scrollTo = true).performClick()
-    waitForDisplayed(FriendListTestTags.SCREEN)
+    composeTestRule.onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.onDisplayed(UserProfileTestTags.FRIENDS_BUTTON, scrollTo = true).performClick()
+    composeTestRule.waitForDisplayed(FriendListTestTags.SCREEN)
     assertNoFriendListed()
   }
 
   /** Waits for the empty state of the friend list and checks that no friend card is shown. */
   private fun assertNoFriendListed() {
     // The friends load asynchronously, so the empty state only shows once they are read.
-    waitForDisplayed(FriendListTestTags.EMPTY_MESSAGE)
+    composeTestRule.waitForDisplayed(FriendListTestTags.EMPTY_MESSAGE)
     composeTestRule.onNodeWithTag(FriendCardTestTags.CARD).assertDoesNotExist()
   }
 
   /** Submits the friend's code, checks the result shows their name, and adds them. */
   private fun addFriendByCode() {
     // Sets the text directly instead of simulating keystrokes, which hangs on small screens.
-    onDisplayed(FriendListTestTags.SEARCH_FIELD).performTextReplacement(friendId)
-    onDisplayed(FriendListTestTags.SEARCH_FIELD).performImeAction()
-    waitForDisplayed(FriendListTestTags.CODE_RESULT_CARD)
-    waitUntil("the code result to show $FRIEND_NAME") {
+    composeTestRule.onDisplayed(FriendListTestTags.SEARCH_FIELD).performTextReplacement(friendId)
+    composeTestRule.onDisplayed(FriendListTestTags.SEARCH_FIELD).performImeAction()
+    composeTestRule.waitForDisplayed(FriendListTestTags.CODE_RESULT_CARD)
+    composeTestRule.waitForCondition("the code result to show $FRIEND_NAME") {
       composeTestRule.onAllNodes(friendResultCard).fetchSemanticsNodes().isNotEmpty()
     }
     composeTestRule.onNode(friendResultCard).assertIsDisplayed()
@@ -194,7 +191,7 @@ class FriendJourneyTest {
                 hasAnyAncestor(hasTestTag(FriendListTestTags.CODE_RESULT_CARD))
         )
         .performClick()
-    waitUntil("$FRIEND_NAME to be stored as a friend") {
+    composeTestRule.waitForCondition("$FRIEND_NAME to be stored as a friend") {
       runBlocking { friendRepository.isFriend(friendId) }
     }
   }
@@ -202,17 +199,17 @@ class FriendJourneyTest {
   /** Clears the code so the friend list comes back, and checks the friend is listed. */
   private fun seeFriendInList() {
     // The list only shows while there is no code result, and emptying the field forgets it.
-    onDisplayed(FriendListTestTags.SEARCH_CLEAR_BUTTON).performClick()
-    waitForDisplayed(FriendListTestTags.FRIENDS_LIST)
+    composeTestRule.onDisplayed(FriendListTestTags.SEARCH_CLEAR_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(FriendListTestTags.FRIENDS_LIST)
     // The result and the list crossfade, so both exist for a moment; waiting for the result to go
     // keeps the next taps from reaching a card about to disappear.
-    waitUntil("the code result to disappear") {
+    composeTestRule.waitForCondition("the code result to disappear") {
       composeTestRule
           .onAllNodesWithTag(FriendListTestTags.CODE_RESULT_CARD)
           .fetchSemanticsNodes()
           .isEmpty()
     }
-    waitUntil("$FRIEND_NAME to be listed") {
+    composeTestRule.waitForCondition("$FRIEND_NAME to be listed") {
       composeTestRule.onAllNodes(friendListCard).fetchSemanticsNodes().isNotEmpty()
     }
     composeTestRule.onNode(friendListCard).assertIsDisplayed()
@@ -221,9 +218,9 @@ class FriendJourneyTest {
   /** Opens the friend's profile and checks it shows their name and their artists. */
   private fun openFriendProfile() {
     composeTestRule.onNode(friendListCard).performClick()
-    waitForDisplayed(FriendScreenTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(FriendScreenTestTags.SCREEN)
     // The name is read asynchronously, so the title starts with a placeholder.
-    waitUntil("the friend screen title to show $FRIEND_NAME") {
+    composeTestRule.waitForCondition("the friend screen title to show $FRIEND_NAME") {
       composeTestRule
           .onAllNodes(
               hasTestTag(FriendScreenTestTags.TITLE) and hasText(FRIEND_NAME, substring = true)
@@ -231,7 +228,9 @@ class FriendJourneyTest {
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
-    onDisplayed(FriendScreenTestTags.TITLE).assertTextContains(FRIEND_NAME, substring = true)
+    composeTestRule
+        .onDisplayed(FriendScreenTestTags.TITLE)
+        .assertTextContains(FRIEND_NAME, substring = true)
     assertArtistShown(MONET_ID, MONET_NAME)
     assertArtistShown(KLIMT_ID, KLIMT_NAME)
   }
@@ -244,7 +243,7 @@ class FriendJourneyTest {
    */
   private fun assertArtistShown(artistId: String, artistName: String) {
     val tileTag = FriendScreenTestTags.artistTile(artistId)
-    waitUntil("the tile of $artistName to be shown") {
+    composeTestRule.waitForCondition("the tile of $artistName to be shown") {
       composeTestRule.onAllNodesWithTag(tileTag).fetchSemanticsNodes().isNotEmpty()
     }
     composeTestRule
@@ -254,36 +253,36 @@ class FriendJourneyTest {
 
   /** Goes back from the friend's profile to the friend list. */
   private fun backToFriendList() {
-    onDisplayed(FriendScreenTestTags.BACK_BUTTON).performClick()
-    waitForDisplayed(FriendListTestTags.SCREEN)
-    waitForDisplayed(FriendListTestTags.FRIENDS_LIST)
+    composeTestRule.onDisplayed(FriendScreenTestTags.BACK_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(FriendListTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(FriendListTestTags.FRIENDS_LIST)
   }
 
   /** Removes the friend through edit mode and its confirmation, and checks the empty state. */
   private fun removeFriend() {
     // The edit button fades in with the list, so it is waited for rather than expected at once.
-    waitForDisplayed(FriendListTestTags.EDIT_BUTTON)
-    onDisplayed(FriendListTestTags.EDIT_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(FriendListTestTags.EDIT_BUTTON)
+    composeTestRule.onDisplayed(FriendListTestTags.EDIT_BUTTON).performClick()
     val removeAction =
         hasTestTag(FriendCardTestTags.ACTION) and
             hasAnyAncestor(hasTestTag(FriendListTestTags.FRIENDS_LIST))
-    waitUntil("the remove button to be shown") {
+    composeTestRule.waitForCondition("the remove button to be shown") {
       composeTestRule.onAllNodes(removeAction).fetchSemanticsNodes().isNotEmpty()
     }
     composeTestRule.onNode(removeAction).performClick()
-    waitForDisplayed(FriendListTestTags.REMOVE_DIALOG)
-    onDisplayed(FriendListTestTags.REMOVE_CONFIRM).performClick()
+    composeTestRule.waitForDisplayed(FriendListTestTags.REMOVE_DIALOG)
+    composeTestRule.onDisplayed(FriendListTestTags.REMOVE_CONFIRM).performClick()
 
-    waitForDisplayed(FriendListTestTags.EMPTY_MESSAGE)
-    waitUntil("$FRIEND_NAME to be removed from the stored friends") {
+    composeTestRule.waitForDisplayed(FriendListTestTags.EMPTY_MESSAGE)
+    composeTestRule.waitForCondition("$FRIEND_NAME to be removed from the stored friends") {
       !runBlocking { friendRepository.isFriend(friendId) }
     }
   }
 
   /** Leaves Friends for Profile, opens it again, and checks the friend is still absent. */
   private fun leaveAndReopenFriends() {
-    onDisplayed(FriendListTestTags.BACK_BUTTON).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.onDisplayed(FriendListTestTags.BACK_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
     // Reopening builds a new FriendListViewModel that reads the repository again, so this checks
     // that the removal was stored, not only hidden by the screen that made it.
     openFriends()
@@ -291,81 +290,14 @@ class FriendJourneyTest {
 
   /** Leaves Friends for Profile, signs out there, and signs back in as the same user. */
   private fun signOutAndSignBackIn() {
-    onDisplayed(FriendListTestTags.BACK_BUTTON).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.onDisplayed(FriendListTestTags.BACK_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
     // Signing out drops the whole graph with its ViewModels, so the friends read after signing back
     // in come from storage, as for a new session.
-    onDisplayed(UserProfileTestTags.LOGOUT_BUTTON, scrollTo = true).performClick()
-    waitForDisplayed(C.Tag.auth_screen_container)
+    composeTestRule.onDisplayed(UserProfileTestTags.LOGOUT_BUTTON, scrollTo = true).performClick()
+    composeTestRule.waitForDisplayed(C.Tag.auth_screen_container)
     // The fake repository keeps the same user, so signing in again restores the same user id.
     signIn()
-  }
-
-  /**
-   * Finds the node with a tag and checks that it exists and is displayed.
-   *
-   * @param tag test tag of the node
-   * @param useUnmergedTree whether to search the unmerged semantics tree
-   * @param scrollTo whether to scroll to the node before checking that it is displayed
-   * @return the interaction with the node
-   */
-  private fun onDisplayed(
-      tag: String,
-      useUnmergedTree: Boolean = false,
-      scrollTo: Boolean = false,
-  ) =
-      composeTestRule.onNodeWithTag(tag, useUnmergedTree).apply {
-        assertExists()
-        if (scrollTo) performScrollTo()
-        assertIsDisplayed()
-      }
-
-  /**
-   * Waits for an asynchronous UI state to expose a tag, then checks that its node is displayed.
-   *
-   * @param tag test tag to wait for
-   * @param scrollTo whether to scroll to the node before checking that it is displayed
-   */
-  private fun waitForDisplayed(tag: String, scrollTo: Boolean = false) {
-    waitUntil("$tag to be displayed") {
-      composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-    }
-    onDisplayed(tag, scrollTo = scrollTo)
-  }
-
-  /**
-   * Waits for an asynchronous condition; the description makes CI timeouts self-explanatory.
-   *
-   * @param description what is waited for, quoted in the timeout error
-   * @param condition returns true once the wait is over
-   * @throws AssertionError if the condition is still false after the timeout
-   */
-  private fun waitUntil(description: String, condition: () -> Boolean) {
-    try {
-      composeTestRule.waitUntil(timeoutMillis) {
-        try {
-          condition()
-        } catch (e: IllegalStateException) {
-          // "No compose hierarchies found" while the root is not attached yet (fresh emulator).
-          false
-        }
-      }
-    } catch (e: ComposeTimeoutException) {
-      throw AssertionError("Timed out waiting for: $description", e)
-    }
-  }
-
-  /** Grants location permissions before the map destination is composed. */
-  private fun grantLocationPermissions() {
-    instrumentation.uiAutomation.adoptShellPermissionIdentity()
-    instrumentation.uiAutomation.grantRuntimePermission(
-        instrumentation.targetContext.packageName,
-        android.Manifest.permission.ACCESS_FINE_LOCATION,
-    )
-    instrumentation.uiAutomation.grantRuntimePermission(
-        instrumentation.targetContext.packageName,
-        android.Manifest.permission.ACCESS_COARSE_LOCATION,
-    )
   }
 
   private companion object {

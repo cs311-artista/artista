@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
-package com.artista.artista.model.friends
+package com.artista.artista.model.friend
 
 /**
  * Provides the [FriendRepository] used by the app, so that every screen shares the same one.

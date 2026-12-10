@@ -21,9 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,13 +65,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.artista.artista.R
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.mockArtworks
+import com.artista.artista.model.authentication.AuthRepository
+import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.AddressRepository
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
+import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.resources.C
 import com.artista.artista.ui.map.MAP_STYLE_JSON
 import com.artista.artista.ui.map.formatDistance
@@ -93,6 +99,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Provides stable semantics test tags for ArtworkScreen UI tests.
@@ -120,6 +127,7 @@ object ArtworkTestTags {
   const val ARTWORK_ADDRESS = "artwork_address"
   const val ARTWORK_DISTANCE = "artwork_distance"
   const val ARTWORK_ARTIST = "artwork_artist"
+  const val ARTIST_SAVE_BUTTON = "artwork_artist_save_button"
   const val ARTWORK_CONCEPTION_DATE = "artwork_conception_date"
   const val ARTWORK_DIMENSIONS = "artwork_dimensions"
   const val ARTWORK_MUSEUM = "artwork_museum"
@@ -333,6 +341,34 @@ fun ArtworkScreen(
             label = stringResource(R.string.artwork_label_artist),
             value = artwork.artist?.name,
             unavailableText = stringResource(R.string.artwork_no_artist),
+            trailingContent =
+                if (artwork.artist != null && uiState.isSignedIn) {
+                  {
+                    IconButton(
+                        onClick = artworkScreenViewModel::toggleSaveArtist,
+                        enabled =
+                            !uiState.isArtistPreferencesLoading &&
+                                !uiState.hasArtistPreferencesLoadFailed &&
+                                !uiState.isArtistSaveInProgress,
+                        modifier = Modifier.testTag(ArtworkTestTags.ARTIST_SAVE_BUTTON),
+                    ) {
+                      Icon(
+                          imageVector =
+                              if (uiState.isArtistSaved) Icons.Filled.Favorite
+                              else Icons.Outlined.FavoriteBorder,
+                          contentDescription =
+                              stringResource(
+                                  if (uiState.isArtistSaved) R.string.artist_unsave
+                                  else R.string.artist_save,
+                                  artwork.artist.name,
+                              ),
+                          tint =
+                              if (uiState.isArtistSaved) MaterialTheme.colorScheme.primary
+                              else MaterialTheme.colorScheme.onSurface,
+                      )
+                    }
+                  }
+                } else null,
             modifier = Modifier.testTag(ArtworkTestTags.ARTWORK_ARTIST),
         )
 
@@ -496,6 +532,7 @@ fun ArtworkDistanceField(
  * @param label header label identifying the artwork property
  * @param value value text to display, or null if the artwork has none
  * @param unavailableText text displayed alone, without card nor label, when [value] is null
+ * @param trailingContent optional action displayed next to the value
  * @author hixeum, Timz3rr
  */
 @Composable
@@ -504,6 +541,7 @@ fun ArtworkFieldItem(
     label: String,
     value: String?,
     unavailableText: String,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
   if (value == null) {
     // Same horizontal padding as the card content, so the line aligns with the values above it.
@@ -537,11 +575,19 @@ fun ArtworkFieldItem(
           fontWeight = FontWeight.Normal,
       )
       Spacer(modifier = Modifier.height(Dimensions.artworkFieldLabelValueSpacing))
-      Text(
-          text = value,
-          style = MaterialTheme.typography.bodyLarge,
-          color = MaterialTheme.colorScheme.onSurface,
-      )
+      Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = if (trailingContent != null) Modifier.weight(1f) else Modifier,
+        )
+        trailingContent?.invoke()
+      }
     }
   }
 }
@@ -659,6 +705,16 @@ internal fun ArtworkPreview() {
     // Ignore any exceptions during preview population
   }
 
+  val previewAuthRepository =
+      object : AuthRepository {
+        override val authState: Flow<AuthUser?> = flowOf(null)
+
+        override suspend fun signIn(idToken: String): Result<AuthUser> =
+            Result.failure(UnsupportedOperationException("Sign-in is not available in previews"))
+
+        override suspend fun signOut(): Result<Unit> = Result.success(Unit)
+      }
+
   ArtistaTheme {
     ArtworkScreen(
         artworkScreenViewModel =
@@ -679,6 +735,8 @@ internal fun ArtworkPreview() {
 
                     override fun locationUpdates(): Flow<UserLocation> = emptyFlow()
                   },
+                  previewAuthRepository,
+                  SavedArtistsRepository(UserRepositoryLocal()),
               )
             },
         modifier = Modifier,

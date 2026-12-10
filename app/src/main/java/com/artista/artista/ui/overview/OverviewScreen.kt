@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
@@ -44,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +69,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.artista.artista.R
+import com.artista.artista.model.artist.ArtistId
 import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
@@ -111,6 +116,8 @@ object OverviewTestTags {
   const val NEARBY_ARTWORKS_TITLE = "overview_nearby_artworks_title"
   const val DISPLAY_MODE_BUTTON = "overview_display_mode_button"
   const val LOADING_INDICATOR = "overview_loading_indicator"
+  const val PULL_TO_REFRESH = "overview_pull_to_refresh"
+  const val PULL_TO_REFRESH_HINT = "overview_pull_to_refresh_hint"
 }
 
 /**
@@ -124,7 +131,7 @@ object OverviewTestTags {
  * @param viewModel ViewModel supplying the artwork entries
  * @param onSearchClick callback invoked when the search control is selected
  * @param hasLocationPermissions checks whether the location permissions are granted
- * @author patrickmcdan, hixeum, Timz3rr
+ * @author patrickmcdan, hixeum, Timz3rr, krfpn
  */
 @Composable
 fun OverviewScreen(
@@ -144,6 +151,7 @@ fun OverviewScreen(
   val saveErrorMessage = uiState.saveErrorMessageRes?.let { stringResource(it) }
   val artistPreferenceErrorMessage =
       uiState.artistPreferenceErrorMessageRes?.let { stringResource(it) }
+  val refreshErrorMessage = uiState.refreshErrorMessageRes?.let { stringResource(it) }
   var locationAcquisitionRequested by remember { mutableStateOf(false) }
 
   // Overview may stay in memory while other screens change saved artworks or artist preferences.
@@ -185,6 +193,13 @@ fun OverviewScreen(
     }
   }
 
+  LaunchedEffect(refreshErrorMessage) {
+    refreshErrorMessage?.let {
+      Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+      viewModel.clearRefreshErrorMessage()
+    }
+  }
+
   LaunchedEffect(artistPreferenceErrorMessage) {
     artistPreferenceErrorMessage?.let {
       Toast.makeText(context, it, Toast.LENGTH_LONG).show()
@@ -195,48 +210,54 @@ fun OverviewScreen(
   Scaffold(
       modifier = Modifier.fillMaxSize().testTag(OverviewTestTags.SCREEN),
       topBar = {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(
-                        horizontal = Dimensions.overviewSearchBarHorizontalPadding,
-                        vertical = Dimensions.overviewSearchBarVerticalPadding,
-                    ),
-            horizontalArrangement = Arrangement.spacedBy(Dimensions.overviewSearchBarFilterSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-          OverviewSearchBar(
-              onClick = onSearchClick,
-              modifier = Modifier.weight(1f),
-          )
-          // Same container as the artwork cards, so the controls read as distinct shapes on the
-          // screen background instead of blending into it.
-          FilledIconButton(
-              onClick = { filterDialogVisible = true },
+        Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
+          Row(
               modifier =
-                  Modifier.size(Dimensions.overviewFilterButtonSize)
-                      .testTag(OverviewTestTags.FILTER_BUTTON),
-              shape = CircleShape,
-              colors =
-                  IconButtonDefaults.filledIconButtonColors(
-                      containerColor = CardDefaults.cardColors().containerColor,
-                      contentColor = MaterialTheme.colorScheme.onSurface,
-                  ),
+                  Modifier.fillMaxWidth()
+                      .padding(
+                          horizontal = Dimensions.overviewSearchBarHorizontalPadding,
+                          vertical = Dimensions.overviewSearchBarVerticalPadding,
+                      ),
+              horizontalArrangement =
+                  Arrangement.spacedBy(Dimensions.overviewSearchBarFilterSpacing),
+              verticalAlignment = Alignment.CenterVertically,
           ) {
-            BadgedBox(
-                badge = {
-                  if (uiState.activeFilter.isActive()) {
-                    Badge(modifier = Modifier.testTag(OverviewTestTags.FILTER_ACTIVE))
-                  }
-                }
+            OverviewSearchBar(
+                onClick = onSearchClick,
+                modifier = Modifier.weight(1f),
+            )
+            // Same container as the artwork cards, so the controls read as distinct shapes on the
+            // screen background instead of blending into it.
+            FilledIconButton(
+                onClick = { filterDialogVisible = true },
+                modifier =
+                    Modifier.size(Dimensions.overviewFilterButtonSize)
+                        .testTag(OverviewTestTags.FILTER_BUTTON),
+                shape = CircleShape,
+                colors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = CardDefaults.cardColors().containerColor,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
             ) {
-              Icon(
-                  imageVector = Icons.Outlined.FilterList,
-                  contentDescription = stringResource(R.string.artwork_filter_open),
-                  tint = MaterialTheme.colorScheme.onSurface,
-              )
+              BadgedBox(
+                  badge = {
+                    if (uiState.activeFilter.isActive()) {
+                      Badge(modifier = Modifier.testTag(OverviewTestTags.FILTER_ACTIVE))
+                    }
+                  }
+              ) {
+                Icon(
+                    imageVector = Icons.Outlined.FilterList,
+                    contentDescription = stringResource(R.string.artwork_filter_open),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+              }
             }
+          }
+          // The first load cannot be pulled, so the hint only shows once it is over.
+          if (!uiState.isLoading) {
+            PullToRefreshHint(modifier = Modifier.align(Alignment.CenterHorizontally))
           }
         }
       },
@@ -271,42 +292,99 @@ fun OverviewScreen(
       ) {
         CircularProgressIndicator()
       }
-    } else if (errorMessage != null) {
-      OverviewMessageWithAction(
-          message = stringResource(R.string.overview_load_error),
-          actionLabel = stringResource(R.string.overview_saved_artworks_action),
-          onActionClick = onSavedArtworksClick,
-          actionTestTag = OverviewTestTags.SAVED_ARTWORKS_BUTTON,
-          modifier = contentModifier.testTag(OverviewTestTags.ERROR_MESSAGE),
-      )
-    } else if (
-        uiState.artworks.isEmpty() &&
-            uiState.closeSavedArtworks.isEmpty() &&
-            uiState.activeFilter.isActive()
-    ) {
-      OverviewMessageWithAction(
-          message = stringResource(R.string.overview_empty_filter_results),
-          actionLabel = stringResource(R.string.overview_clear_filters),
-          onActionClick = viewModel::clearFilter,
-          actionTestTag = OverviewTestTags.CLEAR_FILTERS_BUTTON,
-          modifier = contentModifier.testTag(OverviewTestTags.EMPTY_FILTER_RESULTS),
-      )
-    } else if (uiState.artworks.isEmpty() && uiState.closeSavedArtworks.isEmpty()) {
-      // A filter hiding everything was handled above, so no filter is active here.
-      NoNearbyArtworksMessage(contentModifier, onSavedArtworksClick)
     } else {
-      OverviewArtworks(
-          uiState = uiState,
-          onArtworkClick = onArtworkClick,
-          onSaveClick = viewModel::toggleSavedArtwork,
-          onMapClick = onMapClick,
-          onSavedArtworksClick = onSavedArtworksClick,
-          onDisplayModeClick = viewModel::toggleDisplayMode,
-          onClearFilters = viewModel::clearFilter,
-          modifier = contentModifier,
-      )
+      PullToRefreshBox(
+          isRefreshing = uiState.isRefreshing,
+          onRefresh = viewModel::refresh,
+          modifier = contentModifier.testTag(OverviewTestTags.PULL_TO_REFRESH),
+      ) {
+        if (errorMessage != null) {
+          PullableMessage { messageModifier ->
+            OverviewMessageWithAction(
+                message = stringResource(R.string.overview_load_error),
+                actionLabel = stringResource(R.string.overview_saved_artworks_action),
+                onActionClick = onSavedArtworksClick,
+                actionTestTag = OverviewTestTags.SAVED_ARTWORKS_BUTTON,
+                modifier = messageModifier.testTag(OverviewTestTags.ERROR_MESSAGE),
+            )
+          }
+        } else if (
+            uiState.artworks.isEmpty() &&
+                uiState.closeSavedArtworks.isEmpty() &&
+                uiState.activeFilter.isActive()
+        ) {
+          PullableMessage { messageModifier ->
+            OverviewMessageWithAction(
+                message = stringResource(R.string.overview_empty_filter_results),
+                actionLabel = stringResource(R.string.overview_clear_filters),
+                onActionClick = viewModel::clearFilter,
+                actionTestTag = OverviewTestTags.CLEAR_FILTERS_BUTTON,
+                modifier = messageModifier.testTag(OverviewTestTags.EMPTY_FILTER_RESULTS),
+            )
+          }
+        } else if (uiState.artworks.isEmpty() && uiState.closeSavedArtworks.isEmpty()) {
+          // A filter hiding everything was handled above, so no filter is active here.
+          PullableMessage { messageModifier ->
+            NoNearbyArtworksMessage(messageModifier, onSavedArtworksClick)
+          }
+        } else {
+          OverviewArtworks(
+              uiState = uiState,
+              onArtworkClick = onArtworkClick,
+              onSaveClick = viewModel::toggleSavedArtwork,
+              onMapClick = onMapClick,
+              onSavedArtworksClick = onSavedArtworksClick,
+              onDisplayModeClick = viewModel::toggleDisplayMode,
+              onClearFilters = viewModel::clearFilter,
+              modifier = Modifier.fillMaxSize(),
+          )
+        }
+      }
     }
   }
+}
+
+/**
+ * Tells the user that the overview can be pulled down to refresh it.
+ *
+ * @param modifier modifier applied to the hint
+ * @author krfpn
+ */
+@Composable
+private fun PullToRefreshHint(modifier: Modifier = Modifier) {
+  Row(
+      modifier =
+          modifier
+              .padding(bottom = Dimensions.overviewRefreshHintBottomPadding)
+              .testTag(OverviewTestTags.PULL_TO_REFRESH_HINT),
+      horizontalArrangement = Arrangement.spacedBy(Dimensions.overviewRefreshHintIconSpacing),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    // Decorative: the text next to it already says the same.
+    Icon(
+        imageVector = Icons.Outlined.ArrowDownward,
+        contentDescription = null,
+        modifier = Modifier.size(Dimensions.overviewRefreshHintIconSize),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        text = stringResource(R.string.overview_pull_to_refresh_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
+/**
+ * Displays a full-screen message that can still be scrolled, because a pull to refresh only starts
+ * from a scrolling container.
+ *
+ * @param content the message, given the modifier that makes it fill the screen
+ * @author krfpn
+ */
+@Composable
+private fun PullableMessage(content: @Composable (Modifier) -> Unit) {
+  LazyColumn(modifier = Modifier.fillMaxSize()) { item { content(Modifier.fillParentMaxSize()) } }
 }
 
 /**
@@ -388,6 +466,7 @@ private fun OverviewArtworks(
         ArtworkTile(
             artwork = artwork,
             isSaved = isSaved,
+            isArtistSaved = artwork.artist?.uid in uiState.savedArtistIds,
             onClick = onArtworkClick,
             onSaveClick = onSaveClick,
             onMapClick = onMapClick,
@@ -397,6 +476,7 @@ private fun OverviewArtworks(
         ArtworkListCard(
             artwork = artwork,
             isSaved = isSaved,
+            isArtistSaved = artwork.artist?.uid in uiState.savedArtistIds,
             onClick = onArtworkClick,
             onSaveClick = onSaveClick,
             onMapClick = onMapClick,
@@ -431,10 +511,17 @@ private fun OverviewArtworksHeader(
   // Same spacing as between grid rows, so the header looks like the rest of the list.
   Column(verticalArrangement = Arrangement.spacedBy(Dimensions.overviewGridItemSpacing)) {
     if (hasCloseSavedArtworks) {
-      OverviewSectionTitle(text = stringResource(R.string.overview_close_saved_artworks_title))
+      OverviewSectionTitle(
+          text =
+              pluralStringResource(
+                  R.plurals.overview_close_saved_artworks_title,
+                  uiState.closeSavedArtworks.size,
+              )
+      )
       CloseSavedArtworksRow(
           artworks = uiState.closeSavedArtworks,
           savedArtworkIds = uiState.savedArtworkIds,
+          savedArtistIds = uiState.savedArtistIds,
           onArtworkClick = onArtworkClick,
           onSaveClick = onSaveClick,
           onMapClick = onMapClick,
@@ -458,6 +545,7 @@ private fun OverviewArtworksHeader(
  *
  * @param artworks saved artworks close to the user
  * @param savedArtworkIds identifiers of the artworks currently saved, to show each bookmark state
+ * @param savedArtistIds identifiers of artists saved by the user
  * @param onArtworkClick called when a tile is selected to open its details
  * @param onSaveClick called when a tile's bookmark is selected
  * @param onMapClick called when a tile's map action is selected
@@ -467,6 +555,7 @@ private fun OverviewArtworksHeader(
 private fun CloseSavedArtworksRow(
     artworks: List<Artwork>,
     savedArtworkIds: Set<ArtworkId>,
+    savedArtistIds: Set<ArtistId>,
     onArtworkClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
@@ -479,6 +568,7 @@ private fun CloseSavedArtworksRow(
       ArtworkTile(
           artwork = artwork,
           isSaved = artwork.uid in savedArtworkIds,
+          isArtistSaved = artwork.artist?.uid in savedArtistIds,
           onClick = onArtworkClick,
           onSaveClick = onSaveClick,
           onMapClick = onMapClick,

@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
-package com.artista.artista.ui.friends
+package com.artista.artista.ui.friend
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.IconButton

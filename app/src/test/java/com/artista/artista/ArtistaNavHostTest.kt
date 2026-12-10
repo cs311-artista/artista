@@ -25,8 +25,8 @@ import com.artista.artista.model.artwork.mockArtworks
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
-import com.artista.artista.model.friends.FriendRepository
-import com.artista.artista.model.friends.FriendRepositoryLocal
+import com.artista.artista.model.friend.FriendRepository
+import com.artista.artista.model.friend.FriendRepositoryLocal
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.User
@@ -35,9 +35,9 @@ import com.artista.artista.model.user.UserRepository
 import com.artista.artista.model.walking.WalkingRouteRepositoryRemote
 import com.artista.artista.resources.C
 import com.artista.artista.ui.artwork.ArtworkTestTags
+import com.artista.artista.ui.friend.FriendCardTestTags
+import com.artista.artista.ui.friend.FriendListTestTags
 import com.artista.artista.ui.friend.FriendScreenTestTags
-import com.artista.artista.ui.friends.FriendCardTestTags
-import com.artista.artista.ui.friends.FriendListTestTags
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Screen
 import com.artista.artista.ui.navigation.Tab

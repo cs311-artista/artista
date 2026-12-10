@@ -1,14 +1,18 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.artwork
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -19,6 +23,7 @@ import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.map.Location
+import com.artista.artista.ui.theme.ArtistaColors
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -75,6 +80,53 @@ class ArtworkTileTest {
         .onNodeWithTag(ArtworkTileTestTags.artist(artwork), useUnmergedTree = true)
         .assertIsDisplayed()
         .assertTextEquals("Leonardo da Vinci")
+  }
+
+  /** Checks that saved artists are highlighted while other artists keep the default text color. */
+  @Test
+  fun artworkTile_highlightsSavedArtistName() {
+    val colors = mutableListOf<TextLayoutResult>()
+    setTileContent(artwork, isArtistSaved = true)
+
+    composeTestRule
+        .onNodeWithTag(ArtworkTileTestTags.artist(artwork), useUnmergedTree = true)
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(colors) }
+
+    assertEquals(ArtistaColors.InversePrimary, colors.single().layoutInput.style.color)
+  }
+
+  /** Checks that an unsaved artist keeps the default subtitle color. */
+  @Test
+  fun artworkTile_keepsDefaultArtistNameColorWhenArtistIsNotSaved() {
+    val defaultColors = mutableListOf<TextLayoutResult>()
+    setTileContent(artwork)
+    composeTestRule
+        .onNodeWithTag(ArtworkTileTestTags.artist(artwork), useUnmergedTree = true)
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(defaultColors) }
+
+    assertEquals(
+        ArtistaColors.OnArtworkTile,
+        defaultColors.single().layoutInput.style.color,
+    )
+  }
+
+  /**
+   * Checks that a saved-artist flag does not highlight the fallback when the artwork has no artist.
+   */
+  @Test
+  fun artworkTile_withoutArtist_keepsDefaultColorEvenWhenArtistIsSaved() {
+    val artworkWithoutArtist = artwork.copy(artist = null)
+    val colors = mutableListOf<TextLayoutResult>()
+    setTileContent(artworkWithoutArtist, isArtistSaved = true)
+
+    composeTestRule
+        .onNodeWithTag(
+            ArtworkTileTestTags.artist(artworkWithoutArtist),
+            useUnmergedTree = true,
+        )
+        .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(colors) }
+
+    assertEquals(ArtistaColors.OnArtworkTile, colors.single().layoutInput.style.color)
   }
 
   /** Checks that an artwork without a name or an artist shows the unknown title and artist. */
@@ -204,12 +256,17 @@ class ArtworkTileTest {
    * @param tileArtwork artwork shown by the tile
    * @param isSaved whether the tile shows [tileArtwork] as saved
    */
-  private fun setTileContent(tileArtwork: Artwork, isSaved: Boolean = true) {
+  private fun setTileContent(
+      tileArtwork: Artwork,
+      isSaved: Boolean = true,
+      isArtistSaved: Boolean = false,
+  ) {
     composeTestRule.setContent {
       MaterialTheme {
         ArtworkTile(
             artwork = tileArtwork,
             isSaved = isSaved,
+            isArtistSaved = isArtistSaved,
             onClick = { clickedArtwork = it },
             onSaveClick = { bookmarkedArtwork = it },
             onMapClick = { mappedArtwork = it },

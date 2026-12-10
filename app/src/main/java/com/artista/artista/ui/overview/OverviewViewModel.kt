@@ -74,7 +74,10 @@ enum class OverviewDisplayMode {
  * @property artistPreferenceErrorMessageRes localized saved-artist load error, or null when there
  *   is no error
  * @property isLoading whether the nearby artworks are being loaded while none is loaded yet
- * @author patrickmcdan, hixeum, Timz3rr
+ * @property isRefreshing whether a reload requested by pulling the screen down is running
+ * @property refreshErrorMessageRes localized error of the last failed pull to refresh, to show
+ *   once, or null when there is none
+ * @author patrickmcdan, hixeum, Timz3rr, krfpn
  */
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
@@ -93,6 +96,8 @@ data class OverviewUiState(
     @param:StringRes val saveErrorMessageRes: Int? = null,
     @param:StringRes val artistPreferenceErrorMessageRes: Int? = null,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    @param:StringRes val refreshErrorMessageRes: Int? = null,
 )
 
 /**
@@ -215,7 +220,36 @@ class OverviewViewModel(
    *
    * @author patrickmcdan, Timz3rr
    */
-  fun refreshUiState() {
+  fun refreshUiState() = loadArtworks(isPullToRefresh = false)
+
+  /**
+   * Reloads everything Overview shows after the user pulled the screen down: the nearby and saved
+   * artworks, as in [refreshUiState], and the saved artists.
+   *
+   * [OverviewUiState.isRefreshing] stays true until the artworks load ends, whether it succeeds or
+   * fails. A failure keeps what the screen shows and sets [OverviewUiState.refreshErrorMessageRes]
+   * instead. A pull while a load is already running follows that load instead of starting another
+   * one.
+   *
+   * @author krfpn
+   */
+  fun refresh() {
+    _uiState.update { it.copy(isRefreshing = true) }
+    loadArtworks(isPullToRefresh = true)
+    // Runs when the load ends, however it ends (right away if it already has), so the indicator
+    // always stops.
+    loadJob?.invokeOnCompletion { _uiState.update { it.copy(isRefreshing = false) } }
+    refreshSavedArtistIds()
+  }
+
+  /**
+   * Loads the nearby and saved artworks as described in [refreshUiState].
+   *
+   * @param isPullToRefresh whether the user pulled the screen down: its indicator then shows the
+   *   progress instead of the loading spinner, and a failure is reported by
+   *   [OverviewUiState.refreshErrorMessageRes] instead of replacing the screen with the error
+   */
+  private fun loadArtworks(isPullToRefresh: Boolean) {
     // Refreshes from init, the permission callback and resumes would otherwise start an identical
     // load: ignoring them keeps the running load's progress and a single load at a time, so an
     // older result can never overwrite a newer one. A failed load (e.g. quickly, without
@@ -223,12 +257,20 @@ class OverviewViewModel(
     if (loadJob?.isActive == true) return
     // Overview refreshes twice at startup (init and the permission callback): a refresh must not
     // replace artworks already on screen with a spinner.
-    _uiState.update { it.copy(isLoading = allArtworks.isEmpty()) }
+    _uiState.update { it.copy(isLoading = !isPullToRefresh && allArtworks.isEmpty()) }
     loadJob =
         viewModelScope.launchCatching(
             tag = TAG,
             onError = { error ->
-              _uiState.update { it.copy(errorMessageRes = error.toMessageRes(), isLoading = false) }
+              // A failed pull must not take away the artworks the user was looking at, and must be
+              // reported even when it fails like the previous load did.
+              if (isPullToRefresh) {
+                _uiState.update { it.copy(refreshErrorMessageRes = error.toMessageRes()) }
+              } else {
+                _uiState.update {
+                  it.copy(errorMessageRes = error.toMessageRes(), isLoading = false)
+                }
+              }
             },
         ) {
           val userLocation = locationProvider.getUserLocation()
@@ -351,6 +393,15 @@ class OverviewViewModel(
    */
   fun clearErrorMessage() {
     _uiState.value = _uiState.value.copy(errorMessageRes = null)
+  }
+
+  /**
+   * Clears the pull-to-refresh error after the UI has shown it.
+   *
+   * @author krfpn
+   */
+  fun clearRefreshErrorMessage() {
+    _uiState.update { it.copy(refreshErrorMessageRes = null) }
   }
 
   /** Clears the current saved-artwork error message. */

@@ -16,11 +16,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
+import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
 import com.artista.artista.model.map.Location
+import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.ui.theme.ArtistaTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
@@ -79,6 +82,8 @@ class ArtworkScreenTest {
             savedRepository,
             FakeAddressRepository(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
   }
 
@@ -226,6 +231,8 @@ class ArtworkScreenTest {
             savedRepository,
             FakeAddressRepository(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     composeTestRule.setContent {
       ArtistaTheme {
