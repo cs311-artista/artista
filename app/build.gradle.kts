@@ -54,6 +54,8 @@ android {
           getDefaultProguardFile("proguard-android-optimize.txt"),
           "proguard-rules.pro",
       ) // defines which files should not be shrunk, if any.
+      // Google Sign-In (SHA-1 registered in Firebase) keeps working.
+      signingConfig = signingConfigs.getByName("debug")
     }
 
     debug {
