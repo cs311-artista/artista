@@ -165,6 +165,33 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
     assertEquals(updatedUser, repository.getUser(testUserId))
   }
 
+  /**
+   * Checks that every field written by createUser is read back unchanged, so the written document
+   * and the reader cannot drift apart without a test failing.
+   */
+  @Test
+  fun createUser_thenGetUser_roundTripsEveryField() = runTest {
+    val user = fullUser()
+
+    repository.createUser(user)
+
+    assertEquals(user, repository.getUser(testUserId))
+  }
+
+  /**
+   * Checks that every field written by updateUser is read back unchanged, starting from a profile
+   * whose fields all hold other values.
+   */
+  @Test
+  fun updateUser_thenGetUser_roundTripsEveryField() = runTest {
+    repository.createUser(userWith(uid = testUserId))
+    val user = fullUser()
+
+    repository.updateUser(testUserId, user)
+
+    assertEquals(user, repository.getUser(testUserId))
+  }
+
   /** Checks that deleting an existing user removes it from the repository. */
   @Test
   fun deleteUserThenGetUserThrowsForTheDeletedUser() = runTest {
@@ -746,6 +773,28 @@ class UserRepositoryFirestoreTest : FirebaseEmulatedTest() {
               ),
           photoUrl = photoUrl,
           photoSource = photoSource,
+      )
+
+  /**
+   * Builds a user whose every field differs from its default value and from [userWith]'s, so a
+   * round trip that loses or renames any field fails.
+   *
+   * @return a user with a name, every preference list, a picture URL and a non-default picture
+   *   owner.
+   */
+  private fun fullUser(): User =
+      User(
+          uid = testUserId,
+          userName = "Full User",
+          preference =
+              UserPreference(
+                  artists = listOf("Monet", "Renoir"),
+                  type = listOf("Sculpture"),
+                  timePeriod = listOf("Impressionism"),
+                  notifyingArtworks = listOf("artwork-1", "artwork-2"),
+              ),
+          photoUrl = TEST_OTHER_PICTURE_URL,
+          photoSource = PhotoSource.ARTWORK,
       )
 
   /**
