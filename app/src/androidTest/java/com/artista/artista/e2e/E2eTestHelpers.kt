@@ -5,6 +5,7 @@ import android.Manifest
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,12 +36,16 @@ fun ComposeTestRule.onDisplayed(
     }
 
 /**
- * Waits until a node with [tag] exists, then checks that it is displayed.
+ * Waits until a node with [tag] is displayed, then checks it.
+ *
+ * Waiting for the node to be displayed, not only to exist, matters on CI's slow, freshly booted
+ * emulator, where a node can exist a moment before it is laid out on screen. With [scrollTo], the
+ * node may be off screen until the scroll, so only its existence is awaited.
  *
  * @param tag test tag of the node
  * @param scrollTo true to scroll to the node before checking that it is displayed
  * @param timeoutMillis how long to wait for the node before failing
- * @throws AssertionError if no node with [tag] appears before the timeout
+ * @throws AssertionError if the node is not displayed before the timeout
  * @author krfpn
  */
 fun ComposeTestRule.waitForDisplayed(
@@ -49,7 +54,8 @@ fun ComposeTestRule.waitForDisplayed(
     timeoutMillis: Long = E2E_TIMEOUT_MILLIS,
 ) {
   waitForCondition("$tag to be displayed", timeoutMillis) {
-    onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() &&
+        (scrollTo || onNodeWithTag(tag).isDisplayed())
   }
   onDisplayed(tag, scrollTo = scrollTo)
 }
