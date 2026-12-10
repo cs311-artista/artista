@@ -98,6 +98,11 @@
     <string name="map_route_google_maps_action">Open in Google Maps</string>
     <string name="map_route_google_maps_unavailable">No app is available to open directions.</string>
     <string name="map_route_google_maps_dismiss">Dismiss suggestion</string>
+    <string name="map_search_radius_km">%1$d km</string>
+    <string name="map_search_radius_description">Search radius</string>
+    <string name="map_search_origin_reset">Back to my location</string>
+    <string name="map_search_origin_marker">Search area center</string>
+    <string name="map_search_locked_by_route">Close the route to change the search area</string>
     <!-- Friend list screen -->
     <string name="friends_title">Friends</string>
     <string name="friends_empty_message">Connect with your friends</string>
