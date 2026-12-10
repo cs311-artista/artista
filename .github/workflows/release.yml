@@ -54,8 +54,9 @@ jobs:
 
           printf 'MAPS_API_KEY=%s\nORS_API_KEY=%s\n' "$MAPS_API_KEY" "$ORS_API_KEY" > local.properties
 
-      # Signs the APK with a fixed key registered in Firebase. Without it, the runner generates a
-      # random debug key on every run, and Google Sign-In fails in the published APK.
+        # Both the debug and release builds are signed with this fixed key, which is registered in
+        # Firebase. Without it, the runner generates a random debug key on every run, and Google
+        # Sign-In fails in the published APK.
       - name: Install fixed debug keystore
         env:
           DEBUG_KEYSTORE: ${{ secrets.DEBUG_KEYSTORE }}
@@ -70,8 +71,13 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Prepare release asset
-        run: cp app/build/outputs/apk/debug/app-debug.apk "artista-${GITHUB_RUN_NUMBER}.apk"
+      - name: Build APKs
+        run: ./gradlew assembleDebug assembleRelease --no-daemon
+
+      - name: Prepare release assets
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "artista-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "artista-${GITHUB_RUN_NUMBER}-debug.apk"
 
       - name: Create GitHub release and attach APK
         env:
@@ -79,7 +85,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tag="build-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" "artista-${GITHUB_RUN_NUMBER}.apk" \
+          gh release create "$tag" \
+            "artista-${GITHUB_RUN_NUMBER}.apk" \
+            "artista-${GITHUB_RUN_NUMBER}-debug.apk" \
             --target "$GITHUB_SHA" \
             --title "Build ${GITHUB_RUN_NUMBER}" \
             --generate-notes

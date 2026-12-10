@@ -15,14 +15,17 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.artista.artista.R
 import com.artista.artista.model.artist.Artist
+import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.ArtworkRepositoryLocal
 import com.artista.artista.model.artwork.ArtworkRepositoryProvider
 import com.artista.artista.model.artwork.WikiDataRepository
+import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.map.FakeAddressRepository
+import com.artista.artista.model.user.FakeUserRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -124,6 +127,8 @@ class ArtworkScreenErrorTest {
             savedRepository,
             FakeAddressRepository(),
             FakeLocationProvider(),
+            FakeAuthRepository(),
+            SavedArtistsRepository(FakeUserRepository()),
         )
     composeTestRule.setContent {
       MaterialTheme {

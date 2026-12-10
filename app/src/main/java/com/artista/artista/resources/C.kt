@@ -14,7 +14,10 @@ object C {
   }
 
   object Geofence {
-    const val GEOFENCE_RADIUS = 100f
+    const val GEOFENCE_RADIUS = 500f
+    const val MAX_NOTIFIABLE_ARTWORKS = 100
+
+    const val LOITERING_MINUTES = 1
   }
 
   object Tag {
@@ -34,6 +37,8 @@ object C {
   object LocationBasedArtworkDefaults {
     const val SEARCH_RADIUS_KM = 15.0
     const val SEARCH_LIMIT = 100
+    const val MIN_SEARCH_RADIUS_KM = 1.0
+    const val MAX_SEARCH_RADIUS_KM = 25.0
   }
 
   object Constants {

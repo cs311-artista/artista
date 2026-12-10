@@ -3,6 +3,8 @@
 // Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.navigation
 
+import android.net.Uri
+import android.util.Log
 import androidx.navigation.NavHostController
 
 /**
@@ -76,6 +78,7 @@ sealed class Screen(
 
   /** The artwork details screen. */
   data object ArtworkDetails : Screen("artwork_details/{artworkId}", "Artwork Details") {
+    const val DEEP_LINK_URI_PATTERN = "artista://artwork/{artworkId}"
 
     /**
      * Builds the route used to open a specific artwork.
@@ -84,6 +87,16 @@ sealed class Screen(
      * @return route containing the artwork identifier
      */
     fun createRoute(artworkId: String): String = "artwork_details/$artworkId"
+
+    /**
+     * Builds the URI that opens a specific artwork from a notification.
+     *
+     * @param artworkId identifier of the artwork to display
+     * @return encoded deep-link URI containing the artwork identifier
+     * @author 5kyPhy
+     */
+    fun createDeepLinkUri(artworkId: String): Uri =
+        Uri.Builder().scheme("artista").authority("artwork").appendPath(artworkId).build()
   }
 }
 
@@ -120,6 +133,26 @@ open class NavigationActions(private val navController: NavHostController) {
   /** Navigates back to the previous destination. */
   open fun goBack() {
     navController.popBackStack()
+  }
+
+  /**
+   * Opens the destination matching [uri] on top of the current back stack.
+   *
+   * Unlike [NavHostController.handleDeepLink], this never restarts the activity or rebuilds the
+   * task, so the user's back stack and the session survive. A URI that matches no destination is
+   * ignored instead of throwing.
+   *
+   * @param uri deep-link URI, such as the one built by [Screen.ArtworkDetails.createDeepLinkUri]
+   * @return true if a destination matched and was opened, false otherwise
+   */
+  open fun navigateToDeepLink(uri: Uri): Boolean {
+    if (!navController.graph.hasDeepLink(uri)) return false
+    try {
+      navController.navigate(uri)
+    } catch (e: IllegalArgumentException) {
+      Log.e("NavigationActions", "Failed to navigate to deep link: $uri", e)
+    }
+    return true
   }
 
   /**

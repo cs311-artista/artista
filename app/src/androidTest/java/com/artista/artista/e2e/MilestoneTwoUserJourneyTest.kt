@@ -12,7 +12,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -85,7 +84,6 @@ class MilestoneTwoUserJourneyTest {
   @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
   private val instrumentation = InstrumentationRegistry.getInstrumentation()
-  private val timeoutMillis = 15_000L
   private lateinit var authRepository: FakeAuthRepository
   private lateinit var userId: String
   private val imageBackedMockArtworks = mockArtworks.map {
@@ -195,26 +193,30 @@ class MilestoneTwoUserJourneyTest {
 
   /** Signs in through the same fake Google credential seam as the existing end-to-end test. */
   private fun signIn() {
-    onDisplayed(C.Tag.auth_screen_container)
-    onDisplayed(C.Tag.auth_google_sign_in_button).performClick()
-    waitForDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.onDisplayed(C.Tag.auth_screen_container)
+    composeTestRule.onDisplayed(C.Tag.auth_google_sign_in_button).performClick()
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /** Applies a real Overview filter and verifies that the list is reduced to one artwork. */
   private fun applyOverviewFilter() {
-    onDisplayed(OverviewTestTags.FILTER_BUTTON).performClick()
-    onDisplayed(ArtworkFilterTestTags.DIALOG)
+    composeTestRule.onDisplayed(OverviewTestTags.FILTER_BUTTON).performClick()
+    composeTestRule.onDisplayed(ArtworkFilterTestTags.DIALOG)
 
-    onDisplayed("${ArtworkFilterTestTags.ARTIST}-input").performTextInput("Auguste Rodin")
-    waitForDisplayed("${ArtworkFilterTestTags.ARTIST}-option-Auguste Rodin")
-    onDisplayed("${ArtworkFilterTestTags.ARTIST}-option-Auguste Rodin").performClick()
-    onDisplayed(ArtworkFilterTestTags.APPLY_BUTTON).performClick()
+    composeTestRule
+        .onDisplayed("${ArtworkFilterTestTags.ARTIST}-input")
+        .performTextInput("Auguste Rodin")
+    composeTestRule.waitForDisplayed("${ArtworkFilterTestTags.ARTIST}-option-Auguste Rodin")
+    composeTestRule
+        .onDisplayed("${ArtworkFilterTestTags.ARTIST}-option-Auguste Rodin")
+        .performClick()
+    composeTestRule.onDisplayed(ArtworkFilterTestTags.APPLY_BUTTON).performClick()
 
-    waitUntil("Filtered artwork to be displayed") {
+    composeTestRule.waitForCondition("Filtered artwork to be displayed") {
       composeTestRule.onAllNodesWithTag(OverviewTestTags.ARTWORK_ITEM).fetchSemanticsNodes().size ==
           1
     }
-    onDisplayed(OverviewTestTags.FILTER_ACTIVE, useUnmergedTree = true)
+    composeTestRule.onDisplayed(OverviewTestTags.FILTER_ACTIVE, useUnmergedTree = true)
     composeTestRule.onAllNodesWithTag(OverviewTestTags.ARTWORK_ITEM).assertCountEquals(1)
   }
 
@@ -225,9 +227,9 @@ class MilestoneTwoUserJourneyTest {
     goToOverview()
     openArtworkFromOverview(title)
     composeTestRule.waitForIdle()
-    waitForDisplayed(ArtworkTestTags.ARTWORK_MAP_TILE, scrollTo = true)
+    composeTestRule.waitForDisplayed(ArtworkTestTags.ARTWORK_MAP_TILE, scrollTo = true)
     composeTestRule.waitForIdle()
-    waitUntil("Artwork image to be displayed") {
+    composeTestRule.waitForCondition("Artwork image to be displayed") {
       composeTestRule
           .onAllNodesWithTag(ArtworkTestTags.ARTWORK_IMAGE)
           .fetchSemanticsNodes()
@@ -244,32 +246,32 @@ class MilestoneTwoUserJourneyTest {
             .fetchSemanticsNodes()
             .isNotEmpty()
     ) {
-      onDisplayed(ArtworkTestTags.ARTWORK_IMAGE, scrollTo = true)
+      composeTestRule.onDisplayed(ArtworkTestTags.ARTWORK_IMAGE, scrollTo = true)
     } else {
-      onDisplayed(ArtworkTestTags.ARTWORK_IMAGE_FALLBACK, scrollTo = true)
+      composeTestRule.onDisplayed(ArtworkTestTags.ARTWORK_IMAGE_FALLBACK, scrollTo = true)
     }
-    onDisplayed(ArtworkTestTags.BACK_BUTTON).performClick()
-    waitForDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.onDisplayed(ArtworkTestTags.BACK_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /** Goes to the Overview tab and waits for it, whatever screen the test is on. */
   private fun goToOverview() {
-    onDisplayed(NavigationTestTags.getTabTestTag(Tab.Overview)).performClick()
-    waitForDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.onDisplayed(NavigationTestTags.getTabTestTag(Tab.Overview)).performClick()
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /** Searches for `firstArtworkTitle` and checks it appears in the results. */
   private fun searchForArtwork() {
     goToOverview()
-    waitForDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
     composeTestRule.onNodeWithTag(OverviewTestTags.SEARCH_BAR).performClick()
-    waitForDisplayed("search_input")
+    composeTestRule.waitForDisplayed("search_input")
 
     val title = firstArtworkTitle
-    onDisplayed("search_input").performTextReplacement(title)
-    onDisplayed("search_input").performImeAction()
+    composeTestRule.onDisplayed("search_input").performTextReplacement(title)
+    composeTestRule.onDisplayed("search_input").performImeAction()
     // Ignore the search field itself, which also contains the title.
-    waitUntil("search result '$title' to be displayed") {
+    composeTestRule.waitForCondition("search result '$title' to be displayed") {
       composeTestRule
           .onAllNodes(
               hasText(title, ignoreCase = true) and !hasSetTextAction(),
@@ -295,7 +297,7 @@ class MilestoneTwoUserJourneyTest {
    * bookmark shows it as saved. Assumes [searchForArtwork] has been called.
    */
   private fun openArtworkSaveThenGoBackAndAssertSaved() {
-    waitUntil("search results to contain an artwork tile") {
+    composeTestRule.waitForCondition("search results to contain an artwork tile") {
       composeTestRule
           .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))
           .fetchSemanticsNodes()
@@ -306,20 +308,20 @@ class MilestoneTwoUserJourneyTest {
         .performScrollTo()
         .performClick()
 
-    waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+    composeTestRule.waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
 
-    onDisplayed(ArtworkTestTags.SAVE_BUTTON).performClick()
+    composeTestRule.onDisplayed(ArtworkTestTags.SAVE_BUTTON).performClick()
     val artwork = mockArtworks.first { it.name == firstArtworkTitle }
-    waitUntil("The Thinker to be saved from the artwork screen") {
+    composeTestRule.waitForCondition("The Thinker to be saved from the artwork screen") {
       runCatching {
             runBlocking { ArtworkRepositoryProvider.mockRepository.isArtworkSaved(artwork.uid) }
           }
           .getOrDefault(false)
     }
 
-    onDisplayed(ArtworkTestTags.BACK_BUTTON).performClick()
+    composeTestRule.onDisplayed(ArtworkTestTags.BACK_BUTTON).performClick()
 
-    waitUntil("artworks to be displayed again after going back") {
+    composeTestRule.waitForCondition("artworks to be displayed again after going back") {
       composeTestRule
           .onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))
           .fetchSemanticsNodes()
@@ -327,7 +329,8 @@ class MilestoneTwoUserJourneyTest {
     }
 
     composeTestRule.onAllNodes(hasTestTag(SearchScreenTestTags.ARTWORK_TILE))[0].assertIsDisplayed()
-    onDisplayed(ArtworkTileTestTags.saveButton(artwork))
+    composeTestRule
+        .onDisplayed(ArtworkTileTestTags.saveButton(artwork))
         .assert(
             hasContentDescription(
                 instrumentation.targetContext.getString(
@@ -337,14 +340,14 @@ class MilestoneTwoUserJourneyTest {
             )
         )
 
-    onDisplayed(ArtworkTileTestTags.saveButton(artwork)).performClick()
+    composeTestRule.onDisplayed(ArtworkTileTestTags.saveButton(artwork)).performClick()
   }
 
   /** Saves the artwork titled [title] from the Overview and remembers it for later checks. */
   private fun saveArtwork(title: String) {
     goToOverview()
     val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(title, ignoreCase = true)
-    onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
+    composeTestRule.onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
     composeTestRule
         .onNode(
             hasTestTagStartingWith(ArtworkTileTestTags.SAVE_BUTTON_PREFIX) and hasAnyAncestor(card)
@@ -358,10 +361,10 @@ class MilestoneTwoUserJourneyTest {
   /** Verifies both saved artworks are listed in Saved Artworks */
   private fun verifySavedArtworksListed() {
     goToOverview()
-    onDisplayed(OverviewTestTags.SAVED_ARTWORKS_BUTTON).performClick()
-    waitForDisplayed(SavedArtworksTestTags.SCREEN)
+    composeTestRule.onDisplayed(OverviewTestTags.SAVED_ARTWORKS_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(SavedArtworksTestTags.SCREEN)
     savedArtworkTitles.forEach { title ->
-      waitUntil("saved artwork '$title' to be listed") {
+      composeTestRule.waitForCondition("saved artwork '$title' to be listed") {
         composeTestRule
             .onAllNodes(hasText(title), useUnmergedTree = true)
             .fetchSemanticsNodes()
@@ -378,33 +381,33 @@ class MilestoneTwoUserJourneyTest {
         .onAllNodes(hasTestTagStartingWith(ArtworkTestTags.ARTWORK_MAP_SHOW_ON_MAPSCREEN_BUTTON))[0]
         .performScrollTo()
         .performClick()
-    waitUntil("Map to be displayed") {
+    composeTestRule.waitForCondition("Map to be displayed") {
       composeTestRule.onAllNodesWithTag(MapScreenTestTags.MAP).fetchSemanticsNodes().isNotEmpty()
     }
-    waitUntil("Map Artwork Card to be displayed") {
+    composeTestRule.waitForCondition("Map Artwork Card to be displayed") {
       composeTestRule
           .onAllNodesWithTag(MapScreenTestTags.ARTWORK_CARD)
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
     composeTestRule.onNodeWithTag(MapScreenTestTags.ARTWORK_CARD_SEND).performClick()
-    waitUntil("Route to be displayed") {
+    composeTestRule.waitForCondition("Route to be displayed") {
       composeTestRule
           .onAllNodesWithTag(MapScreenTestTags.ROUTE_SUMMARY_CARD)
           .fetchSemanticsNodes()
           .isNotEmpty()
     }
-    onDisplayed(MapScreenTestTags.MAP)
-    onDisplayed(MapScreenTestTags.ROUTE_SUMMARY_CARD)
-    onDisplayed(MapScreenTestTags.ROUTE_SUMMARY)
+    composeTestRule.onDisplayed(MapScreenTestTags.MAP)
+    composeTestRule.onDisplayed(MapScreenTestTags.ROUTE_SUMMARY_CARD)
+    composeTestRule.onDisplayed(MapScreenTestTags.ROUTE_SUMMARY)
   }
 
   private fun openArtworkFromOverview(title: String) {
     goToOverview()
     val card = hasTestTag(OverviewTestTags.ARTWORK_ITEM) and hasText(title, ignoreCase = true)
-    onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
+    composeTestRule.onDisplayed(OverviewTestTags.ARTWORK_LIST).performScrollToNode(card)
     composeTestRule.onNode(card).performClick()
-    waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
+    composeTestRule.waitForDisplayed(ArtworkTestTags.ARTWORK_SCREEN)
   }
 
   /**
@@ -424,30 +427,37 @@ class MilestoneTwoUserJourneyTest {
 
   /** Opens the preferences, searches for Monet, untoggles his card and saves. */
   private fun removeArtistPreference() {
-    onDisplayed(UserProfileTestTags.PREFERENCES_BUTTON, scrollTo = true).performClick()
-    waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
+    composeTestRule
+        .onDisplayed(UserProfileTestTags.PREFERENCES_BUTTON, scrollTo = true)
+        .performClick()
+    composeTestRule.waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
     // The search bar is disabled until the saved artists have loaded, which the grid shows.
-    waitForDisplayed(ArtistPreferencesTestTags.ARTISTS_GRID)
+    composeTestRule.waitForDisplayed(ArtistPreferencesTestTags.ARTISTS_GRID)
     // Sets the text directly instead of simulating keystrokes, which hangs on small screens.
-    onDisplayed(ArtistPreferencesTestTags.SEARCH_BAR).performTextReplacement("Monet")
+    composeTestRule
+        .onDisplayed(ArtistPreferencesTestTags.SEARCH_BAR)
+        .performTextReplacement("Monet")
 
     val monetTag = ArtistPreferencesTestTags.getArtistCardTestTag(MONET_ID)
-    waitUntil("Monet card to appear in the results") {
+    composeTestRule.waitForCondition("Monet card to appear in the results") {
       composeTestRule.onAllNodesWithTag(monetTag).fetchSemanticsNodes().isNotEmpty()
     }
     composeTestRule
         .onNodeWithTag(ArtistPreferencesTestTags.ARTISTS_GRID)
         .assertExists()
         .performScrollToNode(hasTestTag(monetTag))
-    onDisplayed(monetTag).performClick().assertIsOff()
-    onDisplayed(ArtistPreferencesTestTags.SAVE_BUTTON).assertIsEnabled().performClick()
+    composeTestRule.onDisplayed(monetTag).performClick().assertIsOff()
+    composeTestRule
+        .onDisplayed(ArtistPreferencesTestTags.SAVE_BUTTON)
+        .assertIsEnabled()
+        .performClick()
 
-    waitUntil("Monet card to disappear after saving") {
+    composeTestRule.waitForCondition("Monet card to disappear after saving") {
       composeTestRule.onAllNodesWithTag(monetTag).fetchSemanticsNodes().isEmpty()
     }
     // The card is hidden before the write ends; wait until the backend really dropped Monet, so
     // the checks that follow are about the stored preference.
-    waitUntil("Monet to be removed from the backend") {
+    composeTestRule.waitForCondition("Monet to be removed from the backend") {
       runCatching {
             runBlocking {
               UserRepositoryProvider.repository.getUser(userId).preference.artists ==
@@ -460,39 +470,45 @@ class MilestoneTwoUserJourneyTest {
 
   /** Reopens preferences and verifies that Monet is gone while Klimt is still there. */
   private fun verifyArtistPreferenceAfterReopening() {
-    onDisplayed(ArtistPreferencesTestTags.BACK_BUTTON).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
-    onDisplayed(UserProfileTestTags.PREFERENCES_BUTTON, scrollTo = true).performClick()
-    waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
+    composeTestRule.onDisplayed(ArtistPreferencesTestTags.BACK_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule
+        .onDisplayed(UserProfileTestTags.PREFERENCES_BUTTON, scrollTo = true)
+        .performClick()
+    composeTestRule.waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
     verifyOnlyKlimtIsShown()
   }
 
   /** Signs out and signs back in through the same authentication state. */
   private fun signOutAndSignBackIn() {
-    onDisplayed(ArtistPreferencesTestTags.BACK_BUTTON).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
-    onDisplayed(UserProfileTestTags.LOGOUT_BUTTON, scrollTo = true).performClick()
-    waitForDisplayed(C.Tag.auth_screen_container)
-    onDisplayed(C.Tag.auth_google_sign_in_button).performClick()
-    waitForDisplayed(OverviewTestTags.SCREEN)
+    composeTestRule.onDisplayed(ArtistPreferencesTestTags.BACK_BUTTON).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.onDisplayed(UserProfileTestTags.LOGOUT_BUTTON, scrollTo = true).performClick()
+    composeTestRule.waitForDisplayed(C.Tag.auth_screen_container)
+    composeTestRule.onDisplayed(C.Tag.auth_google_sign_in_button).performClick()
+    composeTestRule.waitForDisplayed(OverviewTestTags.SCREEN)
   }
 
   /** Verifies that both profile values survived the authentication cycle. */
   private fun verifyPersistedProfileAndArtistPreference() {
-    onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
-    waitForDisplayed(UserProfileTestTags.SCREEN)
+    composeTestRule.onDisplayed(NavigationTestTags.getTabTestTag(Tab.Profile)).performClick()
+    composeTestRule.waitForDisplayed(UserProfileTestTags.SCREEN)
     // The profile screen no longer shows the username: the edit dialog prefills it instead.
-    onDisplayed(UserProfileTestTags.USERNAME, scrollTo = true).performClick()
-    onDisplayed(UserProfileTestTags.USERNAME_FIELD).assertTextContains("MilestoneTwo")
-    onDisplayed(UserProfileTestTags.USERNAME_CANCEL).performClick()
-    onDisplayed(UserProfileTestTags.PREFERENCES_BUTTON, scrollTo = true).performClick()
-    waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
+    composeTestRule.onDisplayed(UserProfileTestTags.USERNAME, scrollTo = true).performClick()
+    composeTestRule
+        .onDisplayed(UserProfileTestTags.USERNAME_FIELD)
+        .assertTextContains("MilestoneTwo")
+    composeTestRule.onDisplayed(UserProfileTestTags.USERNAME_CANCEL).performClick()
+    composeTestRule
+        .onDisplayed(UserProfileTestTags.PREFERENCES_BUTTON, scrollTo = true)
+        .performClick()
+    composeTestRule.waitForDisplayed(ArtistPreferencesTestTags.SCREEN)
     verifyOnlyKlimtIsShown()
   }
 
   /** Waits for the saved artists to load and checks that Klimt is shown and Monet is not. */
   private fun verifyOnlyKlimtIsShown() {
-    waitForDisplayed(ArtistPreferencesTestTags.getArtistCardTestTag(KLIMT_ID))
+    composeTestRule.waitForDisplayed(ArtistPreferencesTestTags.getArtistCardTestTag(KLIMT_ID))
     composeTestRule
         .onNodeWithTag(ArtistPreferencesTestTags.getArtistCardTestTag(MONET_ID))
         .assertDoesNotExist()
@@ -500,46 +516,10 @@ class MilestoneTwoUserJourneyTest {
 
   /** Scrolls the Overview list until its single filtered artwork is displayed. */
   private fun scrollOverviewToArtwork() {
-    onDisplayed(OverviewTestTags.ARTWORK_LIST)
+    composeTestRule
+        .onDisplayed(OverviewTestTags.ARTWORK_LIST)
         .performScrollToNode(hasTestTag(OverviewTestTags.ARTWORK_ITEM))
-    onDisplayed(OverviewTestTags.ARTWORK_ITEM)
-  }
-
-  /** Returns a displayed node after checking that it exists. */
-  private fun onDisplayed(
-      tag: String,
-      useUnmergedTree: Boolean = false,
-      scrollTo: Boolean = false,
-  ) =
-      composeTestRule.onNodeWithTag(tag, useUnmergedTree).apply {
-        assertExists()
-        if (scrollTo) performScrollTo()
-        assertIsDisplayed()
-      }
-
-  /** Waits for an asynchronous UI state to expose the requested tag. */
-  private fun waitForDisplayed(tag: String, scrollTo: Boolean = false) {
-    waitUntil("$tag to be displayed") {
-      composeTestRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-    }
-    onDisplayed(tag, scrollTo = scrollTo)
-  }
-
-  /** Waits for an asynchronous condition; the description makes CI timeouts self-explanatory. */
-  private fun waitUntil(description: String, condition: () -> Boolean) {
-    try {
-      composeTestRule.waitUntil(timeoutMillis) {
-        try {
-          condition()
-        } catch (e: IllegalStateException) {
-          // "No compose hierarchies found" while the root is not attached yet (fresh emulator,
-          // activity recreation).
-          false
-        }
-      }
-    } catch (e: ComposeTimeoutException) {
-      throw AssertionError("Timed out waiting for: $description", e)
-    }
+    composeTestRule.onDisplayed(OverviewTestTags.ARTWORK_ITEM)
   }
 
   private companion object {
@@ -548,18 +528,5 @@ class MilestoneTwoUserJourneyTest {
 
     /** Identifier of Gustav Klimt among the mock artists. */
     const val KLIMT_ID = "mock-artist-005"
-  }
-
-  /** Grants location permissions before the map destination is composed. */
-  private fun grantLocationPermissions() {
-    instrumentation.uiAutomation.adoptShellPermissionIdentity()
-    instrumentation.uiAutomation.grantRuntimePermission(
-        instrumentation.targetContext.packageName,
-        android.Manifest.permission.ACCESS_FINE_LOCATION,
-    )
-    instrumentation.uiAutomation.grantRuntimePermission(
-        instrumentation.targetContext.packageName,
-        android.Manifest.permission.ACCESS_COARSE_LOCATION,
-    )
   }
 }

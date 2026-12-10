@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +69,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.artista.artista.R
+import com.artista.artista.model.artist.ArtistId
 import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkId
@@ -464,6 +466,7 @@ private fun OverviewArtworks(
         ArtworkTile(
             artwork = artwork,
             isSaved = isSaved,
+            isArtistSaved = artwork.artist?.uid in uiState.savedArtistIds,
             onClick = onArtworkClick,
             onSaveClick = onSaveClick,
             onMapClick = onMapClick,
@@ -473,6 +476,7 @@ private fun OverviewArtworks(
         ArtworkListCard(
             artwork = artwork,
             isSaved = isSaved,
+            isArtistSaved = artwork.artist?.uid in uiState.savedArtistIds,
             onClick = onArtworkClick,
             onSaveClick = onSaveClick,
             onMapClick = onMapClick,
@@ -507,10 +511,17 @@ private fun OverviewArtworksHeader(
   // Same spacing as between grid rows, so the header looks like the rest of the list.
   Column(verticalArrangement = Arrangement.spacedBy(Dimensions.overviewGridItemSpacing)) {
     if (hasCloseSavedArtworks) {
-      OverviewSectionTitle(text = stringResource(R.string.overview_close_saved_artworks_title))
+      OverviewSectionTitle(
+          text =
+              pluralStringResource(
+                  R.plurals.overview_close_saved_artworks_title,
+                  uiState.closeSavedArtworks.size,
+              )
+      )
       CloseSavedArtworksRow(
           artworks = uiState.closeSavedArtworks,
           savedArtworkIds = uiState.savedArtworkIds,
+          savedArtistIds = uiState.savedArtistIds,
           onArtworkClick = onArtworkClick,
           onSaveClick = onSaveClick,
           onMapClick = onMapClick,
@@ -534,6 +545,7 @@ private fun OverviewArtworksHeader(
  *
  * @param artworks saved artworks close to the user
  * @param savedArtworkIds identifiers of the artworks currently saved, to show each bookmark state
+ * @param savedArtistIds identifiers of artists saved by the user
  * @param onArtworkClick called when a tile is selected to open its details
  * @param onSaveClick called when a tile's bookmark is selected
  * @param onMapClick called when a tile's map action is selected
@@ -543,6 +555,7 @@ private fun OverviewArtworksHeader(
 private fun CloseSavedArtworksRow(
     artworks: List<Artwork>,
     savedArtworkIds: Set<ArtworkId>,
+    savedArtistIds: Set<ArtistId>,
     onArtworkClick: (Artwork) -> Unit,
     onSaveClick: (Artwork) -> Unit,
     onMapClick: (Artwork) -> Unit,
@@ -555,6 +568,7 @@ private fun CloseSavedArtworksRow(
       ArtworkTile(
           artwork = artwork,
           isSaved = artwork.uid in savedArtworkIds,
+          isArtistSaved = artwork.artist?.uid in savedArtistIds,
           onClick = onArtworkClick,
           onSaveClick = onSaveClick,
           onMapClick = onMapClick,

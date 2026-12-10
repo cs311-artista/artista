@@ -4,6 +4,7 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.ui.theme
 
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -296,6 +297,11 @@ internal object Dimensions {
   val mapRouteOverlaySpacing = 8.dp
   const val MAP_ROUTE_CAMERA_PADDING = 180
   const val POLY_LINE_WIDTH = 10f
+
+  // MAP search overlays,
+  val mapSearchCircleStrokeWidth = 1.5.dp
+  val mapSearchAreaProgressHeight = 4.dp
+  val mapSearchRadiusSliderThumbSize = DpSize(4.dp, 24.dp)
 }
 
 /**

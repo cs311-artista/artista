@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.error.AppException
+import com.artista.artista.model.notifications.ArtworkNotificationManager
 import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
@@ -125,11 +126,13 @@ data class AuthUiState(
  *
  * @param repository the authentication repository
  * @param userRepository storage of the user profiles
+ * @param notificationManager coordinates notification cache and geofence lifecycle, if configured
  * @author timo-by, hixeum
  */
 class AuthViewModel(
     private val repository: AuthRepository,
     private val userRepository: UserRepository,
+    private val notificationManager: ArtworkNotificationManager? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow(AuthUiState())
@@ -232,12 +235,24 @@ class AuthViewModel(
       // The session is over: the next one is a new session and gets initialized again, and an
       // initialization still running now works for a session that no longer exists.
       releaseSessionClaim()
+      notificationManager?.let { manager ->
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error -> Log.e(TAG, "Could not clear nearby notifications", error) },
+        ) {
+          manager.clear()
+        }
+      }
       return
     }
     // Initialization reports its own failure through [AuthUiState.profileInitializationFailed],
     // which the signed-in graph turns into a retry action, so this launch has nothing to report.
     viewModelScope.launch {
       initializeProfileIfNeeded(user, ProfileInitializationTrigger.RESTORED_SESSION)
+      val currentSession = _uiState.value.session
+      if (currentSession is AuthSession.SignedIn && currentSession.user.uid == user.uid) {
+        reconcileNotifications(user.uid)
+      }
     }
   }
 
@@ -298,7 +313,10 @@ class AuthViewModel(
       user: AuthUser,
       trigger: ProfileInitializationTrigger,
   ) {
-    if (profileInitializedUserId == user.uid) return
+    if (profileInitializedUserId == user.uid) {
+      profileInitializationJob?.join()
+      return
+    }
     profileInitializedUserId = user.uid
     // A new claim is a new question: whatever the previous session answered does not apply, and the
     // gate must not draw either composition until this read answers.
@@ -315,7 +333,18 @@ class AuthViewModel(
     profileInitializationJob = job
     // A sign-in waits for its initialization so that its spinner covers it. A restored session
     // has no spinner to cover it with, and its failure has a retry action of its own.
-    if (trigger == ProfileInitializationTrigger.SIGN_IN) job.join()
+    job.join()
+  }
+
+  private suspend fun reconcileNotifications(userId: UserId) {
+    val manager = notificationManager ?: return
+    try {
+      manager.reconcile(userId)
+    } catch (cancellation: CancellationException) {
+      throw cancellation
+    } catch (exception: Exception) {
+      Log.e(TAG, "Could not reconcile nearby notifications", exception)
+    }
   }
 
   /**
@@ -546,6 +575,16 @@ class AuthViewModel(
     // Nothing will report a session again, so an initialization still running works for a session
     // that can no longer be tracked either.
     releaseSessionClaim()
+    notificationManager?.let { manager ->
+      viewModelScope.launchCatching(
+          tag = TAG,
+          onError = { clearError ->
+            Log.e(TAG, "Could not clear nearby notifications", clearError)
+          },
+      ) {
+        manager.clear()
+      }
+    }
     _uiState.update {
       it.copy(session = AuthSession.SignedOut, repositoryErrorMessageRes = error.toMessageRes())
     }
@@ -576,14 +615,17 @@ class AuthViewModel(
      *
      * @param repository the authentication repository
      * @param userRepository storage of the user profiles
+     * @param notificationManager coordinates notification cache and geofence lifecycle, if
+     *   configured
      * @return a factory that creates [AuthViewModel] instances
      * @author timo-by, hixeum
      */
     fun provideFactory(
         repository: AuthRepository,
         userRepository: UserRepository,
+        notificationManager: ArtworkNotificationManager? = null,
     ): ViewModelProvider.Factory = viewModelFactory {
-      initializer { AuthViewModel(repository, userRepository) }
+      initializer { AuthViewModel(repository, userRepository, notificationManager) }
     }
   }
 }

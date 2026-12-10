@@ -147,7 +147,37 @@ class MapViewModelTest {
   }
 
   @Test
-  fun remoteArtworkFailure_exposesAnErrorWithoutClearingExistingArtworks() = runTest {
+  fun updateUserLocation_keepsPreviousArtworksWhileNewSearchIsLoading() = runTest {
+    val oldArtwork = sampleArtwork("old")
+    val newArtwork = sampleArtwork("new")
+    val repository =
+        FakeWikiDataRepository(emptyList()).apply {
+          resultsForSearchArea = { area ->
+            if (area.latitude == 46.52) listOf(oldArtwork) else listOf(newArtwork)
+          }
+        }
+    val viewModel = createViewModel(repository)
+
+    viewModel.updateUserLocation(UserLocation(46.52, 6.63))
+    runCurrent()
+    assertEquals(listOf(oldArtwork), viewModel.uiState.remoteArtworks)
+
+    repository.blockCalls = true
+    viewModel.updateUserLocation(UserLocation(45.52, 7.63))
+    runCurrent()
+
+    assertEquals(listOf(oldArtwork), viewModel.uiState.remoteArtworks)
+    assertTrue(viewModel.uiState.isLoadingRemoteArtworks)
+
+    repository.release(0)
+    runCurrent()
+
+    assertEquals(listOf(newArtwork), viewModel.uiState.remoteArtworks)
+    assertFalse(viewModel.uiState.isLoadingRemoteArtworks)
+  }
+
+  @Test
+  fun remoteArtworkFailure_exposesErrorAndClearsLoading() = runTest {
     val repository = FakeWikiDataRepository(emptyList(), shouldFail = true)
     val viewModel =
         MapViewModel(
@@ -162,6 +192,297 @@ class MapViewModelTest {
 
     assertEquals(R.string.error_network, viewModel.uiState.errorMsg)
     assertEquals(emptyList<Artwork>(), viewModel.uiState.remoteArtworks)
+    assertFalse(viewModel.uiState.isLoadingRemoteArtworks)
+  }
+
+  @Test
+  fun setSearchOrigin_queriesPressedCoordinateAndUpdatesState() = runTest {
+    val expected = listOf(sampleArtwork("remote"))
+    val repository = FakeWikiDataRepository(expected)
+    val viewModel = createViewModel(repository)
+    val userLocation = UserLocation(46.52, 6.63)
+    val origin = Coordinate(45.51, 7.62)
+    viewModel.updateUserLocation(userLocation)
+    runCurrent()
+    assertEquals(expected, viewModel.uiState.remoteArtworks)
+
+    assertTrue(viewModel.setSearchOrigin(origin))
+
+    assertEquals(origin, viewModel.uiState.searchOrigin)
+    assertTrue(viewModel.uiState.remoteArtworks.isEmpty())
+    assertFalse(viewModel.uiState.isFollowingUser)
+    assertEquals(
+        SearchAreaFit(origin, C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM),
+        viewModel.uiState.pendingSearchAreaFit,
+    )
+    runCurrent()
+    assertEquals(
+        SearchArea(
+            origin.latitude,
+            origin.longitude,
+            C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM,
+        ),
+        repository.searchArea,
+    )
+  }
+
+  @Test
+  fun setSearchOrigin_routeLoadingRejectsAllSearchSettersWithoutChanges() = runTest {
+    val repository = FakeWikiDataRepository(emptyList())
+    val viewModel = createViewModel(repository)
+    val origin = Coordinate(45.51, 7.62)
+    viewModel.setSearchOrigin(origin)
+    runCurrent()
+    val artwork = artworkWithLocation("destination")
+    viewModel.loadRouteTo(artwork)
+    val stateBefore = viewModel.uiState
+
+    assertEquals(RouteUiState.Loading, viewModel.routeUiState)
+    assertFalse(viewModel.setSearchOrigin(Coordinate(44.0, 7.0)))
+    assertFalse(viewModel.resetSearchOrigin())
+    assertFalse(viewModel.setSearchRadiusKm(C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM))
+
+    assertEquals(stateBefore, viewModel.uiState)
+    assertEquals(RouteUiState.Loading, viewModel.routeUiState)
+  }
+
+  @Test
+  fun searchSetters_routeSuccessRejectsAllChangesUntilArrival() = runTest {
+    val viewModel = createViewModel(FakeWikiDataRepository(emptyList()))
+    viewModel.updateUserLocation(UserLocation(46.51, 6.63))
+    runCurrent()
+    viewModel.loadRouteTo(artworkWithLocation("destination"))
+    runCurrent()
+    val stateBefore = viewModel.uiState
+
+    assertTrue(viewModel.routeUiState is RouteUiState.Success)
+    assertFalse(viewModel.hasArrived.value)
+    assertFalse(viewModel.setSearchOrigin(Coordinate(44.0, 7.0)))
+    assertFalse(viewModel.resetSearchOrigin())
+    assertFalse(viewModel.setSearchRadiusKm(C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM))
+
+    assertEquals(stateBefore, viewModel.uiState)
+    assertTrue(viewModel.routeUiState is RouteUiState.Success)
+  }
+
+  @Test
+  fun searchSetters_routeSuccessAfterArrivalAllowAllChanges() = runTest {
+    val newOrigin = Coordinate(45.0, 7.0)
+    val originViewModel = createArrivedViewModel()
+    assertTrue(originViewModel.setSearchOrigin(newOrigin))
+    assertEquals(newOrigin, originViewModel.uiState.searchOrigin)
+
+    val resetViewModel = createArrivedViewModel()
+    assertTrue(resetViewModel.resetSearchOrigin())
+    assertNull(resetViewModel.uiState.searchOrigin)
+
+    val radiusViewModel = createArrivedViewModel()
+    val newRadius = C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM + 1.0
+    assertTrue(radiusViewModel.setSearchRadiusKm(newRadius))
+    assertEquals(newRadius, radiusViewModel.uiState.remoteArtworkSearchRadiusKm, 0.0)
+  }
+
+  @Test
+  fun setSearchOrigin_clearsStaleRouteStateAndSelection() = runTest {
+    val exceptions =
+        listOf(
+            AppException.NotFound() to RouteUiState.NoRoute,
+            AppException.Network() to
+                RouteUiState.Error(RouteErrorKind.NETWORK, R.string.error_network),
+        )
+
+    exceptions.forEachIndexed { index, (exception, expectedRouteState) ->
+      val viewModel =
+          createViewModel(
+              FakeWikiDataRepository(emptyList()),
+              FakeWalkingRouteRepository(exception = exception),
+          )
+      val artwork = artworkWithLocation("failed-$index")
+      viewModel.updateUserLocation(UserLocation(46.51, 6.63))
+      runCurrent()
+      viewModel.loadRouteTo(artwork)
+      runCurrent()
+      assertEquals(expectedRouteState, viewModel.routeUiState)
+      assertEquals(artwork, viewModel.uiState.selectedArtwork)
+
+      assertTrue(viewModel.setSearchOrigin(Coordinate(45.0, 7.0)))
+
+      assertEquals(RouteUiState.Idle, viewModel.routeUiState)
+      assertNull(viewModel.uiState.selectedArtwork)
+    }
+  }
+
+  @Test
+  fun updateUserLocationAndAcquireLocation_withCustomOriginDoNotSearchAgain() = runTest {
+    val repository = FakeWikiDataRepository(emptyList())
+    val provider = FakeLocationProvider()
+    val viewModel = createViewModel(repository, locationProvider = provider)
+    val origin = Coordinate(45.51, 7.62)
+    viewModel.setSearchOrigin(origin)
+    runCurrent()
+
+    val location = UserLocation(46.52, 6.63)
+    viewModel.updateUserLocation(location)
+    runCurrent()
+    assertEquals(location, viewModel.uiState.userLocation)
+    assertEquals(1, repository.searchAreas.size)
+
+    viewModel.acquireLocation()
+    runCurrent()
+    assertEquals(
+        UserLocation(LOCATION.latitude, LOCATION.longitude),
+        viewModel.uiState.userLocation,
+    )
+    assertEquals(1, repository.searchAreas.size)
+  }
+
+  @Test
+  fun resetSearchOrigin_searchesAroundUserAndFollowsAgain() = runTest {
+    val repository = FakeWikiDataRepository(emptyList())
+    val viewModel = createViewModel(repository)
+    val userLocation = UserLocation(46.52, 6.63)
+    viewModel.updateUserLocation(userLocation)
+    runCurrent()
+    viewModel.setSearchOrigin(Coordinate(45.51, 7.62))
+    runCurrent()
+
+    assertTrue(viewModel.resetSearchOrigin())
+    assertNull(viewModel.uiState.searchOrigin)
+    assertTrue(viewModel.uiState.isFollowingUser)
+    runCurrent()
+
+    assertEquals(3, repository.searchAreas.size)
+    assertEquals(userLocation.latitude, repository.searchArea!!.latitude, 0.0)
+    assertEquals(userLocation.longitude, repository.searchArea!!.longitude, 0.0)
+  }
+
+  @Test
+  fun resetSearchOrigin_withoutUserLocationEndsLoadingWithoutSearchingAgain() = runTest {
+    val repository = FakeWikiDataRepository(emptyList())
+    val viewModel = createViewModel(repository)
+    viewModel.setSearchOrigin(Coordinate(45.51, 7.62))
+    runCurrent()
+
+    assertTrue(viewModel.resetSearchOrigin())
+    runCurrent()
+
+    assertNull(viewModel.uiState.searchOrigin)
+    assertTrue(viewModel.uiState.isFollowingUser)
+    assertFalse(viewModel.uiState.isLoadingRemoteArtworks)
+    assertEquals(1, repository.searchAreas.size)
+  }
+
+  @Test
+  fun setSearchRadiusKm_clampsToBoundsAndUsesCustomOrigin() = runTest {
+    val repository = FakeWikiDataRepository(emptyList())
+    val viewModel = createViewModel(repository)
+    val origin = Coordinate(45.51, 7.62)
+    viewModel.setSearchOrigin(origin)
+    runCurrent()
+
+    assertTrue(viewModel.setSearchRadiusKm(C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM - 1))
+    runCurrent()
+    assertEquals(
+        C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM,
+        viewModel.uiState.remoteArtworkSearchRadiusKm,
+        0.0,
+    )
+    assertEquals(origin.latitude, repository.searchArea!!.latitude, 0.0)
+    assertEquals(origin.longitude, repository.searchArea!!.longitude, 0.0)
+    assertEquals(
+        C.LocationBasedArtworkDefaults.MIN_SEARCH_RADIUS_KM,
+        repository.searchArea!!.radiusKm,
+        0.0,
+    )
+
+    assertTrue(viewModel.setSearchRadiusKm(C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM + 1))
+    runCurrent()
+    assertEquals(
+        C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM,
+        viewModel.uiState.remoteArtworkSearchRadiusKm,
+        0.0,
+    )
+    assertEquals(
+        C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM,
+        repository.searchArea!!.radiusKm,
+        0.0,
+    )
+
+    val requestCount = repository.searchAreas.size
+    assertTrue(viewModel.setSearchRadiusKm(C.LocationBasedArtworkDefaults.MAX_SEARCH_RADIUS_KM))
+    runCurrent()
+    assertEquals(requestCount, repository.searchAreas.size)
+  }
+
+  @Test
+  fun setSearchRadiusKm_withoutCustomOriginUsesUserLocation() = runTest {
+    val repository = FakeWikiDataRepository(emptyList())
+    val viewModel = createViewModel(repository)
+    val userLocation = UserLocation(46.52, 6.63)
+    viewModel.updateUserLocation(userLocation)
+    runCurrent()
+    val newRadius = C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM + 1.0
+
+    assertTrue(viewModel.setSearchRadiusKm(newRadius))
+    runCurrent()
+
+    assertEquals(userLocation.latitude, repository.searchArea!!.latitude, 0.0)
+    assertEquals(userLocation.longitude, repository.searchArea!!.longitude, 0.0)
+    assertEquals(newRadius, repository.searchArea!!.radiusKm, 0.0)
+  }
+
+  @Test
+  fun setSearchOrigin_latestRequestWinsAndLoadingTracksSuspension() = runTest {
+    val firstArtwork = sampleArtwork("first")
+    val secondArtwork = sampleArtwork("second")
+    val repository =
+        FakeWikiDataRepository(emptyList(), blockCalls = true).apply {
+          resultsForSearchArea = { area ->
+            if (area.latitude == 45.0) listOf(firstArtwork) else listOf(secondArtwork)
+          }
+        }
+    val viewModel = createViewModel(repository)
+    val firstOrigin = Coordinate(45.0, 7.0)
+    val secondOrigin = Coordinate(44.0, 8.0)
+
+    viewModel.setSearchOrigin(firstOrigin)
+    runCurrent()
+    assertTrue(viewModel.uiState.isLoadingRemoteArtworks)
+    assertEquals(1, repository.searchAreas.size)
+
+    viewModel.setSearchOrigin(secondOrigin)
+    runCurrent()
+    assertTrue(viewModel.uiState.isLoadingRemoteArtworks)
+    assertEquals(2, repository.searchAreas.size)
+
+    repository.release(1)
+    runCurrent()
+
+    assertEquals(listOf(secondArtwork), viewModel.uiState.remoteArtworks)
+    assertFalse(viewModel.uiState.isLoadingRemoteArtworks)
+    assertEquals(secondOrigin, viewModel.uiState.searchOrigin)
+
+    val firstFit = SearchAreaFit(firstOrigin, C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM)
+    val secondFit = SearchAreaFit(secondOrigin, C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM)
+    viewModel.consumeSearchAreaFit(firstFit)
+    assertEquals(secondFit, viewModel.uiState.pendingSearchAreaFit)
+    viewModel.consumeSearchAreaFit(secondFit)
+    assertNull(viewModel.uiState.pendingSearchAreaFit)
+  }
+
+  @Test
+  fun setSearchOrigin_requestFailureKeepsOriginAndClearsLoading() = runTest {
+    val repository = FakeWikiDataRepository(emptyList(), shouldFail = true)
+    val viewModel = createViewModel(repository)
+    val origin = Coordinate(45.51, 7.62)
+
+    viewModel.setSearchOrigin(origin)
+    runCurrent()
+
+    assertEquals(origin, viewModel.uiState.searchOrigin)
+    assertEquals(R.string.error_network, viewModel.uiState.errorMsg)
+    assertFalse(viewModel.uiState.isLoadingRemoteArtworks)
+    assertEquals(1, repository.searchAreas.size)
   }
 
   @Test
@@ -192,6 +513,47 @@ class MapViewModelTest {
           FakeWalkingRouteRepository(),
           fakeLocationProvider,
       )
+
+  private fun createViewModel(
+      wikiDataRepository: WikiDataRepository,
+      walkingRouteRepository: WalkingRouteRepository = FakeWalkingRouteRepository(),
+      locationProvider: FakeLocationProvider = FakeLocationProvider(),
+  ): MapViewModel =
+      MapViewModel(
+          wikiDataRepository,
+          EmptySavedArtworksRepository(),
+          walkingRouteRepository,
+          locationProvider,
+      )
+
+  private suspend fun TestScope.createArrivedViewModel(): MapViewModel {
+    val repository = FakeWikiDataRepository(emptyList())
+    val artwork = artworkWithLocation("arrived")
+    val destination = requireNotNull(artwork.location)
+    val walkingRouteRepository =
+        FakeWalkingRouteRepository(
+            route =
+                WalkingRoute(
+                    listOf(
+                        Coordinate(46.51, 6.63),
+                        Coordinate(destination.latitude, destination.longitude),
+                    ),
+                    1.minutes,
+                    1,
+                )
+        )
+    val viewModel = createViewModel(repository, walkingRouteRepository)
+    viewModel.updateUserLocation(UserLocation(46.51, 6.63))
+    runCurrent()
+    viewModel.setSearchOrigin(Coordinate(45.51, 7.62))
+    runCurrent()
+    viewModel.loadRouteTo(artwork)
+    runCurrent()
+    viewModel.updateUserLocation(UserLocation(destination.latitude, destination.longitude))
+    runCurrent()
+    assertTrue(viewModel.hasArrived.value)
+    return viewModel
+  }
 
   @Test
   fun loadRouteTo_success_exposesRouteAndArtwork() = runTest {
@@ -753,6 +1115,9 @@ class MapViewModelTest {
     val repository = primaryRouteRepository()
     val viewModel = createRouteViewModel(provider, repository)
     startOffRoute(viewModel, provider)
+    // Positions among the calls blocked from here on, in the order they are made.
+    val recalculationCall = 0
+    val newRouteCall = 1
     repository.blockCalls = true
     viewModel.recalculateRoute()
     runCurrent()
@@ -761,9 +1126,10 @@ class MapViewModelTest {
     runCurrent()
     assertEquals(RouteRecalculationUiState(), viewModel.recalculationUiStateFlow.value)
 
-    repository.release(1)
+    repository.release(newRouteCall)
     runCurrent()
-    repository.release(0)
+    // The recalculation answers last, after the route that replaced it.
+    repository.release(recalculationCall)
     runCurrent()
 
     assertEquals(
@@ -1813,17 +2179,32 @@ class MapViewModelTest {
   private class FakeWikiDataRepository(
       private val artworks: List<Artwork>,
       private val shouldFail: Boolean = false,
+      var blockCalls: Boolean = false,
   ) : WikiDataRepository {
-    var searchArea: SearchArea? = null
+    val searchAreas = mutableListOf<SearchArea>()
+    val searchArea: SearchArea?
+      get() = searchAreas.lastOrNull()
+
+    var resultsForSearchArea: (SearchArea) -> List<Artwork> = { artworks }
+    private val releaseSignals = mutableListOf<CompletableDeferred<Unit>>()
 
     override suspend fun getArtworksNearLocation(
         searchArea: SearchArea,
         typeValues: List<ArtworkType>,
         limit: Int,
     ): List<Artwork> {
+      searchAreas += searchArea
+      if (blockCalls) {
+        val releaseSignal = CompletableDeferred<Unit>()
+        releaseSignals += releaseSignal
+        releaseSignal.await()
+      }
       if (shouldFail) throw AppException.Network()
-      this.searchArea = searchArea
-      return artworks
+      return resultsForSearchArea(searchArea)
+    }
+
+    fun release(index: Int) {
+      releaseSignals[index].complete(Unit)
     }
 
     override suspend fun getArtworkCandidates(
