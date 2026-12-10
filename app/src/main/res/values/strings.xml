@@ -45,9 +45,9 @@
     <string name="profile_personal_space">PERSONAL SPACE</string>
     <string name="profile_name">Name</string>
     <string name="profile_name_subtitle">Choose how you appear</string>
-    <string name="profile_preferences">Artist Pref</string>
+    <string name="profile_preferences">Preferred Artists</string>
     <string name="profile_preferences_subtitle">Shape your next discoveries</string>
-    <string name="profile_saved_artwork">Saved Artwork</string>
+    <string name="profile_saved_artwork">Saved Artworks</string>
     <string name="profile_saved_artwork_subtitle">Revisit the works you love</string>
     <string name="profile_friends">Friends</string>
     <string name="profile_friends_subtitle">Explore what your friends like</string>
@@ -59,7 +59,7 @@
     <string name="profile_change_photo_subtitle">Choose where your photo comes from.</string>
     <string name="profile_change_photo_library">Choose from library</string>
     <string name="profile_change_photo_library_subtitle">Pick a photo from your device</string>
-    <string name="profile_change_photo_saved_artwork">Choose from Saved Artwork</string>
+    <string name="profile_change_photo_saved_artwork">Choose from Saved Artworks</string>
     <string name="profile_change_photo_saved_artwork_subtitle">Use an artwork you have saved</string>
     <string name="profile_change_photo_cancel">Cancel</string>
     <string name="profile_username_dialog_title">How should we call you?</string>
@@ -75,7 +75,7 @@
     <string name="profile_username_save">Save</string>
     <string name="profile_username_cancel">Cancel</string>
     <!-- Artist preferences screen -->
-    <string name="artist_preferences_title">Artist Pref</string>
+    <string name="artist_preferences_title">Preferred Artists</string>
     <string name="artist_preferences_search_placeholder">Filter by name</string>
     <string name="artist_preferences_clear_search">Clear filter</string>
     <string name="artist_preferences_save">Save</string>
