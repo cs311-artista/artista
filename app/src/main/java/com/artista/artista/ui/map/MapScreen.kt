@@ -492,7 +492,7 @@ fun MapScreen(
       }
       val success = routeUiState as? RouteUiState.Success
 
-      val activeDestination = success?.destination?.takeIf { !hasArrived }
+      val activeDestination = if (isRouteActive) success?.destination else null
 
       if (activeDestination != null) {
         DisplayArtworkMarker(
