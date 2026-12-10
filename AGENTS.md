@@ -9,7 +9,7 @@ Writing them down also helps the human team agree on how we build.
 A Kotlin/Android Artista app (`com.artista.artista`), built with an **MVVM** architecture: users discover
 artworks around them on a map, save artworks and favourite artists, and share them with friends.
 
-- **Architecture diagram**: [`resources/architecture_v2.png`](resources/architecture_v2.png) shows the modules
+- **Architecture diagram**: [`resources/architecture_v3.png`](resources/architecture_v3.png) shows the modules
   and how they interact. The [Application Architectural Design](https://github.com/cs311-artista/artista/wiki/Application-Architectural-Design)
   wiki page explains it.
 - Source root: `app/src/main/java/com/artista/artista/`. Tests mirror the same packages under `app/src/test/`
@@ -36,7 +36,7 @@ Root files:
 - `geofence/`: geofences around artworks and the receivers that react to them (nearby-artwork alerts).
 - `location/`: the user's current location (`UserLocationProvider`).
 - `map/`: coordinates, locations and reverse geocoding into addresses (`AddressRepository`).
-- `notifications/`: notification channels and posting notifications.
+- `notifications/`: per-artwork nearby notifications: turning them on or off (`ArtworkNotificationManager`), the device cache of notifying artworks, channels and posting notifications.
 - `user/`: the `User` profile and preferences (`UserRepository`), username validation and cache.
 - `walking/`: walking routes between two coordinates (`WalkingRouteRepository`).
 
@@ -65,7 +65,7 @@ Build on what exists instead of writing it again:
 1. **Read the spec.** Specs live in the **GitHub issue** of the feature: its description and acceptance
    criteria are the source of truth for what to build. Read it (`gh issue view <number>`) or ask the developer
    to paste it. If no issue was given, ask for one before coding instead of guessing the intent.
-2. **Read the architecture diagram** (`resources/architecture_v2.png`) to see where the feature fits.
+2. **Read the architecture diagram** (`resources/architecture_v3.png`) to see where the feature fits.
 3. **Check the repository map** above for an existing package, repository, ViewModel or composable that
    already covers part of the feature, and read it.
 4. **Only create something new when nothing existing fits.** Extend the feature's existing package rather
