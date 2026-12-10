@@ -1,3 +1,5 @@
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
+
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 package com.artista.artista.ui.profile
@@ -670,11 +672,14 @@ private fun EditUsernameDialog(
  * Line under the username field: the hint, the error naming the broken rule, or a warning about
  * trailing spaces on the left, and the character counter on the right.
  *
+ * Shared with the username onboarding screen, so the dialog and the gate cannot describe the same
+ * rule differently.
+ *
  * @param draft Username typed so far.
  * @param issue Rule broken by [draft], or null when it breaks none.
  */
 @Composable
-private fun UsernameSupportingText(draft: String, issue: UsernameIssue?) {
+internal fun UsernameSupportingText(draft: String, issue: UsernameIssue?) {
   val length = countUsernameCharacters(draft)
   // Only trailing spaces can push a valid name over the counter's limit. They are removed on save,
   // so the name stays valid, but the user is warned instead of seeing a silent "21 / 20".

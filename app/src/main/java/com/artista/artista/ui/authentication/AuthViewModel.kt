@@ -20,6 +20,8 @@ import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepository
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
+import com.artista.artista.ui.profile.isValidUsername
+import com.artista.artista.ui.profile.normalizeUsername
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -58,10 +60,10 @@ sealed interface AuthSession {
 /**
  * What the application knows about the username of the signed-in user.
  *
- * The three states map onto the three compositions of the signed-in branch: nothing while the
- * profile has not been read, the onboarding screen when it has no name, and the graph otherwise. A
- * profile that cannot be read resolves to [Ready], so a user is never kept out of the app because
- * the check could not run.
+ * The three states map onto the three compositions of the signed-in branch: a progress indicator
+ * while the profile has not been read, the onboarding screen when it has no name, and the graph
+ * otherwise. A profile that cannot be read resolves to [Ready], so a user is never kept out of the
+ * app because the check could not run.
  *
  * @author timo-by
  */
@@ -161,6 +163,15 @@ class AuthViewModel(
    */
   private var profileInitializationJob: Job? = null
 
+  /**
+   * The username save running for the current session, or `null` when none is running.
+   *
+   * Held for the same reason as [profileInitializationJob]: the write outlives the tap that started
+   * it, so a save still running when the session ends must not report its failure on behalf of the
+   * session that replaced it.
+   */
+  private var usernameSaveJob: Job? = null
+
   init {
     viewModelScope.launchCatching(
         tag = TAG,
@@ -242,6 +253,10 @@ class AuthViewModel(
     profileInitializedUserId = null
     profileInitializationJob?.cancel()
     profileInitializationJob = null
+    usernameSaveJob?.cancel()
+    usernameSaveJob = null
+    // The verdict belongs to the session it was computed for, so the next one starts undecided.
+    _uiState.update { it.copy(usernameOnboarding = UsernameOnboarding.Unknown) }
   }
 
   /**
@@ -285,6 +300,9 @@ class AuthViewModel(
   ) {
     if (profileInitializedUserId == user.uid) return
     profileInitializedUserId = user.uid
+    // A new claim is a new question: whatever the previous session answered does not apply, and the
+    // gate must not draw either composition until this read answers.
+    _uiState.update { it.copy(usernameOnboarding = UsernameOnboarding.Unknown) }
     // The previous initialization has to be over before this one touches the state, so that its
     // last update cannot land on the session this one belongs to.
     profileInitializationJob?.cancelAndJoin()
@@ -325,14 +343,25 @@ class AuthViewModel(
       // profile. The same failure from the refresh means the document disappeared under us: a
       // failure to retry, never a profile to recreate over the data it holds.
       val storedProfile = findProfile(user.uid)
-      if (storedProfile == null) {
-        userRepository.createUser(
-            User(uid = user.uid, preference = UserPreference(), photoUrl = user.photoUrl),
+      val needsUsername =
+          if (storedProfile == null) {
+            userRepository.createUser(
+                User(uid = user.uid, preference = UserPreference(), photoUrl = user.photoUrl),
+            )
+            // A profile is created without a name, so the gate asks for one.
+            true
+          } else {
+            refreshProfilePicture(storedProfile, user.photoUrl)
+            // A blank name carries no information, exactly as on the screens that display it.
+            storedProfile.userName.isNullOrBlank()
+          }
+      _uiState.update {
+        it.copy(
+            usernameOnboarding =
+                if (needsUsername) UsernameOnboarding.NeedsName else UsernameOnboarding.Ready,
+            profileInitializationFailed = false,
         )
-      } else {
-        refreshProfilePicture(storedProfile, user.photoUrl)
       }
-      _uiState.update { it.copy(profileInitializationFailed = false) }
     } catch (exception: CancellationException) {
       // Keep lifecycle cancellation observable to the parent coroutine.
       throw exception
@@ -343,7 +372,14 @@ class AuthViewModel(
       // picture.
       Log.e(TAG, "Failed to initialize the signed-in user's profile.", exception)
       val isSilentNetworkFailure = silentOnNetworkFailure && (exception is AppException.Network)
-      _uiState.update { it.copy(profileInitializationFailed = !isSilentNetworkFailure) }
+      _uiState.update {
+        it.copy(
+            // A profile that could not be read is not evidence of a missing name, so the gate fails
+            // open: the app opens, and the next launch asks again while the name is still missing.
+            usernameOnboarding = UsernameOnboarding.Ready,
+            profileInitializationFailed = !isSilentNetworkFailure,
+        )
+      }
     } finally {
       _uiState.update { it.copy(isProfileInitializationInProgress = false) }
     }
@@ -413,18 +449,36 @@ class AuthViewModel(
   /**
    * Saves the username the user chose on the onboarding screen and lets them into the app.
    *
-   * The name is displayed and the app opens at once, without waiting for the write: offline, a
-   * Firestore write stays queued until the connection returns, so waiting would keep the user on
-   * the screen with the name already on their device. Only the name is written, and the profile is
-   * created when the sign-in creation failed. A failed write is reported through
-   * [AuthUiState.profileInitializationFailed], whose retry reads the profile again and therefore
-   * asks for the name again while it is still missing.
+   * The app opens at once and the write runs in the background: offline, a Firestore write stays
+   * queued until the connection returns, so waiting would keep the user on the screen with the name
+   * already on their device. Only the name is written, and the profile is created when the sign-in
+   * creation failed. A failed write is reported through [AuthUiState.profileInitializationFailed],
+   * whose retry reads the profile again and asks for the name again while it is missing.
    *
    * @param newName the username as typed by the user; ignored if it is blank, too long or holds
    *   characters other than letters, digits and spaces
    * @author timo-by
    */
-  fun saveUsername(newName: String) {}
+  fun saveUsername(newName: String) {
+    // The screen disables Continue for an invalid name; checking again keeps the state valid
+    // whatever the caller.
+    if (!isValidUsername(newName)) return
+    if (_uiState.value.usernameOnboarding != UsernameOnboarding.NeedsName) return
+    val session = _uiState.value.session as? AuthSession.SignedIn ?: return
+    val username = normalizeUsername(newName)
+    _uiState.update { it.copy(usernameOnboarding = UsernameOnboarding.Ready) }
+    // Tracked so that a sign-out cancels it: the write outlives the tap that started it, and its
+    // failure must not raise the profile warning on the next user's session.
+    usernameSaveJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { _ -> _uiState.update { it.copy(profileInitializationFailed = true) } },
+        ) {
+          // Only the name is written, without reading the profile first: a write alone is queued
+          // offline, and a profile missing after a failed sign-in initialization is created here.
+          userRepository.updateUsername(session.user.uid, username)
+        }
+  }
 
   /**
    * Signs the current user out.
