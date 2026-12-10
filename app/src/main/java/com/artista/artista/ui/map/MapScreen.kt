@@ -215,6 +215,7 @@ internal fun remoteArtworksNotSaved(
  * @param artwork artwork to display
  * @param savedArtworks artworks that use the saved marker style
  * @return the marker type matching the artwork's source
+ * @author 5kyPhy
  */
 internal fun markerTypeFor(artwork: Artwork, savedArtworks: List<Artwork>): MarkerType =
     if (savedArtworks.any { it.uid == artwork.uid }) MarkerType.SavedArtwork
