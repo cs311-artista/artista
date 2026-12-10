@@ -273,6 +273,43 @@ class ProfilePicturePickerScreenTest {
   }
 
   /**
+   * Checks that the tapped tile spins until its save lands, and carries the marker afterwards.
+   *
+   * Without the spinner a save looks ignored: the marker only moves once the backend answered, and
+   * until then every further tap is dropped.
+   */
+  @Test
+  fun tileClick_showsASpinnerUntilTheSaveLands() {
+    savedArtworksRepository.savedList = listOf(monaLisa, guernica)
+    userRepository.writeDelays[userId] = 1_000
+    setPickerContent()
+
+    composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.tile(guernica)).performClick()
+
+    composeTestRule
+        .onNodeWithTag(
+            ProfilePicturePickerTestTags.savingIndicator(guernica),
+            useUnmergedTree = true,
+        )
+        .assertIsDisplayed()
+
+    composeTestRule.waitUntil(timeoutMillis = 5_000) {
+      userRepository.storedUser(userId)?.photoUrl == guernica.imageUrl
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule
+        .onNodeWithTag(
+            ProfilePicturePickerTestTags.savingIndicator(guernica),
+            useUnmergedTree = true,
+        )
+        .assertDoesNotExist()
+    composeTestRule
+        .onNodeWithTag(ProfilePicturePickerTestTags.currentMarker(guernica), useUnmergedTree = true)
+        .assertIsDisplayed()
+  }
+
+  /**
    * Composes the picker with a ViewModel built from the fakes of the test.
    *
    * @return the ViewModel driving the composed screen, for tests that assert on its state

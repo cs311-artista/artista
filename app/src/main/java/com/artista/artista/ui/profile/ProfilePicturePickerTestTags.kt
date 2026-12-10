@@ -58,4 +58,12 @@ object ProfilePicturePickerTestTags {
    * @return the tag identifying that marker
    */
   fun currentMarker(artwork: Artwork): String = "profile_picture_picker_current_${artwork.uid}"
+
+  /**
+   * Tag of the spinner shown on the tile whose artwork is being written as the picture.
+   *
+   * @param artwork the artwork the tile belongs to
+   * @return the tag identifying that spinner
+   */
+  fun savingIndicator(artwork: Artwork): String = "profile_picture_picker_saving_${artwork.uid}"
 }

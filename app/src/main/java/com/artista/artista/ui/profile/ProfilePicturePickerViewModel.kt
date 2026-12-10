@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.artwork.Artwork
+import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
@@ -35,7 +36,8 @@ import kotlinx.coroutines.launch
  * @property hasLoadFailed whether the last load failed. Unlike [loadErrorMessageResId], it stays
  *   set once the message has been shown, so the screen keeps offering a retry.
  * @property loadErrorMessageResId string resource of the message shown when gathering fails.
- * @property isSaving whether a picture is being written.
+ * @property savingArtworkUid uid of the artwork being written as the picture, or null when no write
+ *   runs. The screen spins that tile, and it is what [isSaving] is read from.
  * @property errorMessageResId string resource of the message shown when writing the picture fails.
  * @author timo-by
  */
@@ -46,9 +48,18 @@ data class ProfilePicturePickerUiState(
     val isLoading: Boolean = true,
     val hasLoadFailed: Boolean = false,
     @param:StringRes val loadErrorMessageResId: Int? = null,
-    val isSaving: Boolean = false,
+    val savingArtworkUid: ArtworkId? = null,
     @param:StringRes val errorMessageResId: Int? = null,
 ) {
+
+  /**
+   * Whether a picture is being written.
+   *
+   * Derived from [savingArtworkUid] rather than stored beside it, so the two can never disagree
+   * about whether a write runs.
+   */
+  val isSaving: Boolean
+    get() = savingArtworkUid != null
 
   /**
    * Whether the user has no saved artwork to use as a picture, kept apart from [hasLoadFailed] so
@@ -125,21 +136,21 @@ class ProfilePicturePickerViewModel(
         state.currentPhotoSource == PhotoSource.ARTWORK && state.currentPhotoUrl == pictureUrl
     if (isAlreadyThePicture) return
     val uid = signedInUid ?: return
-    _uiState.update { it.copy(isSaving = true, errorMessageResId = null) }
+    _uiState.update { it.copy(savingArtworkUid = artwork.uid, errorMessageResId = null) }
     saveJob =
         viewModelScope.launchCatching(
             tag = TAG,
             onError = { error ->
               // The stored picture is untouched, so the screen keeps displaying the previous one.
               _uiState.update {
-                it.copy(isSaving = false, errorMessageResId = error.toMessageRes())
+                it.copy(savingArtworkUid = null, errorMessageResId = error.toMessageRes())
               }
             },
         ) {
           userRepository.updatePhotoUrl(uid, pictureUrl, PhotoSource.ARTWORK)
           _uiState.update {
             it.copy(
-                isSaving = false,
+                savingArtworkUid = null,
                 currentPhotoUrl = pictureUrl,
                 currentPhotoSource = PhotoSource.ARTWORK,
                 errorMessageResId = null,
@@ -183,7 +194,7 @@ class ProfilePicturePickerViewModel(
           artworks = emptyList(),
           currentPhotoUrl = null,
           currentPhotoSource = null,
-          isSaving = false,
+          savingArtworkUid = null,
           errorMessageResId = null,
       )
     }

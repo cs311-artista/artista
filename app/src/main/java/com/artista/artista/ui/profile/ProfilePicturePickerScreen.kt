@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -230,6 +231,7 @@ private fun ArtworkGrid(
               uiState.currentPhotoUrl != null &&
                   uiState.currentPhotoSource == PhotoSource.ARTWORK &&
                   uiState.currentPhotoUrl == artwork.imageUrl,
+          isSaving = uiState.savingArtworkUid == artwork.uid,
           onClick = { onArtworkClick(artwork) },
       )
     }
@@ -237,14 +239,21 @@ private fun ArtworkGrid(
 }
 
 /**
- * Displays one artwork as a square tile, marked when it is already the picture of the user.
+ * Displays one artwork as a square tile, marked when it is already the picture of the user, and
+ * spinning while its own picture is being written.
  *
  * @param artwork the artwork the tile offers
  * @param isCurrent whether this artwork is the current picture of the user
+ * @param isSaving whether this artwork is being written as the picture right now
  * @param onClick called when the user taps the tile
  */
 @Composable
-private fun ArtworkPictureTile(artwork: Artwork, isCurrent: Boolean, onClick: () -> Unit) {
+private fun ArtworkPictureTile(
+    artwork: Artwork,
+    isCurrent: Boolean,
+    isSaving: Boolean,
+    onClick: () -> Unit,
+) {
   Box(
       modifier =
           Modifier.aspectRatio(1f)
@@ -267,16 +276,7 @@ private fun ArtworkPictureTile(artwork: Artwork, isCurrent: Boolean, onClick: ()
         modifier = Modifier.fillMaxSize(),
     )
     if (isCurrent) {
-      // Drawn over the picture so that the current choice is visible without changing its size.
-      Box(
-          modifier =
-              Modifier.matchParentSize()
-                  .background(
-                      MaterialTheme.colorScheme.primary.copy(
-                          alpha = ArtistaColors.ProfilePicturePickerTileScrimAlpha
-                      )
-                  )
-      )
+      TileScrim()
       Icon(
           imageVector = Icons.Filled.CheckCircle,
           contentDescription = stringResource(R.string.profile_change_photo_current),
@@ -287,7 +287,36 @@ private fun ArtworkPictureTile(artwork: Artwork, isCurrent: Boolean, onClick: ()
                   .testTag(ProfilePicturePickerTestTags.currentMarker(artwork)),
       )
     }
+    if (isSaving) {
+      // Drawn where the marker will land, on the same veil, so the tile says which write is running
+      // instead of looking inert until the marker moves.
+      TileScrim()
+      CircularProgressIndicator(
+          color = MaterialTheme.colorScheme.onPrimary,
+          modifier =
+              Modifier.align(Alignment.Center)
+                  .size(Dimensions.profilePicturePickerCurrentMarkerSize)
+                  .testTag(ProfilePicturePickerTestTags.savingIndicator(artwork)),
+      )
+    }
   }
+}
+
+/**
+ * Draws the theme's veil over the whole tile, under the marker or the spinner, so that either stays
+ * legible on an arbitrary picture.
+ */
+@Composable
+private fun BoxScope.TileScrim() {
+  Box(
+      modifier =
+          Modifier.matchParentSize()
+              .background(
+                  MaterialTheme.colorScheme.primary.copy(
+                      alpha = ArtistaColors.ProfilePicturePickerTileScrimAlpha
+                  )
+              )
+  )
 }
 
 /**
