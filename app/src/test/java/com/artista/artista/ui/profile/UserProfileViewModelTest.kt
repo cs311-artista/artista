@@ -165,6 +165,58 @@ class UserProfileViewModelTest {
     assertNotNull(viewModel.uiState.value.errorMessageResId)
   }
 
+  /**
+   * Checks that a provider write failing after the session moved on restores nothing.
+   *
+   * A backend can report a failure after the ViewModel stopped waiting for it, so the cancelled job
+   * is not enough: the handler must also see that the picture it would put back belongs to a user
+   * who is gone.
+   */
+  @Test
+  fun useProviderPicture_whenTheSessionChangedBeforeTheWriteFails_doesNotRestoreThePicture() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    userRepository.store(User(uid = OTHER_UID, userName = "Bob", preference = UserPreference()))
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+    // The write runs to its end even once its caller is cancelled, so the failure really arrives.
+    userRepository.writesIgnoreCancellation = true
+    userRepository.writeFailure = AppException.Network()
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    authRepository.setAuthState(FakeAuthUser(OTHER_UID))
+    runPendingCoroutines()
+
+    assertNull(viewModel.uiState.value.photoUrl)
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
+   * Checks that a provider write still running when the user signs out is cancelled, not reported.
+   */
+  @Test
+  fun signOut_whileAProviderWriteRuns_cancelsTheWrite() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    authRepository.setAuthState(null)
+    runPendingCoroutines()
+
+    // A write cancelled during its delay never reaches the backend, so nothing is left to fail.
+    assertEquals(0, userRepository.writeCount)
+    assertNull(viewModel.uiState.value.photoUrl)
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
   /** Checks that a provider pick made while another write runs is ignored. */
   @Test
   fun useProviderPicture_whileAWriteRuns_writesOnce() {

@@ -188,6 +188,9 @@ class UserProfileViewModel(
     // Stops the load or save of the previous user: if Alice signs out and Bob signs in while her
     // slow load is still running, its late result would otherwise replace Bob's name with Alice's.
     profileJob?.cancel()
+    // Stops the picture write as well, for the same reason: its failure handler would otherwise put
+    // the picture of the user who left back on the screen of the next one.
+    pictureJob?.cancel()
     lastSavedUsername = null
     if (authUser == null) {
       // Nobody signed in from the start (e.g. before Google sign-in is wired): a username already
@@ -465,13 +468,19 @@ class UserProfileViewModel(
             tag = TAG,
             onError = { error ->
               // The store still holds the previous picture, so displaying the provider one would
-              // make the sheet mark as current a choice that was never saved.
-              _uiState.update {
-                it.copy(
-                    photoUrl = previous.photoUrl,
-                    photoSource = previous.photoSource,
-                    errorMessageResId = error.toMessageRes(),
-                )
+              // make the sheet mark as current a choice that was never saved. A failure of a write
+              // that belonged to a session which has since ended is dropped: the picture on screen
+              // is then the next user's, if they are signed in at all.
+              _uiState.update { state ->
+                if (signedInUid != uid) {
+                  state
+                } else {
+                  state.copy(
+                      photoUrl = previous.photoUrl,
+                      photoSource = previous.photoSource,
+                      errorMessageResId = error.toMessageRes(),
+                  )
+                }
               }
             },
         ) {
