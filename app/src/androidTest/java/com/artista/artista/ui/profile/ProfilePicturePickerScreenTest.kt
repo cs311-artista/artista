@@ -58,7 +58,7 @@ class ProfilePicturePickerScreenTest {
     userRepository.store(User(uid = userId, preference = UserPreference()))
   }
 
-  /** Checks that the picker shows a loading state while it gathers the artworks. */
+  /** Checks that the picker shows the app's spinner while it gathers the artworks. */
   @Test
   fun loading_showsTheLoadingState() {
     savedArtworksRepository.pendingLoads += CompletableDeferred()
@@ -66,6 +66,9 @@ class ProfilePicturePickerScreenTest {
     setPickerContent()
 
     composeTestRule.onNodeWithTag(ProfilePicturePickerTestTags.LOADING_STATE).assertIsDisplayed()
+    composeTestRule
+        .onNodeWithTag(ProfilePicturePickerTestTags.LOADING_INDICATOR)
+        .assertIsDisplayed()
   }
 
   /**

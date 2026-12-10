@@ -25,6 +25,9 @@ object ProfilePicturePickerTestTags {
   /** Tag identifying the state shown while the picker gathers the artworks. */
   const val LOADING_STATE = "profile_picture_picker_loading_state"
 
+  /** Tag identifying the spinner drawn inside [LOADING_STATE] while the artworks are gathered. */
+  const val LOADING_INDICATOR = "profile_picture_picker_loading_indicator"
+
   /** Tag identifying the state shown when the user has no saved artwork to pick from. */
   const val EMPTY_STATE = "profile_picture_picker_empty_state"
 

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -290,16 +291,16 @@ private fun ArtworkPictureTile(artwork: Artwork, isCurrent: Boolean, onClick: ()
 }
 
 /**
- * Displays a message while the picker gathers the artworks.
+ * Displays the app's spinner while the picker gathers the artworks, as the other screens do.
  *
  * @param modifier modifier applied to the loading container
  */
 @Composable
 private fun PickerLoadingState(modifier: Modifier = Modifier) {
   Box(modifier = modifier.testTag(ProfilePicturePickerTestTags.LOADING_STATE)) {
-    Text(
-        text = stringResource(R.string.profile_picture_picker_loading),
-        modifier = Modifier.align(Alignment.Center),
+    CircularProgressIndicator(
+        modifier =
+            Modifier.align(Alignment.Center).testTag(ProfilePicturePickerTestTags.LOADING_INDICATOR)
     )
   }
 }
