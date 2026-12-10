@@ -1,5 +1,5 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
-package com.artista.artista.ui.friends
+package com.artista.artista.ui.friend
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
@@ -31,7 +31,7 @@ import com.artista.artista.R
 import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
-import com.artista.artista.model.friends.FriendRepositoryLocal
+import com.artista.artista.model.friend.FriendRepositoryLocal
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference

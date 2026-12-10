@@ -48,8 +48,8 @@ import com.artista.artista.model.artwork.WikiDataRepository
 import com.artista.artista.model.artwork.createArtworkImageLoader
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthRepositoryProvider
-import com.artista.artista.model.friends.FriendRepository
-import com.artista.artista.model.friends.FriendRepositoryProvider
+import com.artista.artista.model.friend.FriendRepository
+import com.artista.artista.model.friend.FriendRepositoryProvider
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.location.UserLocationProvider
 import com.artista.artista.model.map.AddressRepository
@@ -70,10 +70,10 @@ import com.artista.artista.ui.authentication.AuthSession
 import com.artista.artista.ui.authentication.AuthViewModel
 import com.artista.artista.ui.authentication.GoogleCredentialProvider
 import com.artista.artista.ui.authentication.rememberGoogleCredentialProvider
+import com.artista.artista.ui.friend.FriendListScreen
+import com.artista.artista.ui.friend.FriendListViewModel
 import com.artista.artista.ui.friend.FriendScreen
 import com.artista.artista.ui.friend.FriendScreenViewModel
-import com.artista.artista.ui.friends.FriendListScreen
-import com.artista.artista.ui.friends.FriendListViewModel
 import com.artista.artista.ui.location.hasUserLocationPermissions
 import com.artista.artista.ui.map.MapScreen
 import com.artista.artista.ui.map.MapViewModel
