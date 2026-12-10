@@ -243,7 +243,7 @@ fun ArtworkScreen(
                 }
                 IconButton(
                     onClick = { artworkScreenViewModel.toggleSaveArtwork() },
-                    enabled = !uiState.isSaveInProgress && (artwork != null),
+                    enabled = !uiState.isToggleInProgress() && (artwork != null),
                     modifier = Modifier.testTag(ArtworkTestTags.SAVE_BUTTON),
                 ) {
                   Icon(

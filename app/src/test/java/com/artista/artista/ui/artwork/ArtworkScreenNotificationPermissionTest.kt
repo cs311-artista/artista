@@ -177,13 +177,16 @@ class ArtworkScreenNotificationPermissionTest {
     val viewModel = createViewModel(artwork, notificationManager)
     setScreen(viewModel)
     val notificationBell = composeRule.onNodeWithTag(ArtworkTestTags.ARTWORK_NOTIFICATION_BELL)
+    val saveButton = composeRule.onNodeWithTag(ArtworkTestTags.SAVE_BUTTON)
 
     notificationBell.assertIsEnabled()
+    saveButton.assertIsEnabled()
     composeRule.runOnIdle { viewModel.toggleNotification() }
     composeRule.waitUntil(timeoutMillis = 5_000) {
       viewModel.uiState.value.isNotificationRegistrationInProgress
     }
     notificationBell.assertIsNotEnabled()
+    saveButton.assertIsNotEnabled()
 
     canEnable.complete(Unit)
     composeRule.waitUntil(timeoutMillis = 5_000) {
