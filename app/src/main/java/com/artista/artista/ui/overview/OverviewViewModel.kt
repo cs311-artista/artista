@@ -21,6 +21,7 @@ import com.artista.artista.model.artwork.locationOptions
 import com.artista.artista.model.artwork.museumOptions
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
+import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.LocationProvider
 import com.artista.artista.model.map.Coordinate
 import com.artista.artista.model.map.UserLocation
@@ -52,7 +53,7 @@ enum class OverviewDisplayMode {
 /**
  * Immutable state displayed by the Overview screen.
  *
- * @property artworks artwork entries currently available to display
+ * @property artworks nearby artwork entries excluding those in [closeSavedArtworks]
  * @property savedArtworkIds identifiers of artworks saved by the user
  * @property savedArtistIds identifiers of artists saved by the user
  * @property remoteArtworkSearchRadiusKm the search radius used in which artworks should be fetched
@@ -62,9 +63,9 @@ enum class OverviewDisplayMode {
  *   [activeFilter]
  * @property displayMode whether nearby artworks are shown as a grid or as a list
  * @property activeFilter criteria currently applied to the artwork entries
- * @property artistOptions distinct artists from the unfiltered list
- * @property museumOptions distinct museums from the unfiltered list
- * @property locationOptions distinct location names from the unfiltered list
+ * @property artistOptions distinct artists from artworks with images
+ * @property museumOptions distinct museums from artworks with images
+ * @property locationOptions distinct location names from artworks with images
  * @property hasLocationPermission whether the user granted the location permissions
  * @property userLocation last known location of the user, or null before it is acquired
  * @property errorMessageRes localized error resource, or null when there is no error
@@ -73,7 +74,10 @@ enum class OverviewDisplayMode {
  * @property artistPreferenceErrorMessageRes localized saved-artist load error, or null when there
  *   is no error
  * @property isLoading whether the nearby artworks are being loaded while none is loaded yet
- * @author patrickmcdan, hixeum, Timz3rr
+ * @property isRefreshing whether a reload requested by pulling the screen down is running
+ * @property refreshErrorMessageRes localized error of the last failed pull to refresh, to show
+ *   once, or null when there is none
+ * @author patrickmcdan, hixeum, Timz3rr, krfpn
  */
 data class OverviewUiState(
     val artworks: List<Artwork> = emptyList(),
@@ -92,6 +96,8 @@ data class OverviewUiState(
     @param:StringRes val saveErrorMessageRes: Int? = null,
     @param:StringRes val artistPreferenceErrorMessageRes: Int? = null,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    @param:StringRes val refreshErrorMessageRes: Int? = null,
 )
 
 /**
@@ -128,7 +134,6 @@ class OverviewViewModel(
 
   init {
     refreshUiState()
-    refreshSavedArtworkIds()
     viewModelScope.launch { authRepository.authState.collect(::onAuthStateChanged) }
   }
 
@@ -139,14 +144,11 @@ class OverviewViewModel(
     savedArtistLoadJob?.cancel()
     signedInUid = uid
     _uiState.update { state ->
+      val (artworks, closeSavedArtworks) =
+          artworkSections(state.userLocation, state.activeFilter, emptySet())
       state.copy(
           savedArtistIds = emptySet(),
-          artworks =
-              sortedArtworks(
-                  allArtworks.applyFilter(state.activeFilter),
-                  state.userLocation,
-                  emptySet(),
-              ),
+          artworks = artworks,
           artistPreferenceErrorMessageRes = null,
       )
     }
@@ -175,14 +177,11 @@ class OverviewViewModel(
           val savedArtistIds = savedArtistsRepository.getSavedArtistIds(uid).toSet()
           if (signedInUid == uid) {
             _uiState.update { state ->
+              val (artworks, closeSavedArtworks) =
+                  artworkSections(state.userLocation, state.activeFilter, savedArtistIds)
               state.copy(
                   savedArtistIds = savedArtistIds,
-                  artworks =
-                      sortedArtworks(
-                          allArtworks.applyFilter(state.activeFilter),
-                          state.userLocation,
-                          savedArtistIds,
-                      ),
+                  artworks = artworks,
                   artistPreferenceErrorMessageRes = null,
               )
             }
@@ -210,15 +209,47 @@ class OverviewViewModel(
   }
 
   /**
-   * Refreshes the Overview state by loading artworks from the repository.
+   * Refreshes the Overview state by loading nearby and saved artworks from the repositories.
    *
-   * The state is loading until the load succeeds or fails, but only when no artworks are loaded
+   * Both sections are built from the saved artworks read by this load, in a single state update, so
+   * an artwork is never shown in both. A failure to read saved artworks is reported as a save error
+   * and leaves the previous saved-artworks snapshot in place, while nearby artworks still load. The
+   * state is loading until the nearby load succeeds or fails, but only when no artworks are loaded
    * yet. A call while a load is still running is ignored, so only one load updates the state at a
    * time.
    *
    * @author patrickmcdan, Timz3rr
    */
-  fun refreshUiState() {
+  fun refreshUiState() = loadArtworks(isPullToRefresh = false)
+
+  /**
+   * Reloads everything Overview shows after the user pulled the screen down: the nearby and saved
+   * artworks, as in [refreshUiState], and the saved artists.
+   *
+   * [OverviewUiState.isRefreshing] stays true until the artworks load ends, whether it succeeds or
+   * fails. A failure keeps what the screen shows and sets [OverviewUiState.refreshErrorMessageRes]
+   * instead. A pull while a load is already running follows that load instead of starting another
+   * one.
+   *
+   * @author krfpn
+   */
+  fun refresh() {
+    _uiState.update { it.copy(isRefreshing = true) }
+    loadArtworks(isPullToRefresh = true)
+    // Runs when the load ends, however it ends (right away if it already has), so the indicator
+    // always stops.
+    loadJob?.invokeOnCompletion { _uiState.update { it.copy(isRefreshing = false) } }
+    refreshSavedArtistIds()
+  }
+
+  /**
+   * Loads the nearby and saved artworks as described in [refreshUiState].
+   *
+   * @param isPullToRefresh whether the user pulled the screen down: its indicator then shows the
+   *   progress instead of the loading spinner, and a failure is reported by
+   *   [OverviewUiState.refreshErrorMessageRes] instead of replacing the screen with the error
+   */
+  private fun loadArtworks(isPullToRefresh: Boolean) {
     // Refreshes from init, the permission callback and resumes would otherwise start an identical
     // load: ignoring them keeps the running load's progress and a single load at a time, so an
     // older result can never overwrite a newer one. A failed load (e.g. quickly, without
@@ -226,12 +257,20 @@ class OverviewViewModel(
     if (loadJob?.isActive == true) return
     // Overview refreshes twice at startup (init and the permission callback): a refresh must not
     // replace artworks already on screen with a spinner.
-    _uiState.update { it.copy(isLoading = allArtworks.isEmpty()) }
+    _uiState.update { it.copy(isLoading = !isPullToRefresh && allArtworks.isEmpty()) }
     loadJob =
         viewModelScope.launchCatching(
             tag = TAG,
             onError = { error ->
-              _uiState.update { it.copy(errorMessageRes = error.toMessageRes(), isLoading = false) }
+              // A failed pull must not take away the artworks the user was looking at, and must be
+              // reported even when it fails like the previous load did.
+              if (isPullToRefresh) {
+                _uiState.update { it.copy(refreshErrorMessageRes = error.toMessageRes()) }
+              } else {
+                _uiState.update {
+                  it.copy(errorMessageRes = error.toMessageRes(), isLoading = false)
+                }
+              }
             },
         ) {
           val userLocation = locationProvider.getUserLocation()
@@ -240,25 +279,33 @@ class OverviewViewModel(
                   ?: C.LocationBasedArtworkDefaults.SEARCH_RADIUS_KM
           val searchArea = SearchArea(userLocation.latitude, userLocation.longitude, radiusKm)
 
-          allArtworks =
+          val loadedArtworks =
               artworkRepository.getArtworksNearLocation(
                   searchArea,
                   limit = C.LocationBasedArtworkDefaults.SEARCH_LIMIT,
               )
+          val loadedSavedArtworks =
+              try {
+                savedArtworksRepository.getSavedArtworks()
+              } catch (exception: AppException) {
+                _uiState.update { it.copy(saveErrorMessageRes = exception.toMessageRes()) }
+                savedArtworks
+              }
+          allArtworks = loadedArtworks
+          savedArtworks = loadedSavedArtworks
+          val displayableArtworks = filterArtworksWithImages(loadedArtworks)
           _uiState.update { current ->
             val activeFilter = current.activeFilter
+            val (artworks, closeSavedArtworks) =
+                artworkSections(userLocation, activeFilter, current.savedArtistIds)
             current.copy(
-                artworks =
-                    sortedArtworks(
-                        allArtworks.applyFilter(activeFilter),
-                        userLocation,
-                        current.savedArtistIds,
-                    ),
+                artworks = artworks,
+                savedArtworkIds = savedArtworks.map { it.uid }.toSet(),
                 userLocation = userLocation,
-                closeSavedArtworks = closeSavedArtworks(userLocation, activeFilter),
-                artistOptions = artistOptions(allArtworks),
-                museumOptions = museumOptions(allArtworks),
-                locationOptions = locationOptions(allArtworks),
+                closeSavedArtworks = closeSavedArtworks,
+                artistOptions = artistOptions(displayableArtworks),
+                museumOptions = museumOptions(displayableArtworks),
+                locationOptions = locationOptions(displayableArtworks),
                 errorMessageRes = null,
                 isLoading = false,
             )
@@ -267,8 +314,7 @@ class OverviewViewModel(
   }
 
   /**
-   * Reloads saved artworks from the repository, updating the bookmark state and the saved artworks
-   * close to the user.
+   * Reloads saved artworks from the repository, updating bookmark state and both artwork sections.
    *
    * Overview can remain on the navigation back stack while another screen changes saved artworks.
    * Calling this when Overview resumes keeps its bookmark state synchronized with those changes.
@@ -280,21 +326,28 @@ class OverviewViewModel(
           _uiState.update { it.copy(saveErrorMessageRes = error.toMessageRes()) }
         },
     ) {
+      // Wait for a running load: it provides the location and the nearby artworks that the sections
+      // are built from.
+      loadJob?.join()
       savedArtworks = savedArtworksRepository.getSavedArtworks()
       _uiState.update { state ->
+        val (artworks, closeSavedArtworks) =
+            artworkSections(state.userLocation, state.activeFilter, state.savedArtistIds)
         state.copy(
             savedArtworkIds = savedArtworks.map { it.uid }.toSet(),
-            closeSavedArtworks = closeSavedArtworks(state.userLocation, state.activeFilter),
+            artworks = artworks,
+            closeSavedArtworks = closeSavedArtworks,
         )
       }
     }
   }
 
   /**
-   * Saves or removes an artwork and updates the bookmark state shown in Overview, including the
-   * saved artworks close to the user.
+   * Saves or removes an artwork and updates its bookmark state shown in Overview.
    *
-   * The update is optimistic and is rolled back if the repository write fails.
+   * The update is optimistic and is rolled back if the repository write fails. The artwork stays in
+   * its section until the next reload ([refreshUiState] or [refreshSavedArtworkIds]), so cards
+   * never move under the user's finger.
    *
    * @param artwork artwork whose saved status should be toggled
    */
@@ -305,17 +358,11 @@ class OverviewViewModel(
     val wasSaved = artwork.uid in _uiState.value.savedArtworkIds
 
     fun updateSavedState(isSaved: Boolean, errorMessageRes: Int? = null) {
-      // Kept in step with the bookmark so that the close saved artworks row reacts to the tap
-      // immediately instead of waiting for the next refresh from the repository.
-      savedArtworks =
-          savedArtworks.filterNot { it.uid == artwork.uid } +
-              if (isSaved) listOf(artwork) else emptyList()
       _uiState.update { state ->
         state.copy(
             savedArtworkIds =
                 if (isSaved) state.savedArtworkIds + artwork.uid
                 else state.savedArtworkIds - artwork.uid,
-            closeSavedArtworks = closeSavedArtworks(state.userLocation, state.activeFilter),
             saveErrorMessageRes = errorMessageRes,
         )
       }
@@ -348,6 +395,15 @@ class OverviewViewModel(
     _uiState.value = _uiState.value.copy(errorMessageRes = null)
   }
 
+  /**
+   * Clears the pull-to-refresh error after the UI has shown it.
+   *
+   * @author krfpn
+   */
+  fun clearRefreshErrorMessage() {
+    _uiState.update { it.copy(refreshErrorMessageRes = null) }
+  }
+
   /** Clears the current saved-artwork error message. */
   fun clearSaveErrorMessage() {
     _uiState.update { it.copy(saveErrorMessageRes = null) }
@@ -361,15 +417,12 @@ class OverviewViewModel(
    */
   fun applyFilter(filter: ArtworkFilter) {
     _uiState.update { state ->
+      val (artworks, closeSavedArtworks) =
+          artworkSections(state.userLocation, filter, state.savedArtistIds)
       state.copy(
           activeFilter = filter,
-          artworks =
-              sortedArtworks(
-                  allArtworks.applyFilter(filter),
-                  state.userLocation,
-                  state.savedArtistIds,
-              ),
-          closeSavedArtworks = closeSavedArtworks(state.userLocation, filter),
+          artworks = artworks,
+          closeSavedArtworks = closeSavedArtworks,
       )
     }
   }
@@ -421,6 +474,32 @@ class OverviewViewModel(
         .sortedBy { (_, distance) -> distance }
         .map { (artwork, _) -> artwork }
         .applyFilter(filter)
+  }
+
+  /**
+   * Builds the nearby list and the close saved row, leaving the row's artworks out of the list. The
+   * nearby list shows artworks by saved artists first, then the nearest ones.
+   */
+  private fun artworkSections(
+      userLocation: UserLocation?,
+      filter: ArtworkFilter,
+      savedArtistIds: Set<ArtistId>,
+  ): Pair<List<Artwork>, List<Artwork>> {
+    val closeSavedArtworks = closeSavedArtworks(userLocation, filter)
+    val closeSavedArtworkIds = closeSavedArtworks.mapTo(mutableSetOf()) { it.uid }
+    val nearbyArtworks =
+        sortedArtworks(
+            filterArtworksWithImages(allArtworks).applyFilter(filter).filterNot {
+              it.uid in closeSavedArtworkIds
+            },
+            userLocation,
+            savedArtistIds,
+        )
+    return nearbyArtworks to closeSavedArtworks
+  }
+
+  private fun filterArtworksWithImages(artworks: List<Artwork>): List<Artwork> = artworks.filter {
+    !it.imageUrl.isNullOrBlank()
   }
 
   /**

@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.platform.app.InstrumentationRegistry
 import com.artista.artista.R
 import com.artista.artista.model.artist.SavedArtistsRepository
 import com.artista.artista.model.artist.failingWikiDataRepository
@@ -23,7 +22,6 @@ import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.location.FakeLocationProvider
 import com.artista.artista.model.user.FakeUserRepository
-import com.artista.artista.ui.location.USER_LOCATION_PERMISSIONS
 import com.artista.artista.utils.FakeActivityResultRegistryOwner
 import com.artista.artista.utils.RecordingActivityResultRegistry
 import org.junit.Assert.assertEquals
@@ -47,17 +45,9 @@ class OverviewScreenErrorTest {
 
   @get:Rule val composeTestRule = createComposeRule()
 
-  private val instrumentation = InstrumentationRegistry.getInstrumentation()
-
   @Before
   fun setup() {
-    instrumentation.uiAutomation.adoptShellPermissionIdentity()
-    USER_LOCATION_PERMISSIONS.forEach { permission ->
-      instrumentation.uiAutomation.grantRuntimePermission(
-          instrumentation.targetContext.packageName,
-          permission,
-      )
-    }
+    grantLocationPermissions()
   }
 
   /**
@@ -200,6 +190,7 @@ class OverviewScreenErrorTest {
 
     composeTestRule.onNodeWithTag(OverviewTestTags.ERROR_MESSAGE).assertIsDisplayed()
     composeTestRule.onNodeWithTag(OverviewTestTags.SAVED_ARTWORKS_BUTTON).assertIsDisplayed()
+    composeTestRule.onNodeWithTag(OverviewTestTags.EMPTY_NEARBY_ARTWORKS).assertDoesNotExist()
     assertNull(registry.launchedRequestCode)
   }
 }

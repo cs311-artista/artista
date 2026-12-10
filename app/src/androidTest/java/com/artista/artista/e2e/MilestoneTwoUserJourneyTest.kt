@@ -84,6 +84,9 @@ class MilestoneTwoUserJourneyTest {
   private val timeoutMillis = 15_000L
   private lateinit var authRepository: FakeAuthRepository
   private lateinit var userId: String
+  private val imageBackedMockArtworks = mockArtworks.map {
+    it.copy(imageUrl = "https://example.com/image.jpg")
+  }
 
   private val credentialProvider = FakeGoogleCredentialProvider()
   /** Title of the artwork saved before going offline, so it can be looked up afterwards. */
@@ -112,7 +115,7 @@ class MilestoneTwoUserJourneyTest {
 
     val mockRepository = ArtworkRepositoryProvider.mockRepository
     mockRepository.clear()
-    ArtworkRepositoryProvider.populateAPI()
+    ArtworkRepositoryProvider.populateAPI(imageBackedMockArtworks)
 
     grantLocationPermissions()
     composeTestRule.setContent { AppContent(offline = false) }

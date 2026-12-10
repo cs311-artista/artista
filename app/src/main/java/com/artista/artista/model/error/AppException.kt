@@ -1,3 +1,4 @@
+// Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 package com.artista.artista.model.error
 
@@ -107,6 +108,30 @@ sealed class AppException(message: String? = null, cause: Throwable? = null) :
    * @author 5kyPhy
    */
   class PermissionsError(message: String? = null, cause: Throwable? = null) :
+      AppException(message, cause)
+
+  /**
+   * The maximum number of artworks that can be registered for nearby notifications was reached.
+   *
+   * @param max the maximum number of notifying artworks
+   * @param message details about the failure, meant for logs, if any
+   * @param cause the original failure, if any
+   * @author 5kyPhy
+   */
+  class NotificationLimitReached(
+      val max: Int,
+      message: String? = null,
+      cause: Throwable? = null,
+  ) : AppException(message, cause)
+
+  /**
+   * The artwork cannot be registered because it has no location.
+   *
+   * @param message details about the failure, meant for logs, if any
+   * @param cause the original failure, if any
+   * @author 5kyPhy
+   */
+  class ArtworkLocationUnavailable(message: String? = null, cause: Throwable? = null) :
       AppException(message, cause)
 
   /**
