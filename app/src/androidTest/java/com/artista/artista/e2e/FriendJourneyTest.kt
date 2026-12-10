@@ -79,6 +79,8 @@ class FriendJourneyTest {
   /**
    * Installs fake auth, user and friend repositories, seeds the friend, clears the mock artwork
    * repository, then composes the app.
+   *
+   * @author Timz3rr
    */
   @Before
   fun setUp() {
@@ -122,7 +124,11 @@ class FriendJourneyTest {
     }
   }
 
-  /** Restores the application repositories and drops the adopted shell permissions. */
+  /**
+   * Restores the application repositories and drops the adopted shell permissions.
+   *
+   * @author Timz3rr
+   */
   @After
   fun tearDown() {
     AuthRepositoryProvider.resetToApplicationRepository()
@@ -134,6 +140,8 @@ class FriendJourneyTest {
   /**
    * Checks that a friend can be added by code, opened, removed, and stays removed after reopening
    * the friend list and after signing out and back in.
+   *
+   * @author Timz3rr
    */
   @Test
   fun friendJourney_addsOpensAndRemovesAFriendAcrossSessions() {
