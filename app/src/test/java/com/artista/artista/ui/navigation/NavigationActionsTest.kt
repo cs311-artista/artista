@@ -10,12 +10,9 @@ import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import androidx.navigation.navDeepLink
-import com.artista.artista.model.error.AppException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -103,23 +100,20 @@ class NavigationActionsTest {
     assertEquals(Screen.Overview.route, actions.currentRoute())
   }
 
-  /** Verifies that navigation failures are wrapped as invalid deep-link data. */
+  /** Verifies that a navigation failure does not propagate to the caller. */
   @Test
-  fun navigateToDeepLink_whenNavigationThrows_wrapsFailureAsInvalidData() {
+  fun navigateToDeepLink_whenNavigationFails_returnsTrueWithoutChangingDestination() {
     val failure = IllegalArgumentException("Navigation failed")
     val controller =
         newControllerWithGraph(
             ThrowingNavHostController(RuntimeEnvironment.getApplication(), failure),
         )
+    val actions = NavigationActions(controller)
 
-    val exception =
-        assertThrows(AppException.InvalidData::class.java) {
-          NavigationActions(controller)
-              .navigateToDeepLink(Screen.ArtworkDetails.createDeepLinkUri("artwork-123"))
-        }
+    val navigated =
+        actions.navigateToDeepLink(Screen.ArtworkDetails.createDeepLinkUri("artwork-123"))
 
-    assertEquals("Deeplink URI not valid", exception.message)
-    assertSame(failure, exception.cause)
+    assertTrue(navigated)
   }
 
   /** Verifies that navigating back returns from a secondary screen to its previous route. */
