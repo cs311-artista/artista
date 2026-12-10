@@ -211,8 +211,8 @@ internal object Dimensions {
   val profileContentBottomPadding = 24.dp
   val profileTitleSubtitleSpacing = 4.dp
   val profileHeaderBannerSpacing = 24.dp
-  /** Width-to-height ratio of the profile picture banner. */
-  const val PROFILE_BANNER_ASPECT_RATIO = 2.1f
+  /** Diameter of the circular profile picture. */
+  val profilePictureDiameter = 212.dp
   val profileBannerSectionSpacing = 20.dp
   val profileSectionLabelCardsSpacing = 12.dp
   val profileOptionCardSpacing = 10.dp
@@ -221,9 +221,12 @@ internal object Dimensions {
   val profileOptionIconTextSpacing = 14.dp
   val profileOptionTitleSubtitleSpacing = 2.dp
   val profileOptionIconBoxSize = 40.dp
-  val profileEditPhotoPadding = 10.dp
-  val profileEditPhotoHorizontalPadding = 14.dp
-  val profileEditPhotoVerticalPadding = 6.dp
+  /** Inset of the edit button inside the corner of the square the picture is inscribed in. */
+  val profileEditPhotoPadding = 4.dp
+  /** Diameter of the round edit button. */
+  val profileEditPhotoButtonSize = 40.dp
+  /** Size of the pencil drawn in the edit button. */
+  val profileEditPhotoIconSize = 20.dp
   val profileLogoutTopSpacing = 24.dp
   val logoutButtonHorizontalPadding = 20.dp
   val logoutButtonVerticalPadding = 10.dp

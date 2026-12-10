@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,12 +19,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Share
@@ -71,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.artista.artista.R
 import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UserRepositoryLocal
@@ -103,6 +106,7 @@ private val IconBoxShape = RoundedCornerShape(Dimensions.cornerRadiusSmall)
  *   [com.artista.artista.ArtistaApp].
  * @param onPreferencesClick Callback invoked when the user opens their artist preferences.
  * @param onSavedArtworkClick Callback invoked when the user opens their saved artworks.
+ * @param onPicturePickerClick Callback invoked when the change photo sheet asks for the picker.
  * @param onFriendsClick Callback invoked when the user opens their friend list.
  * @param onTabSelected Callback invoked with the destination selected in the bottom navigation.
  * @author Timz3rr, krfpn
@@ -113,6 +117,7 @@ fun UserProfileScreen(
     userProfileViewModel: UserProfileViewModel,
     onPreferencesClick: () -> Unit = {},
     onSavedArtworkClick: () -> Unit = {},
+    onPicturePickerClick: () -> Unit = {},
     onFriendsClick: () -> Unit = {},
     onTabSelected: (Tab) -> Unit = {},
 ) {
@@ -145,9 +150,13 @@ fun UserProfileScreen(
         username = uiState.username,
         photoUrl = uiState.photoUrl,
         friendCode = uiState.friendCode,
+        photoSource = uiState.photoSource,
+        providerPhotoUrl = uiState.providerPhotoUrl,
         onUsernameSave = userProfileViewModel::updateUsername,
         onPreferencesClick = onPreferencesClick,
         onSavedArtworkClick = onSavedArtworkClick,
+        onPicturePickerClick = onPicturePickerClick,
+        onProviderPictureClick = userProfileViewModel::useProviderPicture,
         onFriendsClick = onFriendsClick,
         onLogoutClick = onLogoutClick,
         modifier = Modifier.padding(innerPadding),
@@ -165,9 +174,14 @@ fun UserProfileScreen(
  * @param photoUrl Link of the picture of the user, or null to display the placeholder.
  * @param friendCode Code other users enter to add the user as a friend, or null to hide the button
  *   sharing it.
+ * @param photoSource What set [photoUrl], or null when there is no picture.
+ * @param providerPhotoUrl Link of the picture the identity provider reports, or null when it has
+ *   none.
  * @param onUsernameSave Callback invoked with the username saved from the edit dialog.
  * @param onPreferencesClick Callback invoked when the artist preferences card is clicked.
  * @param onSavedArtworkClick Callback invoked when the saved artwork card is clicked.
+ * @param onPicturePickerClick Callback invoked when the sheet asks for the picture picker.
+ * @param onProviderPictureClick Callback invoked when the sheet asks for the Google picture.
  * @param onFriendsClick Callback invoked when the friends card is clicked.
  * @param onLogoutClick Callback invoked when the logout button is clicked.
  */
@@ -177,9 +191,13 @@ private fun ProfileContent(
     username: String?,
     photoUrl: String?,
     friendCode: String?,
+    photoSource: PhotoSource?,
+    providerPhotoUrl: String?,
     onUsernameSave: (String) -> Unit,
     onPreferencesClick: () -> Unit,
     onSavedArtworkClick: () -> Unit,
+    onPicturePickerClick: () -> Unit,
+    onProviderPictureClick: () -> Unit,
     onFriendsClick: () -> Unit,
     onLogoutClick: () -> Unit,
 ) {
@@ -200,7 +218,19 @@ private fun ProfileContent(
   }
 
   if (isChangingPhoto) {
-    ChangePhotoSheet(onDismiss = { isChangingPhoto = false })
+    ChangePhotoSheet(
+        providerPhotoUrl = providerPhotoUrl,
+        currentPhotoUrl = photoUrl,
+        currentPhotoSource = photoSource,
+        onArtworkSourceClick = {
+          // Closed before navigating: the profile stays on the back stack, so a sheet left open
+          // would be restored over the banner when the user comes back.
+          isChangingPhoto = false
+          onPicturePickerClick()
+        },
+        onProviderPictureClick = onProviderPictureClick,
+        onDismiss = { isChangingPhoto = false },
+    )
   }
 
   Column(
@@ -330,79 +360,86 @@ private fun ShareFriendCodeButton(friendCode: String) {
 }
 
 /**
- * Displays the picture of the user in a wide rounded banner, with the placeholder while there is no
- * picture to show, and the button opening the change photo sheet in its bottom-end corner.
+ * Displays the picture of the user in a circle, with the placeholder while there is no picture to
+ * show, and the button opening the change photo sheet in the corner of the square it is inscribed
+ * in.
  *
- * The banner crops the picture to a wide rectangle, as the design asks. A Google avatar is framed
- * for a circle, so part of it, such as the top of a face, may be cut off.
+ * A circle frames a face the way the identity providers do; the wide banner cut the top of one off.
  *
  * @param photoUrl link of the picture to download, or null when the user has none
  * @param onEditPhotoClick Callback invoked when the edit photo button is clicked.
  */
 @Composable
 private fun ProfileBanner(photoUrl: String?, onEditPhotoClick: () -> Unit) {
-  Box(modifier = Modifier.fillMaxWidth()) {
-    RemoteImage(
-        imageUrl = photoUrl,
-        contentDescription = stringResource(R.string.profile_picture_description),
-        // Crop fills the banner with the bitmap instead of letterboxing it inside.
-        contentScale = ContentScale.Crop,
-        imageTestTag = UserProfileTestTags.PROFILE_PICTURE_IMAGE,
-        fallbackTestTag = UserProfileTestTags.PROFILE_PICTURE_PLACEHOLDER,
-        // The area owns its size, its shape and its background: the picture and the placeholder
-        // must
-        // fill the same banner so that loading never changes the outline.
-        modifier =
-            Modifier.fillMaxWidth()
-                .aspectRatio(Dimensions.PROFILE_BANNER_ASPECT_RATIO)
-                // Clipped before the background so the surface fills the rounded shape.
-                .clip(CardShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .testTag(UserProfileTestTags.PROFILE_PICTURE),
-        // The words stand in for the picture; the artwork screens pass an icon instead.
-        fallback = { fallbackModifier ->
-          Text(
-              text = stringResource(R.string.profile_picture_placeholder),
-              modifier = fallbackModifier,
-              style = MaterialTheme.typography.headlineMedium,
-              textAlign = TextAlign.Center,
-              color = MaterialTheme.colorScheme.primary,
-          )
-        },
-    )
-    // Edit photo button
-    Surface(
-        onClick = onEditPhotoClick,
-        modifier =
-            Modifier.align(Alignment.BottomEnd)
-                .padding(Dimensions.profileEditPhotoPadding)
-                .testTag(UserProfileTestTags.EDIT_PHOTO_BUTTON),
-        shape = PillShape,
-        color = MaterialTheme.colorScheme.surface,
-    ) {
-      Text(
-          text = stringResource(R.string.profile_edit_photo),
+  Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    // The square the circle is inscribed in: the button sits in its corner, in the space the
+    // circle's curvature leaves empty, so the header keeps the height of the picture alone.
+    Box {
+      RemoteImage(
+          imageUrl = photoUrl,
+          contentDescription = stringResource(R.string.profile_picture_description),
+          // Crop fills the circle with the bitmap instead of letterboxing it inside.
+          contentScale = ContentScale.Crop,
+          imageTestTag = UserProfileTestTags.PROFILE_PICTURE_IMAGE,
+          fallbackTestTag = UserProfileTestTags.PROFILE_PICTURE_PLACEHOLDER,
+          // The area owns its size, its shape and its background: the picture and the placeholder
+          // must fill the same circle so that loading never changes the outline.
           modifier =
-              Modifier.padding(
-                  horizontal = Dimensions.profileEditPhotoHorizontalPadding,
-                  vertical = Dimensions.profileEditPhotoVerticalPadding,
-              ),
-          style = MaterialTheme.typography.labelLarge,
-          color = MaterialTheme.colorScheme.onSurface,
+              Modifier.size(Dimensions.profilePictureDiameter)
+                  // Clipped before the background so the surface fills the circle.
+                  .clip(CircleShape)
+                  .background(MaterialTheme.colorScheme.surface)
+                  .testTag(UserProfileTestTags.PROFILE_PICTURE),
+          // The words stand in for the picture; the artwork screens pass an icon instead.
+          fallback = { fallbackModifier ->
+            Text(
+                text = stringResource(R.string.profile_picture_placeholder),
+                modifier = fallbackModifier,
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.primary,
+            )
+          },
       )
+      // In the corner of the square rather than under the circle: the gap the curvature leaves is
+      // small, so the button is an icon rather than a labelled pill.
+      Surface(
+          onClick = onEditPhotoClick,
+          modifier =
+              Modifier.align(Alignment.BottomEnd)
+                  .padding(Dimensions.profileEditPhotoPadding)
+                  .size(Dimensions.profileEditPhotoButtonSize)
+                  .testTag(UserProfileTestTags.EDIT_PHOTO_BUTTON),
+          shape = CircleShape,
+          color = MaterialTheme.colorScheme.surface,
+      ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          Icon(
+              imageVector = Icons.Filled.Edit,
+              contentDescription = stringResource(R.string.profile_edit_photo),
+              modifier = Modifier.size(Dimensions.profileEditPhotoIconSize),
+              tint = MaterialTheme.colorScheme.onSurface,
+          )
+        }
+      }
     }
   }
 }
 
 /**
- * White rounded card with an optional icon, a title, a subtitle and a trailing chevron, used both
- * for the personal space entries and for the change photo sheet options.
+ * White rounded card with an optional icon, a title, a subtitle and a trailing icon, used both for
+ * the personal space entries and for the change photo sheet options.
  *
  * @param modifier Modifier applied to the card container.
  * @param title Main text of the card.
  * @param subtitle Secondary text shown under the title.
  * @param icon Icon shown in a grey box before the texts, or null to show none.
  * @param onClick Callback invoked when the card is clicked, or null to make it not clickable.
+ * @param trailingIcon Icon drawn at the end of the row, a chevron by default, or null to draw none.
+ * @param trailingContentDescription Description of [trailingIcon], or null when the title already
+ *   names it.
+ * @param trailingTestTag Tag identifying [trailingIcon] in the UI tests, or null to tag it as the
+ *   card's own icon.
  */
 @Composable
 private fun ProfileOptionCard(
@@ -411,9 +448,19 @@ private fun ProfileOptionCard(
     subtitle: String,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
+    trailingIcon: ImageVector? = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+    trailingContentDescription: String? = null,
+    trailingTestTag: String? = null,
 ) {
   val content: @Composable () -> Unit = {
-    ProfileOptionCardContent(title = title, subtitle = subtitle, icon = icon)
+    ProfileOptionCardContent(
+        title = title,
+        subtitle = subtitle,
+        icon = icon,
+        trailingIcon = trailingIcon,
+        trailingContentDescription = trailingContentDescription,
+        trailingTestTag = trailingTestTag,
+    )
   }
   // Surface has no overload with a nullable onClick, and a clickable modifier would draw its
   // ripple outside the rounded shape, so the two cases use their own Surface.
@@ -436,14 +483,25 @@ private fun ProfileOptionCard(
 }
 
 /**
- * Row inside a [ProfileOptionCard]: the optional icon box, the texts and the chevron.
+ * Row inside a [ProfileOptionCard]: the optional icon box, the texts and the trailing icon.
  *
  * @param title Main text of the card.
  * @param subtitle Secondary text shown under the title.
  * @param icon Icon shown in a grey box before the texts, or null to show none.
+ * @param trailingIcon Icon drawn at the end of the row, or null to draw none.
+ * @param trailingContentDescription Description of [trailingIcon], or null when the title names it.
+ * @param trailingTestTag Tag identifying [trailingIcon] in the UI tests, or null to tag it as the
+ *   card's own icon.
  */
 @Composable
-private fun ProfileOptionCardContent(title: String, subtitle: String, icon: ImageVector?) {
+private fun ProfileOptionCardContent(
+    title: String,
+    subtitle: String,
+    icon: ImageVector?,
+    trailingIcon: ImageVector?,
+    trailingContentDescription: String?,
+    trailingTestTag: String?,
+) {
   Row(
       modifier =
           Modifier.padding(
@@ -489,23 +547,47 @@ private fun ProfileOptionCardContent(title: String, subtitle: String, icon: Imag
           overflow = TextOverflow.Ellipsis,
       )
     }
-    Icon(
-        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurface,
-    )
+    // A card with nothing to open draws no trailing icon: the chevron would promise a screen.
+    trailingIcon?.let { picturedIcon ->
+      Icon(
+          imageVector = picturedIcon,
+          contentDescription = trailingContentDescription,
+          modifier = Modifier.testTag(trailingTestTag ?: UserProfileTestTags.CARD_TRAILING_ICON),
+          tint = MaterialTheme.colorScheme.onSurface,
+      )
+    }
   }
 }
 
 /**
  * Bottom sheet listing where the profile photo can come from.
  *
+ * The device library was scrapped, so the sheet offers the saved artworks and the picture of the
+ * Google account, and nothing else.
+ *
+ * @param providerPhotoUrl the picture the identity provider reports, or null when it has none
+ * @param currentPhotoUrl the picture the profile holds right now, or null when it has none
+ * @param currentPhotoSource what set [currentPhotoUrl], or null when there is no picture
+ * @param onArtworkSourceClick Callback invoked when the user picks the saved-artwork source.
+ * @param onProviderPictureClick Callback invoked when the user picks the Google source.
  * @param onDismiss Callback invoked when the sheet is closed, by Cancel, a swipe down or a tap on
  *   the scrim.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChangePhotoSheet(onDismiss: () -> Unit) {
+private fun ChangePhotoSheet(
+    providerPhotoUrl: String?,
+    currentPhotoUrl: String?,
+    currentPhotoSource: PhotoSource?,
+    onArtworkSourceClick: () -> Unit,
+    onProviderPictureClick: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+  // The same URL owned by an artwork is not the Google picture, so the source is part of the test.
+  val isProviderCurrent =
+      providerPhotoUrl != null &&
+          currentPhotoSource == PhotoSource.PROVIDER &&
+          currentPhotoUrl == providerPhotoUrl
   ModalBottomSheet(
       onDismissRequest = onDismiss,
       modifier = Modifier.testTag(UserProfileTestTags.CHANGE_PHOTO_SHEET),
@@ -532,15 +614,38 @@ private fun ChangePhotoSheet(onDismiss: () -> Unit) {
         Spacer(modifier = Modifier.height(Dimensions.profileSheetSubtitleOptionsSpacing))
       }
       ProfileOptionCard(
-          title = stringResource(R.string.profile_change_photo_library),
-          subtitle = stringResource(R.string.profile_change_photo_library_subtitle),
-          modifier = Modifier.testTag(UserProfileTestTags.CHANGE_PHOTO_LIBRARY_OPTION),
-      )
-      ProfileOptionCard(
           title = stringResource(R.string.profile_change_photo_saved_artwork),
           subtitle = stringResource(R.string.profile_change_photo_saved_artwork_subtitle),
+          onClick = onArtworkSourceClick,
           modifier = Modifier.testTag(UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION),
       )
+      if (providerPhotoUrl == null) {
+        // Nothing the user can do in the app adds a photo to their Google account, so the card
+        // explains why it cannot be used instead of offering an action that would fail.
+        ProfileOptionCard(
+            title = stringResource(R.string.profile_change_photo_google),
+            subtitle = stringResource(R.string.profile_change_photo_google_unavailable),
+            // The card explains why it cannot be used and leads nowhere, so it keeps no chevron.
+            trailingIcon = null,
+            modifier = Modifier.testTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION),
+        )
+      } else {
+        ProfileOptionCard(
+            title = stringResource(R.string.profile_change_photo_google),
+            subtitle = stringResource(R.string.profile_change_photo_google_subtitle),
+            // Already the picture: the card stays clickable, but there is nothing to write.
+            onClick = if (isProviderCurrent) ({}) else onProviderPictureClick,
+            // Tapping this card writes the photo, it never opens another screen, so it draws no
+            // chevron in either state; the check mark is the only icon it can show.
+            trailingIcon = if (isProviderCurrent) Icons.Filled.CheckCircle else null,
+            trailingContentDescription =
+                if (isProviderCurrent) stringResource(R.string.profile_change_photo_current)
+                else null,
+            trailingTestTag =
+                if (isProviderCurrent) UserProfileTestTags.CHANGE_PHOTO_GOOGLE_CURRENT else null,
+            modifier = Modifier.testTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION),
+        )
+      }
       Spacer(modifier = Modifier.height(Dimensions.profileSheetCancelTopSpacing))
       Surface(
           onClick = onDismiss,

@@ -12,6 +12,7 @@ import com.artista.artista.model.authentication.AuthRepository
 import com.artista.artista.model.authentication.AuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.PendingUsernameRename
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserRepository
@@ -111,6 +112,10 @@ fun findUsernameIssue(name: String): UsernameIssue? {
  * @property photoUrl link of the profile picture of the user, or null when they have none, so that
  *   the screen shows its placeholder whatever the reason the picture is missing (absent from the
  *   profile, still loading, or failed to download).
+ * @property photoSource what set [photoUrl], or null when there is no picture, so the sheet marks
+ *   as current only a choice the user actually holds.
+ * @property providerPhotoUrl link of the picture the identity provider reports, or null when it has
+ *   none, so the sheet can offer it.
  * @property errorMessageResId string resource of the message shown when loading or saving the
  *   profile fails, or null when there is nothing to show.
  * @property friendCode code other users enter to add this user as a friend, which is their user id,
@@ -120,6 +125,8 @@ fun findUsernameIssue(name: String): UsernameIssue? {
 data class UserProfileUiState(
     val username: String? = null,
     val photoUrl: String? = null,
+    val photoSource: PhotoSource? = null,
+    val providerPhotoUrl: String? = null,
     @param:StringRes val errorMessageResId: Int? = null,
     val friendCode: String? = null,
 )
@@ -157,6 +164,14 @@ class UserProfileViewModel(
   // anything, so only the latest load or save of the current user is kept running.
   private var profileJob: Job? = null
 
+  // A picture write of its own, so that saving the provider picture does not cancel a rename that
+  // is still running, and so the sheet can tell a write in flight from an idle screen.
+  private var pictureJob: Job? = null
+
+  // A picture read of its own, so that a write can stop it and so that two refreshes cannot both
+  // land, the older one last.
+  private var refreshJob: Job? = null
+
   // A rename replaced while still running was never saved, so a failed rename goes back to this
   // name and not to the one displayed just before it.
   private var lastSavedUsername: String? = null
@@ -174,9 +189,16 @@ class UserProfileViewModel(
    * @param authUser the signed-in user, or null when nobody is signed in
    */
   private fun onAuthStateChanged(authUser: AuthUser?) {
+    // A repeated notice of the user already displayed changes nothing, and acting on it would stop
+    // the load, the save or the picture write still running for them. Production drops an unchanged
+    // user before emitting, and this keeps the invariant on the ViewModel's own side.
+    if (authUser != null && authUser.uid == signedInUid) return
     // Stops the load or save of the previous user: if Alice signs out and Bob signs in while her
     // slow load is still running, its late result would otherwise replace Bob's name with Alice's.
     profileJob?.cancel()
+    // Stops the picture write as well, for the same reason: its failure handler would otherwise put
+    // the picture of the user who left back on the screen of the next one.
+    pictureJob?.cancel()
     lastSavedUsername = null
     if (authUser == null) {
       // Nobody signed in from the start (e.g. before Google sign-in is wired): a username already
@@ -189,7 +211,16 @@ class UserProfileViewModel(
     // Clears the previous user's name and picture, so neither is displayed while the new profile
     // loads: on a shared phone, their face must not stay on the next user's screen. The friend code
     // is known at once: it is the user id, so it needs no load and can be shared even offline.
-    _uiState.update { it.copy(username = null, photoUrl = null, friendCode = authUser.uid) }
+    _uiState.update {
+      it.copy(
+          username = null,
+          photoUrl = null,
+          photoSource = null,
+          // From the session, so the sheet can offer it even when the profile cannot be read.
+          providerPhotoUrl = authUser.photoUrl?.takeIf { url -> url.isNotBlank() },
+          friendCode = authUser.uid,
+      )
+    }
     launchProfileJob(
         onError = { error ->
           // Being offline is expected when a cached name is displayed: the user has what they need
@@ -210,7 +241,15 @@ class UserProfileViewModel(
    * @param uid identifier of the user who left
    */
   private fun forgetUser(uid: UserId) {
-    _uiState.update { it.copy(username = null, photoUrl = null, friendCode = null) }
+    _uiState.update {
+      it.copy(
+          username = null,
+          photoUrl = null,
+          photoSource = null,
+          providerPhotoUrl = null,
+          friendCode = null,
+      )
+    }
     // Cleared so that no name stays on a shared phone and a rename cancelled by the sign-out cannot
     // leave a stale value. Not part of profileJob, which the next sign-in would cancel.
     viewModelScope.launch { usernameCache.clearUsername(uid) }
@@ -332,14 +371,23 @@ class UserProfileViewModel(
   fun setUser(user: User) {
     // copy() keeps the other state fields instead of resetting them to their defaults.
     _uiState.update { state ->
+      // A write in flight owns the picture: the profile this user comes from may have been read
+      // before the write landed, and its picture is the one the write is replacing.
+      val pictureIsBeingWritten = pictureJob?.isActive == true
       state.copy(
           // A blank name carries no information: no displayed name means the placeholder is shown
           // instead.
           username = user.userName?.takeIf { it.isNotBlank() },
           // A blank link names no picture, so it counts as no picture, as a blank name counts as no
           // name. A blank link would otherwise be requested over the network and fail.
-          photoUrl = user.photoUrl?.takeIf { it.isNotBlank() },
+          photoUrl =
+              if (pictureIsBeingWritten) state.photoUrl
+              else user.photoUrl?.takeIf { it.isNotBlank() },
           friendCode = user.uid,
+          // No picture means no owner: nothing for the sheet to mark as the current choice.
+          photoSource =
+              if (pictureIsBeingWritten) state.photoSource
+              else if (user.photoUrl.isNullOrBlank()) null else user.photoSource,
       )
     }
   }
@@ -410,6 +458,84 @@ class UserProfileViewModel(
    */
   fun clearErrorMessage() {
     _uiState.update { it.copy(errorMessageResId = null) }
+  }
+
+  /**
+   * Replaces the displayed picture with the one the identity provider reports, and stores it as
+   * provider-owned.
+   *
+   * Ignored when nobody is signed in, when the provider reports no picture, when a write is already
+   * running, and when the Google picture already is the displayed one: writing again would cost a
+   * round trip for nothing.
+   *
+   * @author timo-by
+   */
+  fun useProviderPicture() {
+    val uid = signedInUid ?: return
+    val providerUrl = _uiState.value.providerPhotoUrl ?: return
+    if (pictureJob?.isActive == true) return
+    val previous = _uiState.value
+    if (previous.photoSource == PhotoSource.PROVIDER && previous.photoUrl == providerUrl) return
+    // A read still running would put the stored picture back when it finishes, undoing the write.
+    refreshJob?.cancel()
+    // Displayed before it is saved, so the picture reacts at once.
+    _uiState.update { it.copy(photoUrl = providerUrl, photoSource = PhotoSource.PROVIDER) }
+    pictureJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              // The store still holds the previous picture, so displaying the provider one would
+              // make the sheet mark as current a choice that was never saved. A session change
+              // cancels this write, so the handler never runs for a user who has left.
+              _uiState.update {
+                it.copy(
+                    photoUrl = previous.photoUrl,
+                    photoSource = previous.photoSource,
+                    errorMessageResId = error.toMessageRes(),
+                )
+              }
+            },
+        ) {
+          userRepository.updatePhotoUrl(uid, providerUrl, PhotoSource.PROVIDER)
+        }
+  }
+
+  /**
+   * Re-reads the picture of the signed-in user, leaving the displayed name alone.
+   *
+   * The picker writes the picture on another destination, behind this ViewModel's back, so the
+   * banner would otherwise keep showing the previous picture until the next session read the
+   * profile. Only the picture is read, so the name does not blank out and come back on every visit.
+   *
+   * A failure is silent: the picture already displayed is the one the user had a moment ago, and an
+   * error message for a cosmetic refresh would be noise.
+   *
+   * @author timo-by
+   */
+  fun refreshPicture() {
+    val uid = signedInUid ?: return
+    // The answer of an earlier refresh is older than the one asked for now, so it is stopped rather
+    // than raced.
+    refreshJob?.cancel()
+    refreshJob =
+        viewModelScope.launchCatching(tag = TAG, onError = {}) {
+          val user = findUser(uid) ?: return@launchCatching
+          // A read the write stopped may still return, because a backend read is not interrupted:
+          // the picture it holds is the one the write is replacing, so its answer is dropped.
+          currentCoroutineContext().ensureActive()
+          val pictureUrl = user.photoUrl?.takeIf { it.isNotBlank() }
+          val source = if (pictureUrl == null) null else user.photoSource
+          // Ignored when the session moved on while the read was in flight, so the next user never
+          // inherits the picture of the previous one, and while a write runs, where the answer is
+          // the picture that write is about to replace.
+          _uiState.update { state ->
+            if (signedInUid == uid && pictureJob?.isActive != true) {
+              state.copy(photoUrl = pictureUrl, photoSource = source)
+            } else {
+              state
+            }
+          }
+        }
   }
 
   /**

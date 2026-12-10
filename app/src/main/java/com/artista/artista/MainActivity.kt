@@ -96,6 +96,8 @@ import com.artista.artista.ui.overview.OverviewViewModel
 import com.artista.artista.ui.permission.LocationPermissionRoute
 import com.artista.artista.ui.preferences.ArtistPreferencesScreen
 import com.artista.artista.ui.preferences.ArtistPreferencesViewModel
+import com.artista.artista.ui.profile.ProfilePicturePickerScreen
+import com.artista.artista.ui.profile.ProfilePicturePickerViewModel
 import com.artista.artista.ui.profile.UserProfileScreen
 import com.artista.artista.ui.profile.UserProfileViewModel
 import com.artista.artista.ui.profile.UsernameOnboardingScreen
@@ -104,6 +106,16 @@ import com.artista.artista.ui.search.SearchScreenViewModel
 import com.artista.artista.ui.theme.ArtistaTheme
 import com.artista.artista.ui.theme.Dimensions
 import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
+/**
+ * Key of the flag the picture picker sets on the profile entry once it has written a picture.
+ *
+ * The flag is what lets the profile read its picture exactly once per write instead of on every
+ * visit: the profile clears it as it reads.
+ */
+private const val PICTURE_SAVED_KEY = "profile_picture_saved"
 
 /**
  * Hosts the Artista app's root composition, and through it the navigation graph.
@@ -497,29 +509,79 @@ fun ArtistaNavHost(
         startDestination = Screen.Profile.route,
         route = C.Constants.PROFILE_GRAPH_ROUTE,
     ) {
-      composable(Screen.Profile.route) {
+      composable(Screen.Profile.route) { backStackEntry ->
+        val userProfileViewModel =
+            viewModel<UserProfileViewModel>(
+                // Read once per session: returning to the tab reuses this ViewModel, and the
+                // picture is only read again when the picker reports that it wrote one. Scoped to
+                // the graph rather than to the activity: signing out has to take it with it.
+                viewModelStoreOwner = graphViewModelStoreOwner,
+                factory =
+                    UserProfileViewModel.provideFactory(
+                        authRepository = authRepository,
+                        userRepository = userRepository,
+                        usernameCache =
+                            UsernameCacheDataStore(
+                                LocalContext.current.applicationContext.usernameDataStore
+                            ),
+                    ),
+            )
+        // The picker cannot reach this ViewModel, so it leaves a flag on this entry instead: the
+        // picture is read once, on the way back from a write, and not on every other return.
+        LaunchedEffect(Unit) {
+          if (backStackEntry.savedStateHandle.get<Boolean>(PICTURE_SAVED_KEY) == true) {
+            userProfileViewModel.refreshPicture()
+            backStackEntry.savedStateHandle[PICTURE_SAVED_KEY] = false
+          }
+        }
         UserProfileScreen(
-            userProfileViewModel =
-                viewModel(
-                    // Read once per session, so returning to the tab does not read the profile
-                    // again nor blank the name being displayed. Scoped to the graph rather than to
-                    // the activity: signing out has to take this ViewModel with it.
-                    viewModelStoreOwner = graphViewModelStoreOwner,
-                    factory =
-                        UserProfileViewModel.provideFactory(
-                            authRepository = authRepository,
-                            userRepository = userRepository,
-                            usernameCache =
-                                UsernameCacheDataStore(
-                                    LocalContext.current.applicationContext.usernameDataStore
-                                ),
-                        ),
-                ),
+            userProfileViewModel = userProfileViewModel,
             onLogoutClick = onLogout,
             onPreferencesClick = { navController.navigate(Screen.ArtistPreferences.route) },
             onSavedArtworkClick = { navController.navigate(Screen.SavedArtworks.route) },
+            onPicturePickerClick = { navController.navigate(Screen.ProfilePicturePicker.route) },
             onFriendsClick = { navController.navigate(Screen.FriendList.route) },
             onTabSelected = { tab -> navigationActions.navigateTo(tab.destination) },
+        )
+      }
+      composable(Screen.ProfilePicturePicker.route) {
+        val pickerViewModel =
+            viewModel<ProfilePicturePickerViewModel>(
+                factory =
+                    ProfilePicturePickerViewModel.provideFactory(
+                        authRepository = authRepository,
+                        userRepository = userRepository,
+                        savedArtworksRepository = savedArtworksRepository,
+                    )
+            )
+        // Reports a written picture to the profile entry underneath, so it reads the new one when
+        // the user comes back instead of on every visit to the tab. The count is read rather than
+        // an event collected: a write that lands while this screen is being recreated would send an
+        // event nobody is listening to, and the banner would keep the old picture.
+        val reportSavedPicture: () -> Unit = {
+          navController.previousBackStackEntry?.savedStateHandle?.set(PICTURE_SAVED_KEY, true)
+        }
+        LaunchedEffect(pickerViewModel) {
+          pickerViewModel.uiState
+              .map { it.savedPictureCount }
+              .distinctUntilChanged()
+              .collect { saved -> if (saved > 0) reportSavedPicture() }
+        }
+        ProfilePicturePickerScreen(
+            viewModel = pickerViewModel,
+            onBackClick = { navigationActions.goBack() },
+            onTabSelected = { tab ->
+              // A write still running, or already written, changes the picture after this screen is
+              // gone: the profile is told now, so the next visit shows it. A failed write costs one
+              // harmless read.
+              if (
+                  pickerViewModel.uiState.value.isSaving ||
+                      pickerViewModel.uiState.value.savedPictureCount > 0
+              ) {
+                reportSavedPicture()
+              }
+              navigationActions.navigateTo(tab.destination)
+            },
         )
       }
       composable(Screen.FriendList.route) {

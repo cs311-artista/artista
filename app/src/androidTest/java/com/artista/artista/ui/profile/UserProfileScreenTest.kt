@@ -1,5 +1,6 @@
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.profile
 
 import android.content.ClipboardManager
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -25,6 +27,8 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -42,11 +46,15 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.test.FakeImageLoaderEngine
 import com.artista.artista.R
 import com.artista.artista.model.authentication.FakeAuthRepository
+import com.artista.artista.model.authentication.FakeAuthUser
+import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserRepositoryLocal
 import com.artista.artista.model.user.UsernameCacheInMemory
 import com.artista.artista.ui.artwork.failingImageEngine
 import com.artista.artista.ui.artwork.installFakeImageLoader
+import com.artista.artista.ui.artwork.recordingImageEngine
 import com.artista.artista.ui.artwork.waitUntilFallbackDisappears
 import com.artista.artista.ui.navigation.NavigationTestTags
 import com.artista.artista.ui.navigation.Tab
@@ -251,14 +259,14 @@ class UserProfileScreenTest {
 
   /** Verifies that the edit photo button is shown on the banner with its label. */
   @Test
-  fun editPhotoButton_isDisplayedWithItsLabel() {
+  fun editPhotoButton_isDisplayedWithItsDescription() {
     setProfileContent()
 
     composeTestRule
         .onNodeWithTag(UserProfileTestTags.EDIT_PHOTO_BUTTON)
         .performScrollTo()
         .assertIsDisplayed()
-        .assertTextEquals(string(R.string.profile_edit_photo))
+        .assertContentDescriptionEquals(string(R.string.profile_edit_photo))
   }
 
   /** Verifies that the change photo sheet stays closed until the user asks for it. */
@@ -269,9 +277,9 @@ class UserProfileScreenTest {
     composeTestRule.onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SHEET).assertDoesNotExist()
   }
 
-  /** Verifies that clicking the edit photo button opens the sheet with all its elements. */
+  /** Verifies that clicking the edit photo button opens the sheet with exactly its two sources. */
   @Test
-  fun editPhotoButton_click_opensChangePhotoSheet() {
+  fun editPhotoButton_click_opensSheetWithTwoSources() {
     setProfileContent()
 
     openChangePhotoSheet()
@@ -282,49 +290,211 @@ class UserProfileScreenTest {
         .onNodeWithText(string(R.string.profile_change_photo_subtitle))
         .assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_LIBRARY_OPTION)
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION)
         .assertIsDisplayed()
     composeTestRule
-        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION)
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION)
         .assertIsDisplayed()
     composeTestRule.onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_CANCEL).assertIsDisplayed()
   }
 
-  /** Verifies that each option of the sheet shows its title and subtitle. */
+  /** Verifies that the scrapped library source is gone from the sheet. */
   @Test
-  fun changePhotoSheet_optionsDisplayTheirTitlesAndSubtitles() {
+  fun changePhotoSheet_hasNoLibraryCard() {
     setProfileContent()
 
     openChangePhotoSheet()
 
+    // The tag no longer exists, so the card is looked for by the words it used to show.
+    composeTestRule.onNodeWithText("Choose from library").assertDoesNotExist()
+  }
+
+  /** Verifies that the Google source is offered when the account reports a picture. */
+  @Test
+  fun googleCard_withAProviderPicture_isClickable() {
+    setProfileContentWithPicture(
+        stored = userWithPicture(null),
+        providerPhotoUrl = TEST_PICTURE_URL,
+    )
+
+    openChangePhotoSheet()
+
     composeTestRule
-        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_LIBRARY_OPTION)
-        .assertTextContains(string(R.string.profile_change_photo_library))
-        .assertTextContains(string(R.string.profile_change_photo_library_subtitle))
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION)
+        .assertHasClickAction()
+  }
+
+  /** Verifies that an artwork-owned picture is not shown as the Google source. */
+  @Test
+  fun googleCard_withAProviderPicture_isNotMarkedCurrent() {
+    setProfileContentWithPicture(
+        stored = userWithPicture(TEST_OTHER_PICTURE_URL).copy(photoSource = PhotoSource.ARTWORK),
+        providerPhotoUrl = TEST_PICTURE_URL,
+    )
+
+    openChangePhotoSheet()
+
     composeTestRule
-        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION)
-        .assertTextContains(string(R.string.profile_change_photo_saved_artwork))
-        .assertTextContains(string(R.string.profile_change_photo_saved_artwork_subtitle))
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_CURRENT, useUnmergedTree = true)
+        .assertDoesNotExist()
+  }
+
+  /** Verifies that a provider-owned picture that is not the provider's is not marked current. */
+  @Test
+  fun googleCard_withADifferentStoredPicture_isNotMarkedCurrent() {
+    setProfileContentWithPicture(
+        stored = userWithPicture(TEST_OTHER_PICTURE_URL),
+        providerPhotoUrl = TEST_PICTURE_URL,
+    )
+
+    openChangePhotoSheet()
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_CURRENT, useUnmergedTree = true)
+        .assertDoesNotExist()
+  }
+
+  /** Verifies that the Google source cannot be picked when the account has no picture. */
+  @Test
+  fun googleCard_withoutAProviderPicture_isDisabled() {
+    setProfileContentWithPicture(stored = userWithPicture(null), providerPhotoUrl = null)
+
+    openChangePhotoSheet()
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION)
+        .assertHasNoClickAction()
+  }
+
+  /** Verifies that the disabled Google card states why it cannot be used. */
+  @Test
+  fun googleCard_withoutAProviderPicture_saysTheAccountHasNoPhoto() {
+    setProfileContentWithPicture(stored = userWithPicture(null), providerPhotoUrl = null)
+
+    openChangePhotoSheet()
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION)
+        .assertTextContains(string(R.string.profile_change_photo_google_unavailable))
   }
 
   /**
-   * Verifies that the photo source options are displayed but not clickable, since picking a photo
-   * is not implemented yet.
+   * Verifies that the sheet draws a chevron only on the card that leads somewhere.
+   *
+   * The unavailable Google card opens nothing, so a chevron would promise a screen that does not
+   * exist; the Saved Artwork card still opens the picker and keeps its own.
    */
-  // TODO: update or remove this test when implementing the custom profile picture: it checks the
-  //  temporary state of the options, which must become clickable (see ChangePhotoSheet).
   @Test
-  fun changePhotoSheet_optionsAreNotClickable() {
+  fun googleCard_withoutAProviderPicture_drawsNoChevron() {
+    setProfileContentWithPicture(stored = userWithPicture(null), providerPhotoUrl = null)
+
+    openChangePhotoSheet()
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION, useUnmergedTree = true)
+        .assert(!hasAnyDescendant(hasTestTag(UserProfileTestTags.CARD_TRAILING_ICON)))
+    composeTestRule
+        .onNodeWithTag(
+            UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION,
+            useUnmergedTree = true,
+        )
+        .assert(hasAnyDescendant(hasTestTag(UserProfileTestTags.CARD_TRAILING_ICON)))
+  }
+
+  /**
+   * Verifies that the available Google card draws no chevron either.
+   *
+   * Tapping it writes the photo instead of opening a screen, so the chevron would promise a
+   * navigation that never happens; the check mark still marks it once it is the picture.
+   */
+  @Test
+  fun googleCard_withAProviderPicture_drawsNoChevron() {
+    setProfileContentWithPicture(
+        stored = userWithPicture(null),
+        providerPhotoUrl = TEST_PICTURE_URL,
+    )
+
+    openChangePhotoSheet()
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION, useUnmergedTree = true)
+        .assert(!hasAnyDescendant(hasTestTag(UserProfileTestTags.CARD_TRAILING_ICON)))
+  }
+
+  /** Verifies that the Google source is marked when it already is the picture. */
+  @Test
+  fun googleCard_whenItIsThePicture_isMarkedCurrent() {
+    setProfileContentWithPicture(
+        stored = userWithPicture(TEST_PICTURE_URL),
+        providerPhotoUrl = TEST_PICTURE_URL,
+    )
+
+    openChangePhotoSheet()
+
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_CURRENT, useUnmergedTree = true)
+        .assertIsDisplayed()
+  }
+
+  /** Verifies that the Saved Artwork source stays available when there is nothing to pick. */
+  @Test
+  fun savedArtworkCard_withNoSavedArtwork_isClickable() {
     setProfileContent()
 
     openChangePhotoSheet()
 
     composeTestRule
-        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_LIBRARY_OPTION)
-        .assertHasNoClickAction()
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION)
+        .assertHasClickAction()
+  }
+
+  /** Verifies that the Saved Artwork source asks the host to open the picker. */
+  @Test
+  fun savedArtworkCard_click_invokesThePickerCallback() {
+    var opened = false
+    setProfileContent(onPicturePickerClick = { opened = true })
+
+    openChangePhotoSheet()
     composeTestRule
         .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION)
-        .assertHasNoClickAction()
+        .performClick()
+
+    composeTestRule.runOnIdle { assertTrue(opened) }
+  }
+
+  /** Verifies that picking the Saved Artwork source closes the sheet before it navigates. */
+  @Test
+  fun savedArtworkCard_click_closesTheSheet() {
+    setProfileContent()
+
+    openChangePhotoSheet()
+    composeTestRule
+        .onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SAVED_ARTWORK_OPTION)
+        .performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_SHEET).assertDoesNotExist()
+  }
+
+  /** Verifies that picking the Google source stores the picture the account reports. */
+  @Test
+  fun googleCard_click_storesTheProviderPicture() {
+    val user = userWithPicture(null)
+    val userRepository = FakeUserRepository().apply { store(user) }
+    val viewModel =
+        UserProfileViewModel(
+            FakeAuthRepository(FakeAuthUser(user.uid, photoUrl = TEST_PICTURE_URL)),
+            userRepository,
+            UsernameCacheInMemory(),
+        )
+    setProfileContent(viewModel = viewModel)
+
+    openChangePhotoSheet()
+    composeTestRule.onNodeWithTag(UserProfileTestTags.CHANGE_PHOTO_GOOGLE_OPTION).performClick()
+    composeTestRule.waitForIdle()
+
+    assertEquals(TEST_PICTURE_URL, userRepository.storedUser(user.uid)?.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, userRepository.storedUser(user.uid)?.photoSource)
   }
 
   /** Verifies that the cancel button closes the sheet. */
@@ -913,23 +1083,6 @@ class UserProfileScreenTest {
   }
 
   /**
-   * Builds a fake engine that answers every request with an image and records what it was asked
-   * for, so a test can tell which links the screen requested.
-   *
-   * @param requested collects the data of each request
-   */
-  private fun recordingImageEngine(requested: MutableList<Any?>): FakeImageLoaderEngine =
-      FakeImageLoaderEngine.Builder()
-          .intercept(
-              predicate = { data ->
-                requested += data
-                true
-              },
-              image = ColorImage(Color.Red.toArgb()),
-          )
-          .build()
-
-  /**
    * Displays a profile screen whose ViewModel holds the given user, with nobody signed in so the
    * tests never reach Firebase.
    *
@@ -940,6 +1093,20 @@ class UserProfileScreenTest {
     val viewModel = signedOutViewModel().apply { setUser(user) }
     setProfileContent(viewModel = viewModel)
     return viewModel
+  }
+
+  /**
+   * Displays the profile with the given stored profile and the given picture the provider reports,
+   * so the sheet can be driven through each of its states.
+   *
+   * @param stored the profile stored for the user
+   * @param providerPhotoUrl the picture the provider reports, or null when it has none
+   */
+  private fun setProfileContentWithPicture(stored: User, providerPhotoUrl: String?) {
+    val userRepository = FakeUserRepository().apply { store(stored) }
+    val authRepository = FakeAuthRepository(FakeAuthUser(stored.uid, photoUrl = providerPhotoUrl))
+    val viewModel = UserProfileViewModel(authRepository, userRepository, UsernameCacheInMemory())
+    setProfileContent(viewModel = viewModel)
   }
 
   /**
@@ -1029,6 +1196,7 @@ class UserProfileScreenTest {
       onLogoutClick: () -> Unit = {},
       onPreferencesClick: () -> Unit = {},
       onSavedArtworkClick: () -> Unit = {},
+      onPicturePickerClick: () -> Unit = {},
       onFriendsClick: () -> Unit = {},
       onTabSelected: (Tab) -> Unit = {},
   ) {
@@ -1039,6 +1207,7 @@ class UserProfileScreenTest {
             userProfileViewModel = viewModel,
             onPreferencesClick = onPreferencesClick,
             onSavedArtworkClick = onSavedArtworkClick,
+            onPicturePickerClick = onPicturePickerClick,
             onFriendsClick = onFriendsClick,
             onTabSelected = onTabSelected,
         )

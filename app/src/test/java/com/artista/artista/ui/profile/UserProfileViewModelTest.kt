@@ -1,5 +1,6 @@
 // Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
 // Co-authored-by: Claude Opus 5.5 <noreply@anthropic.com>
+// Co-authored-by: DeepSeek Flash <noreply@deepseek.com>
 package com.artista.artista.ui.profile
 
 import com.artista.artista.MainDispatcherRule
@@ -8,17 +9,20 @@ import com.artista.artista.model.authentication.FakeAuthRepository
 import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.FakeUserRepository
+import com.artista.artista.model.user.PhotoSource
 import com.artista.artista.model.user.User
 import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UsernameCache
 import com.artista.artista.model.user.UsernameCacheInMemory
 import com.artista.artista.model.user.UsernameSyncSnapshot
+import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
 import com.artista.artista.utils.userNamed
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -71,6 +75,342 @@ class UserProfileViewModelTest {
     signIn()
 
     assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+  }
+
+  /** Checks that the picture the provider reports is exposed, so the sheet can offer it. */
+  @Test
+  fun signIn_exposesTheProviderPicture() {
+    userRepository.store(userNamed("Alice"))
+
+    signInWithProviderPicture(TEST_PICTURE_URL)
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.providerPhotoUrl)
+  }
+
+  /** Checks that a profile with no picture exposes no owner either. */
+  @Test
+  fun signIn_withoutAStoredPicture_exposesNoOwner() {
+    userRepository.store(userNamed("Alice"))
+
+    signIn()
+
+    assertNull(viewModel.uiState.value.photoSource)
+  }
+
+  /** Checks that using the provider picture stores it as provider-owned. */
+  @Test
+  fun useProviderPicture_storesTheProviderUrlWithProviderOwnership() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+
+    viewModel.useProviderPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_PICTURE_URL, userRepository.storedUser(UID)?.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, userRepository.storedUser(UID)?.photoSource)
+  }
+
+  /** Checks that using the provider picture updates the banner without another load. */
+  @Test
+  fun useProviderPicture_updatesTheBanner() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+
+    viewModel.useProviderPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, viewModel.uiState.value.photoSource)
+  }
+
+  /** Checks that picking the provider picture it already is writes nothing. */
+  @Test
+  fun useProviderPicture_whenItIsAlreadyThePicture_writesNothing() {
+    userRepository.store(userNamed("Alice").copy(photoUrl = TEST_PICTURE_URL))
+    signInWithProviderPicture(TEST_PICTURE_URL)
+
+    viewModel.useProviderPicture()
+    runPendingCoroutines()
+
+    assertEquals(0, userRepository.writeCount)
+  }
+
+  /**
+   * Checks that a provider write that fails is reported and leaves the previous picture displayed.
+   *
+   * The sheet decides which card is current from the displayed picture, so a failed write that kept
+   * the optimistic value would mark the Google card as the saved choice while the store still holds
+   * the artwork.
+   */
+  @Test
+  fun useProviderPicture_whenTheWriteFails_reportsItAndKeepsThePreviousPicture() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeFailure = AppException.Network()
+
+    viewModel.useProviderPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_OTHER_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertEquals(PhotoSource.ARTWORK, viewModel.uiState.value.photoSource)
+    assertNotNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
+   * Checks that a provider write stopped by a sign-out repaints nothing of the user who left.
+   *
+   * The write ignores cancellation, as a backend may, so the failure really arrives: the point is
+   * that the ViewModel stops waiting for it, so it never reaches the handler that would put the
+   * previous user's picture back.
+   */
+  @Test
+  fun useProviderPicture_whenTheSessionChangedBeforeTheWriteFails_doesNotRestoreThePicture() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    userRepository.store(User(uid = OTHER_UID, userName = "Bob", preference = UserPreference()))
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+    // The write runs to its end even once its caller is cancelled, so the failure really arrives.
+    userRepository.writesIgnoreCancellation = true
+    userRepository.writeFailure = AppException.Network()
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    authRepository.setAuthState(FakeAuthUser(OTHER_UID))
+    runPendingCoroutines()
+
+    assertNull(viewModel.uiState.value.photoUrl)
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
+   * Checks that a provider write still running when the user signs out is cancelled, not reported.
+   */
+  @Test
+  fun signOut_whileAProviderWriteRuns_cancelsTheWrite() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    authRepository.setAuthState(null)
+    runPendingCoroutines()
+
+    // A write cancelled during its delay never reaches the backend, so nothing is left to fail.
+    assertEquals(0, userRepository.writeCount)
+    assertNull(viewModel.uiState.value.photoUrl)
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /**
+   * Checks that a repeated notice of the same user leaves a picture write alone.
+   *
+   * The ViewModel stops its jobs whenever the session changes, so a repeat it did not filter would
+   * cancel the write and drop a picture the user had just picked.
+   */
+  @Test
+  fun useProviderPicture_whenTheSameUserIsNoticedAgain_keepsTheWriteRunning() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    authRepository.reemitAuthState()
+    runPendingCoroutines()
+
+    assertEquals(1, userRepository.writeCount)
+    assertEquals(TEST_PICTURE_URL, userRepository.storedUser(UID)?.photoUrl)
+  }
+
+  /** Checks that a provider pick made while another write runs is ignored. */
+  @Test
+  fun useProviderPicture_whileAWriteRuns_writesOnce() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    // A profile read finishing now leaves the picture of the write alone; without the in-flight
+    // guard this second pick would start another write.
+    viewModel.setUser(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    viewModel.useProviderPicture()
+    runPendingCoroutines()
+
+    assertEquals(1, userRepository.writeCount)
+  }
+
+  /**
+   * Checks that a profile read landing during a provider write leaves the written picture alone.
+   *
+   * The sign-in load goes through the same method, so a read that started before the write and
+   * finishes after it would otherwise undo a save that succeeded.
+   */
+  @Test
+  fun setUser_whileAProviderWriteRuns_keepsTheSavedPicture() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    viewModel.setUser(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, viewModel.uiState.value.photoSource)
+  }
+
+  /** Checks that a refresh finishing after the session moved on shows nothing of the old user. */
+  @Test
+  fun refreshPicture_afterTheSessionChanged_doesNotShowTheOldPicture() {
+    userRepository.store(userNamed("Alice").copy(photoUrl = TEST_PICTURE_URL))
+    signIn()
+
+    userRepository.readDelays[UID] = 1_000
+    viewModel.refreshPicture()
+    authRepository.setAuthState(FakeAuthUser(OTHER_UID))
+    runPendingCoroutines()
+
+    assertNull(viewModel.uiState.value.photoUrl)
+  }
+
+  /**
+   * Checks that a refresh started while a provider write runs leaves the written picture alone.
+   *
+   * The read answers with the picture that write is replacing, so displaying it would leave the
+   * banner and the sheet on a choice the store no longer holds.
+   */
+  @Test
+  fun refreshPicture_whileAProviderWriteRuns_keepsTheWrite() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.writeDelays[UID] = 1_000
+
+    viewModel.useProviderPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    viewModel.refreshPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, viewModel.uiState.value.photoSource)
+  }
+
+  /**
+   * Checks that a refresh which started before a provider write cannot undo it by finishing last.
+   *
+   * The stored picture is what the read sees; displaying it after the write would leave the banner
+   * and the sheet on a choice the store no longer holds.
+   */
+  @Test
+  fun refreshPicture_whenItFinishesAfterAProviderWrite_keepsTheSavedPicture() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signInWithProviderPicture(TEST_PICTURE_URL)
+    userRepository.readDelays[UID] = 1_000
+
+    viewModel.refreshPicture()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    viewModel.useProviderPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertEquals(PhotoSource.PROVIDER, viewModel.uiState.value.photoSource)
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that the provider picture cannot be picked when the account reports none. */
+  @Test
+  fun useProviderPicture_withoutAProviderPhoto_doesNothing() {
+    userRepository.store(
+        userNamed("Alice")
+            .copy(photoUrl = TEST_OTHER_PICTURE_URL, photoSource = PhotoSource.ARTWORK)
+    )
+    signIn()
+
+    viewModel.useProviderPicture()
+    runPendingCoroutines()
+
+    assertEquals(0, userRepository.writeCount)
+  }
+
+  /** Checks that refreshing the picture shows the one the picker stored. */
+  @Test
+  fun refreshPicture_showsTheStoredPicture() {
+    userRepository.store(userNamed("Alice"))
+    signIn()
+
+    userRepository.store(userNamed("Alice").copy(photoUrl = TEST_OTHER_PICTURE_URL))
+    viewModel.refreshPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_OTHER_PICTURE_URL, viewModel.uiState.value.photoUrl)
+  }
+
+  /** Checks that a failed picture refresh keeps the picture already displayed, without an error. */
+  @Test
+  fun refreshPicture_whenItFails_keepsTheDisplayedPicture() {
+    userRepository.store(userNamed("Alice").copy(photoUrl = TEST_PICTURE_URL))
+    signIn()
+
+    userRepository.readFailure = AppException.Network()
+    viewModel.refreshPicture()
+    runPendingCoroutines()
+
+    assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that refreshing the picture never clears the username. */
+  @Test
+  fun refreshPicture_keepsTheUsername() {
+    userRepository.store(userNamed("Alice"))
+    signIn()
+    val changesBeforeTheRefresh = usernameCache.modificationCount
+
+    viewModel.refreshPicture()
+    runPendingCoroutines()
+
+    // The cache is the only path that can blank the Name card: a refresh that re-read the whole
+    // profile would write the name through it again, so counting its changes tells the two apart
+    // where the displayed value alone cannot.
+    assertEquals(changesBeforeTheRefresh, usernameCache.modificationCount)
+    assertEquals("Alice", viewModel.uiState.value.username)
   }
 
   /**
@@ -1225,6 +1565,17 @@ class UserProfileViewModelTest {
    */
   private fun signIn(uid: UserId = UID) {
     authRepository.setAuthState(FakeAuthUser(uid))
+    runPendingCoroutines()
+  }
+
+  /**
+   * Signs in as [UID] with the given picture reported by the provider, and lets the ViewModel load
+   * the profile.
+   *
+   * @param providerPhotoUrl the picture the provider reports
+   */
+  private fun signInWithProviderPicture(providerPhotoUrl: String) {
+    authRepository.setAuthState(FakeAuthUser(UID, photoUrl = providerPhotoUrl))
     runPendingCoroutines()
   }
 

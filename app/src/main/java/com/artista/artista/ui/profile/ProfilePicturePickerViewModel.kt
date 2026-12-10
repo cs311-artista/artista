@@ -38,6 +38,9 @@ import kotlinx.coroutines.launch
  * @property loadErrorMessageResId string resource of the message shown when gathering fails.
  * @property savingArtworkUid uid of the artwork being written as the picture, or null when no write
  *   runs. The screen spins that tile, and it is what [isSaving] is read from.
+ * @property savedPictureCount number of pictures this picker wrote since it was opened. It is what
+ *   the profile reads to know the picture changed, so a write that lands while this screen is not
+ *   on screen is still reported when it comes back.
  * @property errorMessageResId string resource of the message shown when writing the picture fails.
  * @author timo-by
  */
@@ -49,6 +52,7 @@ data class ProfilePicturePickerUiState(
     val hasLoadFailed: Boolean = false,
     @param:StringRes val loadErrorMessageResId: Int? = null,
     val savingArtworkUid: ArtworkId? = null,
+    val savedPictureCount: Int = 0,
     @param:StringRes val errorMessageResId: Int? = null,
 ) {
 
@@ -153,6 +157,10 @@ class ProfilePicturePickerViewModel(
                 savingArtworkUid = null,
                 currentPhotoUrl = pictureUrl,
                 currentPhotoSource = PhotoSource.ARTWORK,
+                // Counted only once the write landed: a failed one keeps the stored picture, and
+                // the
+                // profile has nothing to read.
+                savedPictureCount = it.savedPictureCount + 1,
                 errorMessageResId = null,
             )
           }

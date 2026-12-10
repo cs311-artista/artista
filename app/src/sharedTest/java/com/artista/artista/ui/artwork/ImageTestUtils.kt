@@ -2,9 +2,12 @@
 package com.artista.artista.ui.artwork
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.core.app.ApplicationProvider
+import coil3.ColorImage
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -30,13 +33,36 @@ private const val DEFAULT_IMAGE_TIMEOUT_MS = 5_000L
  * suite would be two things to keep in sync on every Coil upgrade.
  *
  * @param engine fake engine deciding the result of each image request
+ * @param useMemoryCache whether a picture already loaded is served from memory without asking
+ *   [engine] again, which a test asserting on the requests of the same link twice must turn off
  * @author Timz3rr
  */
 @OptIn(DelicateCoilApi::class, ExperimentalCoilApi::class)
-fun installFakeImageLoader(engine: FakeImageLoaderEngine) {
+fun installFakeImageLoader(engine: FakeImageLoaderEngine, useMemoryCache: Boolean = true) {
   val context = ApplicationProvider.getApplicationContext<Context>()
-  SingletonImageLoader.setUnsafe(ImageLoader.Builder(context).components { add(engine) }.build())
+  val builder = ImageLoader.Builder(context).components { add(engine) }
+  // A null cache is how Coil turns the memory cache off, so every request reaches the engine.
+  if (!useMemoryCache) builder.memoryCache(null)
+  SingletonImageLoader.setUnsafe(builder.build())
 }
+
+/**
+ * Builds a fake engine that answers every request with an image and records what it was asked for,
+ * so a test can tell which links a screen requested.
+ *
+ * @param requested collects the data of each request
+ */
+@OptIn(ExperimentalCoilApi::class)
+fun recordingImageEngine(requested: MutableList<Any?>): FakeImageLoaderEngine =
+    FakeImageLoaderEngine.Builder()
+        .intercept(
+            predicate = { data ->
+              requested += data
+              true
+            },
+            image = ColorImage(Color.Red.toArgb()),
+        )
+        .build()
 
 /**
  * Builds a fake engine for which the download of [imageUrl] always fails.

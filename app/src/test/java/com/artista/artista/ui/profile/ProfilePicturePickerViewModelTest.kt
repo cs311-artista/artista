@@ -223,6 +223,38 @@ class ProfilePicturePickerViewModelTest {
     assertFalse(viewModel.uiState.value.isSaving)
   }
 
+  /**
+   * Checks that a write that succeeded is counted, which is what the profile reads.
+   *
+   * The count survives the screen being recreated, while a one-shot event would be lost when the
+   * write lands in that gap and the banner would keep the old picture.
+   */
+  @Test
+  fun select_whenTheWriteSucceeds_countsTheSavedPicture() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    startPicker()
+
+    viewModel.selectArtwork(monaLisa)
+    advanceUntilIdle()
+
+    assertEquals(1, viewModel.uiState.value.savedPictureCount)
+  }
+
+  /** Checks that a failed write is not counted: the stored picture did not change. */
+  @Test
+  fun select_whenTheWriteFails_doesNotCountASavedPicture() = runTest {
+    savedArtworksRepository.savedList = listOf(monaLisa)
+    userRepository.store(User(uid = userId, preference = UserPreference()))
+    userRepository.writeFailure = AppException.Network()
+    startPicker()
+
+    viewModel.selectArtwork(monaLisa)
+    advanceUntilIdle()
+
+    assertEquals(0, viewModel.uiState.value.savedPictureCount)
+  }
+
   /** Checks that picking an artwork leaves the name and the preferences alone. */
   @Test
   fun select_keepsNameAndPreferences() = runTest {
