@@ -26,7 +26,7 @@ import org.junit.Test
 /**
  * Unit tests for [SavedArtworksViewModel].
  *
- * @author krfpn, hixeum
+ * @author krfpn, hixeum, patrickmcdan
  */
 class SavedArtworksViewModelTest {
 
@@ -345,6 +345,75 @@ class SavedArtworksViewModelTest {
     assertEquals(listOf(monaLisa, guernica), viewModel.uiState.value.artworks)
     assertEquals(listOf(monaLisa, guernica), repository.saveCalls)
     assertEquals(0, viewModel.uiState.value.pendingUndoCount)
+  }
+
+  /**
+   * Verifies that undo waits for an in-flight removal, so the delete cannot land after the save.
+   */
+  @Test
+  fun undoPendingUnsave_whileRemovalInFlight_savesOnlyAfterRemovalCompletes() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+    val gate = CompletableDeferred<Unit>()
+    repository.removeGate = gate
+
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+
+    assertTrue(repository.saveCalls.isEmpty())
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+
+    gate.complete(Unit)
+    runPendingCoroutines()
+
+    assertEquals(listOf("remove:${monaLisa.uid}", "save:${monaLisa.uid}"), repository.writeLog)
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+  }
+
+  /** Verifies that a removal failing after undo leaves the artwork displayed exactly once. */
+  @Test
+  fun undoPendingUnsave_whileRemovalInFlightAndRemovalFails_showsArtworkOnce() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+    val gate = CompletableDeferred<Unit>()
+    repository.removeGate = gate
+
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    viewModel.undoPendingUnsave()
+    runPendingCoroutines()
+    repository.removeFailure = IllegalStateException("boom")
+    gate.complete(Unit)
+    runPendingCoroutines()
+
+    assertEquals(listOf(monaLisa), viewModel.uiState.value.artworks)
+    assertEquals(0, viewModel.uiState.value.pendingUndoCount)
+    assertNotNull(viewModel.uiState.value.unsaveErrorMessageResId)
+  }
+
+  /** Verifies that unsaving again right after an undo is also ordered behind the earlier writes. */
+  @Test
+  fun onArtworkUnsave_afterUndoWhileRemovalInFlight_keepsWritesInOrder() {
+    repository.savedList = listOf(monaLisa)
+    viewModel.refreshSavedArtworks()
+    runPendingCoroutines()
+    val gate = CompletableDeferred<Unit>()
+    repository.removeGate = gate
+
+    viewModel.onArtworkUnsave(monaLisa)
+    viewModel.undoPendingUnsave()
+    viewModel.onArtworkUnsave(monaLisa)
+    runPendingCoroutines()
+    gate.complete(Unit)
+    runPendingCoroutines()
+
+    val uid = monaLisa.uid
+    assertEquals(listOf("remove:$uid", "save:$uid", "remove:$uid"), repository.writeLog)
+    assertTrue(viewModel.uiState.value.artworks.isEmpty())
   }
 
   /** Verifies that dismissing the undo snackbar clears its batch without re-saving artworks. */

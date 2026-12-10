@@ -22,6 +22,12 @@ class FakeSavedArtworksRepository : SavedArtworksRepository {
   /** When set, [removeArtworkFromSaved] throws it. */
   var removeFailure: Exception? = null
 
+  /** When set, [removeArtworkFromSaved] suspends until the test completes it. */
+  var removeGate: CompletableDeferred<Unit>? = null
+
+  /** Successful writes in the order they finished, as `remove:<uid>` or `save:<uid>`. */
+  val writeLog = mutableListOf<String>()
+
   /** When set, [saveArtwork] throws it. */
   var saveFailure: Exception? = null
 
@@ -45,10 +51,13 @@ class FakeSavedArtworksRepository : SavedArtworksRepository {
   override suspend fun saveArtwork(artwork: Artwork) {
     saveFailure?.let { throw it }
     saveCalls += artwork
+    writeLog += "save:${artwork.uid}"
   }
 
   override suspend fun removeArtworkFromSaved(uid: ArtworkId) {
+    removeGate?.await()
     removeFailure?.let { throw it }
+    writeLog += "remove:$uid"
   }
 
   override suspend fun getSavedArtworks(): List<Artwork> {

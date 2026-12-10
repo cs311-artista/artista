@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.artista.artista.model.artwork.Artwork
 import com.artista.artista.model.artwork.ArtworkFilter
+import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.artwork.SavedArtworksRepository
 import com.artista.artista.model.artwork.applyFilter
 import com.artista.artista.model.artwork.artistOptions
@@ -18,6 +19,7 @@ import com.artista.artista.model.artwork.museumOptions
 import com.artista.artista.model.error.AppException
 import com.artista.artista.ui.error.launchCatching
 import com.artista.artista.ui.error.toMessageRes
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +74,9 @@ class SavedArtworksViewModel(
   private var allSavedArtworks: List<Artwork> = emptyList()
 
   private val pendingUndoBatch = mutableListOf<PendingUnsave>()
+
+  // Capture predecessors before launch so ordering does not depend on dispatcher scheduling.
+  private val artworkMutationJobs = ConcurrentHashMap<ArtworkId, Job>()
 
   private data class PendingUnsave(val artwork: Artwork, val index: Int)
 
@@ -197,28 +202,32 @@ class SavedArtworksViewModel(
     // Removing the card before the repository call prevents the user from tapping it twice.
     allSavedArtworks = allSavedArtworks.filterNot { it.uid == artwork.uid }
     updateDisplayedArtworks()
-    viewModelScope.launchCatching(
-        tag = TAG,
-        onError = { error ->
-          pendingUndoBatch.removeAll { it.artwork.uid == artwork.uid }
-          if (previousIndex >= 0) {
-            allSavedArtworks = allSavedArtworks.restore(artwork, previousIndex)
+    val previousMutation = artworkMutationJobs[artwork.uid]
+    val removalJob =
+        viewModelScope.launchCatching(
+            tag = TAG,
+            onError = { error ->
+              pendingUndoBatch.removeAll { it.artwork.uid == artwork.uid }
+              if (previousIndex >= 0) {
+                allSavedArtworks = allSavedArtworks.restore(artwork, previousIndex)
+              }
+              _uiState.update { state ->
+                state.copy(
+                    unsaveErrorMessageResId = error.toMessageRes(),
+                )
+              }
+              updateDisplayedArtworks()
+            },
+        ) {
+          previousMutation?.join()
+          try {
+            savedArtworksRepository.removeArtworkFromSaved(artwork.uid)
+          } catch (_: AppException.NotFound) {
+            // The artwork is already absent from storage, which is the outcome the user asked for.
+            // Caught here because launchCatching would log it as a failure and call onError.
           }
-          _uiState.update { state ->
-            state.copy(
-                unsaveErrorMessageResId = error.toMessageRes(),
-            )
-          }
-          updateDisplayedArtworks()
-        },
-    ) {
-      try {
-        savedArtworksRepository.removeArtworkFromSaved(artwork.uid)
-      } catch (_: AppException.NotFound) {
-        // The artwork is already absent from storage, which is the outcome the user asked for.
-        // Caught here because launchCatching would log it as a failure and call onError.
-      }
-    }
+        }
+    trackArtworkMutation(artwork.uid, removalJob)
   }
 
   /**
@@ -238,17 +247,27 @@ class SavedArtworksViewModel(
     updateDisplayedArtworks()
 
     batch.forEach { removed ->
-      viewModelScope.launchCatching(
-          tag = TAG,
-          onError = { error ->
-            allSavedArtworks = allSavedArtworks.filterNot { it.uid == removed.artwork.uid }
-            updateDisplayedArtworks()
-            _uiState.update { it.copy(unsaveErrorMessageResId = error.toMessageRes()) }
-          },
-      ) {
-        savedArtworksRepository.saveArtwork(removed.artwork)
-      }
+      val previousMutation = artworkMutationJobs[removed.artwork.uid]
+      val saveJob =
+          viewModelScope.launchCatching(
+              tag = TAG,
+              onError = { error ->
+                allSavedArtworks = allSavedArtworks.filterNot { it.uid == removed.artwork.uid }
+                updateDisplayedArtworks()
+                _uiState.update { it.copy(unsaveErrorMessageResId = error.toMessageRes()) }
+              },
+          ) {
+            previousMutation?.join()
+            savedArtworksRepository.saveArtwork(removed.artwork)
+          }
+      trackArtworkMutation(removed.artwork.uid, saveJob)
     }
+  }
+
+  /** Tracks a mutation and removes its job once no later mutation depends on it. */
+  private fun trackArtworkMutation(uid: ArtworkId, job: Job) {
+    artworkMutationJobs[uid] = job
+    job.invokeOnCompletion { artworkMutationJobs.remove(uid, job) }
   }
 
   /**
