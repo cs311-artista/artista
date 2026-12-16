@@ -434,7 +434,7 @@ class UserProfileViewModel(
     val uid = signedInUid
 
     // Avoid queuing a write whose accepted and rejected server values would be indistinguishable.
-    if (uid != null && username == lastSavedUsername) {
+    if (uid != null && username == lastSavedUsername && profileJob?.isActive != true) {
       _uiState.update { it.copy(username = username) }
       return
     }

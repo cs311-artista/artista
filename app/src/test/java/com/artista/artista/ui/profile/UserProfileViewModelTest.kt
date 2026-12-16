@@ -625,6 +625,44 @@ class UserProfileViewModelTest {
     assertEquals(cacheModificationCount, usernameCache.modificationCount)
   }
 
+  /** Checks that returning to the saved name replaces an in-flight rename. */
+  @Test
+  fun updateUsername_whenReturningToSavedName_cancelsPendingRename() {
+    userRepository.store(userNamed("Alice"))
+    signIn()
+    userRepository.writeDelays[UID] = 1_000
+    val scheduler = mainDispatcherRule.testDispatcher.scheduler
+
+    viewModel.updateUsername("Bob")
+    scheduler.runCurrent()
+    viewModel.updateUsername("Alice")
+    runPendingCoroutines()
+
+    assertEquals(1, userRepository.writeCount)
+    assertEquals("Alice", userRepository.storedUser(UID)?.userName)
+    assertEquals("Alice", usernameCache.stored(UID))
+    assertNull(usernameCache.pending(UID))
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that returning to the saved name replaces reconciliation after a cold start. */
+  @Test
+  fun updateUsername_whenReturningToSavedNameDuringColdStart_rewritesPreviousName() {
+    userRepository.store(userNamed("Alice"))
+    usernameCache.seedPending(UID, "Alice", "Bob")
+    signIn()
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+
+    viewModel.updateUsername("Alice")
+    runPendingCoroutines()
+
+    assertEquals("Alice", userRepository.storedUser(UID)?.userName)
+    assertEquals("Alice", viewModel.uiState.value.username)
+    assertEquals("Alice", usernameCache.stored(UID))
+    assertNull(usernameCache.pending(UID))
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
   /** Checks that a pending rename does not stop the profile picture from loading. */
   @Test
   fun signIn_withPendingRename_stillLoadsProfilePicture() {
