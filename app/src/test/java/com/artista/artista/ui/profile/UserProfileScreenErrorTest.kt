@@ -12,7 +12,6 @@ import com.artista.artista.model.authentication.FakeAuthUser
 import com.artista.artista.model.error.AppException
 import com.artista.artista.model.user.FakeUserRepository
 import com.artista.artista.model.user.UsernameCacheInMemory
-import com.artista.artista.model.user.UsernameSyncSnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -63,10 +62,7 @@ class UserProfileScreenErrorTest {
   @Test
   fun userProfileScreen_whenPendingRenameIsRefusedAfterRestart_showsErrorToast() {
     val userRepository = FakeUserRepository()
-    userRepository.publishUsernameSnapshot(
-        "uid-1",
-        UsernameSyncSnapshot(userName = "Alice", isFromCache = false, hasPendingWrites = false),
-    )
+    userRepository.publishConfirmedUsername("uid-1", "Alice")
     val usernameCache = UsernameCacheInMemory()
     runBlocking { usernameCache.savePendingRename("uid-1", "Alice", "Bob") }
     val viewModel =

@@ -18,6 +18,7 @@ import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -124,15 +125,16 @@ class UserRepositoryFirestore(
       }
 
   /**
-   * Observes Firestore snapshots so a pending rename can be reconciled after process recreation.
-   *
-   * Metadata changes are included because a write can be accepted without changing the displayed
-   * document fields; the pending-write flag is what distinguishes that acknowledgement.
+   * Waits for Firestore to confirm the username, including metadata-only acknowledgements.
    *
    * @param userId the unique identifier of the user
-   * @return snapshots with their local-cache and pending-write status
+   * @return the confirmed username, or null if the user has no username
+   * @throws AppException if Firestore cannot continue observing the profile
    */
-  override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> = callbackFlow {
+  override suspend fun awaitUsernameSync(userId: UserId): String? =
+      observeUsernameSnapshots(userId).first { !it.isFromCache && !it.hasPendingWrites }.userName
+
+  private fun observeUsernameSnapshots(userId: UserId): Flow<UsernameSyncSnapshot> = callbackFlow {
     val registration =
         db.collection(collectionPath).document(userId).addSnapshotListener(
             MetadataChanges.INCLUDE
@@ -410,6 +412,20 @@ internal fun User.toFirestoreData(): Map<String, Any?> =
         // The name of the constant, as updatePhotoUrl writes it, so the rules can read it.
         "photoSource" to photoSource.name,
     )
+
+/**
+ * Firestore metadata used internally to wait for a server-confirmed username.
+ *
+ * @property userName the username in this snapshot, or null if no name is stored
+ * @property isFromCache whether this snapshot has not yet been confirmed by the server
+ * @property hasPendingWrites whether Firestore still has local writes for this document
+ * @author patrickmcdan
+ */
+internal data class UsernameSyncSnapshot(
+    val userName: String?,
+    val isFromCache: Boolean,
+    val hasPendingWrites: Boolean,
+)
 
 /**
  * Converts one Firestore listener callback into the snapshot to emit or the error to close with.

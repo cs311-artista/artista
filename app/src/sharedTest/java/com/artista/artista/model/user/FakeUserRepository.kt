@@ -7,9 +7,9 @@ import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.error.AppException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -25,10 +25,13 @@ import kotlinx.coroutines.withContext
 class FakeUserRepository : UserRepository {
 
   private val users = mutableMapOf<UserId, User>()
-  private val usernameSnapshots = mutableMapOf<UserId, MutableSharedFlow<UsernameSyncSnapshot>>()
+  private val confirmedUsernames = mutableMapOf<UserId, MutableSharedFlow<String?>>()
 
   /** When set, [getUser] throws it instead of reading. */
   var readFailure: Throwable? = null
+
+  /** When set, [awaitUsernameSync] throws it instead of waiting for server confirmation. */
+  var usernameSyncFailure: Throwable? = null
 
   /**
    * Delay in milliseconds before [getUser] returns, per user, to simulate a slow network for one
@@ -131,18 +134,23 @@ class FakeUserRepository : UserRepository {
   }
 
   /**
-   * Publishes a username snapshot to any test observing a pending rename.
+   * Publishes a server-confirmed username to any test waiting for a pending rename.
    *
    * @param userId identifier of the user
-   * @param snapshot snapshot to publish
+   * @param username the confirmed username, or null if no name is stored
    * @author patrickmcdan
    */
-  fun publishUsernameSnapshot(userId: UserId, snapshot: UsernameSyncSnapshot) {
-    usernameSnapshots.getOrPut(userId) { MutableSharedFlow(replay = 2) }.tryEmit(snapshot)
+  fun publishConfirmedUsername(userId: UserId, username: String?) {
+    confirmedUsernames.getOrPut(userId) { MutableSharedFlow(replay = 1) }.tryEmit(username)
   }
 
-  override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> =
-      usernameSnapshots.getOrPut(userId) { MutableSharedFlow(replay = 2) }.asSharedFlow()
+  override suspend fun awaitUsernameSync(userId: UserId): String? {
+    usernameSyncFailure?.let { throw it }
+    return confirmedUsernames
+        .getOrPut(userId) { MutableSharedFlow(replay = 1) }
+        .asSharedFlow()
+        .first()
+  }
 
   /**
    * Replaces the picture of a stored user, counting the write like the other writes of the fake.

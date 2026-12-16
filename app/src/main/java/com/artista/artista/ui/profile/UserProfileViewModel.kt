@@ -27,7 +27,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -265,16 +264,18 @@ class UserProfileViewModel(
     if (pendingRename != null) {
       lastSavedUsername = pendingRename.previousUsername
       _uiState.update { it.copy(username = pendingRename.requestedUsername) }
+      var profileReadError: AppException? = null
       // The rest of the profile (the picture) must load too, but offline this read can fail, and
       // that must not stop the verdict below. Its name is Firestore's local view, which still
       // holds the queued write, so it is shown but not cached: the reconcile writes the
       // confirmed name.
       try {
         findUser(uid)?.let { setUser(it) }
-      } catch (_: AppException) {
-        // Expected offline; the picture loads on the next profile load.
+      } catch (exception: AppException) {
+        // Offline is expected while a queued rename waits; other read failures should be visible.
+        if (exception !is AppException.Network) profileReadError = exception
       }
-      reconcilePendingRename(uid, pendingRename)
+      reconcilePendingRename(uid, pendingRename, profileReadError)
       return
     }
 
@@ -295,15 +296,33 @@ class UserProfileViewModel(
    *
    * @param uid identifier of the user
    * @param pendingRename the rename persisted before the process stopped
+   * @param profileReadError a non-offline error reading the rest of the profile, if any
    */
   private suspend fun reconcilePendingRename(
       uid: UserId,
       pendingRename: PendingUsernameRename,
+      profileReadError: AppException?,
   ) {
-    val snapshot =
-        userRepository.observeUsername(uid).first { !it.isFromCache && !it.hasPendingWrites }
+    val savedUsername =
+        try {
+          userRepository.awaitUsernameSync(uid)?.takeIf { it.isNotBlank() }
+        } catch (_: AppException) {
+          currentCoroutineContext().ensureActive()
+          usernameCache.resolvePendingRename(uid, pendingRename.previousUsername)
+          lastSavedUsername = pendingRename.previousUsername
+          _uiState.update { state ->
+            if (signedInUid != uid) {
+              state
+            } else {
+              state.copy(
+                  username = pendingRename.previousUsername,
+                  errorMessageResId = R.string.error_username_sync_failed,
+              )
+            }
+          }
+          return
+        }
     currentCoroutineContext().ensureActive()
-    val savedUsername = snapshot.userName?.takeIf { it.isNotBlank() }
     usernameCache.resolvePendingRename(uid, savedUsername)
     lastSavedUsername = savedUsername
     _uiState.update { state ->
@@ -314,7 +333,7 @@ class UserProfileViewModel(
             username = savedUsername,
             errorMessageResId =
                 if (savedUsername == pendingRename.requestedUsername) {
-                  null
+                  profileReadError?.toMessageRes()
                 } else {
                   R.string.error_username_sync_failed
                 },

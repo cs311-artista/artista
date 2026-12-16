@@ -15,7 +15,6 @@ import com.artista.artista.model.user.UserId
 import com.artista.artista.model.user.UserPreference
 import com.artista.artista.model.user.UsernameCache
 import com.artista.artista.model.user.UsernameCacheInMemory
-import com.artista.artista.model.user.UsernameSyncSnapshot
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
 import com.artista.artista.utils.userNamed
@@ -631,14 +630,54 @@ class UserProfileViewModelTest {
   fun signIn_withPendingRename_stillLoadsProfilePicture() {
     userRepository.store(userNamed("Bob").copy(photoUrl = TEST_PICTURE_URL))
     usernameCache.seedPending(UID, "Alice", "Bob")
-    userRepository.publishUsernameSnapshot(
-        UID,
-        UsernameSyncSnapshot(userName = "Bob", isFromCache = false, hasPendingWrites = false),
-    )
+    userRepository.publishConfirmedUsername(UID, "Bob")
 
     signIn()
 
     assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
+  }
+
+  /**
+   * Checks that a non-offline profile read failure during recovery is shown after reconciliation.
+   */
+  @Test
+  fun signIn_withPendingRenameAndUnauthorizedProfileRead_showsMappedError() {
+    userRepository.readFailure = AppException.Unauthorized()
+    userRepository.publishConfirmedUsername(UID, "Bob")
+    usernameCache.seedPending(UID, "Alice", "Bob")
+
+    signIn()
+
+    assertEquals("Bob", viewModel.uiState.value.username)
+    assertNull(viewModel.uiState.value.photoUrl)
+    assertEquals(R.string.error_unauthorized, viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that an offline profile read during recovery stays silent. */
+  @Test
+  fun signIn_withPendingRenameAndOfflineProfileRead_showsNoError() {
+    userRepository.readFailure = AppException.Network()
+    userRepository.publishConfirmedUsername(UID, "Bob")
+    usernameCache.seedPending(UID, "Alice", "Bob")
+
+    signIn()
+
+    assertEquals("Bob", viewModel.uiState.value.username)
+    assertNull(viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that a failed sync check restores the old name and clears its pending marker. */
+  @Test
+  fun signIn_withPendingRenameAndSyncCheckFailure_restoresPreviousNameAndShowsSyncError() {
+    userRepository.usernameSyncFailure = AppException.Unauthorized()
+    usernameCache.seedPending(UID, "Alice", "Bob")
+
+    signIn()
+
+    assertEquals("Alice", viewModel.uiState.value.username)
+    assertEquals("Alice", usernameCache.stored(UID))
+    assertNull(usernameCache.pending(UID))
+    assertEquals(R.string.error_username_sync_failed, viewModel.uiState.value.errorMessageResId)
   }
 
   /** Checks that saving the username keeps the other stored fields, such as the preferences. */
@@ -1069,14 +1108,7 @@ class UserProfileViewModelTest {
   @Test
   fun signIn_afterColdStartAndRenameRefusal_restoresSavedNameAndShowsError() {
     usernameCache.seedPending(UID, "Alice", "Bob")
-    userRepository.publishUsernameSnapshot(
-        UID,
-        UsernameSyncSnapshot(userName = "Bob", isFromCache = true, hasPendingWrites = true),
-    )
-    userRepository.publishUsernameSnapshot(
-        UID,
-        UsernameSyncSnapshot(userName = "Alice", isFromCache = false, hasPendingWrites = false),
-    )
+    userRepository.publishConfirmedUsername(UID, "Alice")
 
     signIn()
 
@@ -1090,14 +1122,7 @@ class UserProfileViewModelTest {
   @Test
   fun signIn_afterColdStartAndRenameAccepted_keepsSavedNameWithoutError() {
     usernameCache.seedPending(UID, "Alice", "Bob")
-    userRepository.publishUsernameSnapshot(
-        UID,
-        UsernameSyncSnapshot(userName = "Bob", isFromCache = true, hasPendingWrites = false),
-    )
-    userRepository.publishUsernameSnapshot(
-        UID,
-        UsernameSyncSnapshot(userName = "Bob", isFromCache = false, hasPendingWrites = false),
-    )
+    userRepository.publishConfirmedUsername(UID, "Bob")
 
     signIn()
 
