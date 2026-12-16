@@ -4,11 +4,9 @@
 package com.artista.artista.model.user
 
 import com.artista.artista.model.error.AppException
-import com.artista.artista.model.error.toAppException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,7 +18,7 @@ import org.junit.Test
  */
 class UsernameSnapshotTest {
 
-  /** Checks that a listener error is mapped to the matching [AppException]. */
+  /** Checks that a permission error is mapped to [AppException.Unauthorized]. */
   @Test
   fun toUsernameSnapshot_withException_failsWithMappedException() {
     val exception =
@@ -28,7 +26,7 @@ class UsernameSnapshotTest {
 
     val failure = toUsernameSnapshot(null, exception).exceptionOrNull()
 
-    assertEquals(exception.toAppException()::class, failure!!::class)
+    assertTrue(failure is AppException.Unauthorized)
   }
 
   /** Checks that a mapped listener error closes the channel with its cause. */
