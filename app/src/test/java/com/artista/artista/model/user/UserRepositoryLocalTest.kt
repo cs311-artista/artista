@@ -6,11 +6,9 @@ package com.artista.artista.model.user
 import com.artista.artista.model.error.AppException
 import com.artista.artista.utils.TEST_OTHER_PICTURE_URL
 import com.artista.artista.utils.TEST_PICTURE_URL
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -363,27 +361,23 @@ class UserRepositoryLocalTest {
     assertRepositoryThrows<AppException.NotFound> { repository.deleteUser("unknown") }
   }
 
-  /** Checks that observing an unknown user emits one confirmed snapshot without a name. */
+  /** Checks that waiting for an unknown user's username returns null. */
   @Test
-  fun observeUsername_withoutUser_emitsConfirmedSnapshotWithoutName() = runBlocking {
-    val snapshot = UserRepositoryLocal().observeUsername("uid-1").first()
+  fun awaitUsernameSync_withoutUser_returnsNull() = runBlocking {
+    val username = UserRepositoryLocal().awaitUsernameSync("uid-1")
 
-    assertNull(snapshot.userName)
-    assertFalse(snapshot.isFromCache)
-    assertFalse(snapshot.hasPendingWrites)
+    assertNull(username)
   }
 
-  /** Checks that observing a stored user emits its name as a confirmed snapshot. */
+  /** Checks that waiting for a stored username returns its name. */
   @Test
-  fun observeUsername_withStoredUser_emitsItsName() = runBlocking {
+  fun awaitUsernameSync_withStoredUser_returnsItsName() = runBlocking {
     val repository = UserRepositoryLocal()
     repository.updateUsername("uid-1", "Alice")
 
-    val snapshot = repository.observeUsername("uid-1").first()
+    val username = repository.awaitUsernameSync("uid-1")
 
-    assertEquals("Alice", snapshot.userName)
-    assertFalse(snapshot.isFromCache)
-    assertFalse(snapshot.hasPendingWrites)
+    assertEquals("Alice", username)
   }
 
   /**

@@ -27,7 +27,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -176,6 +175,9 @@ class UserProfileViewModel(
   // name and not to the one displayed just before it.
   private var lastSavedUsername: String? = null
 
+  /** Whether a rename is pending or being checked with the server. */
+  private var renamePending = false
+
   init {
     // A plain launch is enough: collecting the auth state only listens to sign-ins and sign-outs
     // and does not fail. The profile load, which can fail, is protected by launchCatching in
@@ -200,6 +202,7 @@ class UserProfileViewModel(
     // the picture of the user who left back on the screen of the next one.
     pictureJob?.cancel()
     lastSavedUsername = null
+    renamePending = false
     if (authUser == null) {
       // Nobody signed in from the start (e.g. before Google sign-in is wired): a username already
       // displayed belongs to no one who left, so it is kept.
@@ -263,18 +266,21 @@ class UserProfileViewModel(
   private suspend fun loadProfile(uid: UserId) {
     val pendingRename = usernameCache.getPendingRename(uid)
     if (pendingRename != null) {
+      renamePending = true
       lastSavedUsername = pendingRename.previousUsername
       _uiState.update { it.copy(username = pendingRename.requestedUsername) }
+      var profileReadError: AppException? = null
       // The rest of the profile (the picture) must load too, but offline this read can fail, and
       // that must not stop the verdict below. Its name is Firestore's local view, which still
       // holds the queued write, so it is shown but not cached: the reconcile writes the
       // confirmed name.
       try {
         findUser(uid)?.let { setUser(it) }
-      } catch (_: AppException) {
-        // Expected offline; the picture loads on the next profile load.
+      } catch (exception: AppException) {
+        // Offline is expected while a queued rename waits; other read failures should be visible.
+        if (exception !is AppException.Network) profileReadError = exception
       }
-      reconcilePendingRename(uid, pendingRename)
+      reconcilePendingRename(uid, pendingRename, profileReadError)
       return
     }
 
@@ -295,17 +301,39 @@ class UserProfileViewModel(
    *
    * @param uid identifier of the user
    * @param pendingRename the rename persisted before the process stopped
+   * @param profileReadError a non-offline error reading the rest of the profile, if any
    */
   private suspend fun reconcilePendingRename(
       uid: UserId,
       pendingRename: PendingUsernameRename,
+      profileReadError: AppException?,
   ) {
-    val snapshot =
-        userRepository.observeUsername(uid).first { !it.isFromCache && !it.hasPendingWrites }
+    val savedUsername =
+        try {
+          userRepository.awaitUsernameSync(uid)?.takeIf { it.isNotBlank() }
+        } catch (exception: AppException) {
+          currentCoroutineContext().ensureActive()
+          // A transient failure cannot decide the rename; retain it for the next profile load.
+          if (exception is AppException.Network) return
+          usernameCache.resolvePendingRename(uid, pendingRename.previousUsername)
+          lastSavedUsername = pendingRename.previousUsername
+          renamePending = false
+          _uiState.update { state ->
+            if (signedInUid != uid) {
+              state
+            } else {
+              state.copy(
+                  username = pendingRename.previousUsername,
+                  errorMessageResId = R.string.error_username_sync_failed,
+              )
+            }
+          }
+          return
+        }
     currentCoroutineContext().ensureActive()
-    val savedUsername = snapshot.userName?.takeIf { it.isNotBlank() }
     usernameCache.resolvePendingRename(uid, savedUsername)
     lastSavedUsername = savedUsername
+    renamePending = false
     _uiState.update { state ->
       if (signedInUid != uid) {
         state
@@ -314,7 +342,7 @@ class UserProfileViewModel(
             username = savedUsername,
             errorMessageResId =
                 if (savedUsername == pendingRename.requestedUsername) {
-                  null
+                  profileReadError?.toMessageRes()
                 } else {
                   R.string.error_username_sync_failed
                 },
@@ -415,7 +443,7 @@ class UserProfileViewModel(
     val uid = signedInUid
 
     // Avoid queuing a write whose accepted and rejected server values would be indistinguishable.
-    if (uid != null && username == lastSavedUsername) {
+    if (uid != null && username == lastSavedUsername && !renamePending) {
       _uiState.update { it.copy(username = username) }
       return
     }
@@ -427,18 +455,22 @@ class UserProfileViewModel(
     // Nobody signed in (as in the UI tests and the preview): there is no one to save the name for,
     // so it is only kept in memory.
     uid ?: return
+    renamePending = true
     launchProfileJob(
-        onError = { _ ->
+        onError = { error ->
           // The name was displayed before being saved, so a failed save puts the last saved one
           // back and the screen shows the error in a toast. A successful save needs nothing more.
           _uiState.update {
             it.copy(
                 username = lastSavedUsername,
-                errorMessageResId = R.string.error_username_sync_failed,
+                errorMessageResId = error.toMessageRes(),
             )
           }
         },
-        undo = { usernameCache.resolvePendingRename(uid, lastSavedUsername) },
+        undo = {
+          usernameCache.resolvePendingRename(uid, lastSavedUsername)
+          renamePending = false
+        },
     ) {
       // Both the optimistic name and its rollback value must survive until Firestore syncs.
       usernameCache.savePendingRename(uid, lastSavedUsername, username)
@@ -448,6 +480,7 @@ class UserProfileViewModel(
       userRepository.updateUsername(uid, username)
       usernameCache.resolvePendingRename(uid, username)
       lastSavedUsername = username
+      renamePending = false
     }
   }
 

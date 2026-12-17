@@ -5,8 +5,6 @@ package com.artista.artista.model.user
 
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.error.AppException
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 
 /**
  * In-memory repository for user data used for local app development, demoing, and testing.
@@ -53,15 +51,7 @@ class UserRepositoryLocal : UserRepository {
             ?: User(uid = userId, userName = userName, preference = UserPreference())
   }
 
-  override fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot> = flow {
-    emit(
-        UsernameSyncSnapshot(
-            userName = users[userId]?.userName,
-            isFromCache = false,
-            hasPendingWrites = false,
-        )
-    )
-  }
+  override suspend fun awaitUsernameSync(userId: UserId): String? = users[userId]?.userName
 
   /**
    * Replaces the picture of an existing user, leaving the rest of the profile as it was.

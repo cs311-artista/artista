@@ -5,21 +5,6 @@ package com.artista.artista.model.user
 
 import com.artista.artista.model.artwork.ArtworkId
 import com.artista.artista.model.error.AppException
-import kotlinx.coroutines.flow.Flow
-
-/**
- * A username snapshot emitted while waiting for a server-confirmed rename.
- *
- * @property userName the username in this snapshot, or null if no name is stored
- * @property isFromCache whether this snapshot has not yet been confirmed by the server
- * @property hasPendingWrites whether Firestore still has local writes for this document
- * @author patrickmcdan
- */
-data class UsernameSyncSnapshot(
-    val userName: String?,
-    val isFromCache: Boolean,
-    val hasPendingWrites: Boolean,
-)
 
 /**
  * Represents a repository that manages User related data such as username or preferences.
@@ -79,14 +64,15 @@ interface UserRepository {
   suspend fun updateUsername(userId: UserId, userName: String)
 
   /**
-   * Observes username snapshots until the caller cancels collection.
+   * Waits until the stored username is confirmed by the server. Offline, this suspends until the
+   * connection returns, so callers must not block the UI on it.
    *
    * @param userId the unique identifier of the user
-   * @return snapshots including their cache and pending-write status
-   * @throws AppException if Firestore cannot continue observing the profile
+   * @return the confirmed username, or null if the user has no username
+   * @throws AppException if the backend cannot confirm the username
    * @author patrickmcdan
    */
-  fun observeUsername(userId: UserId): Flow<UsernameSyncSnapshot>
+  suspend fun awaitUsernameSync(userId: UserId): String?
 
   /**
    * Updates only the profile picture of an existing User, leaving its other fields untouched.
