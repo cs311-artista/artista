@@ -76,6 +76,23 @@ class UserProfileViewModelTest {
     assertEquals(TEST_PICTURE_URL, viewModel.uiState.value.photoUrl)
   }
 
+  /** Checks that typing the cached name during a load does not overwrite the remote name. */
+  @Test
+  fun updateUsername_whenNameMatchesCacheDuringLoad_doesNotCancelLoadOrWrite() {
+    usernameCache.seed(UID, "Alice")
+    userRepository.store(userNamed("Carol"))
+    userRepository.readDelays[UID] = 1_000
+
+    authRepository.setAuthState(FakeAuthUser(UID))
+    mainDispatcherRule.testDispatcher.scheduler.runCurrent()
+    viewModel.updateUsername("Alice")
+    runPendingCoroutines()
+
+    assertEquals(0, userRepository.writeCount)
+    assertEquals("Carol", userRepository.storedUser(UID)?.userName)
+    assertEquals("Carol", viewModel.uiState.value.username)
+  }
+
   /** Checks that the picture the provider reports is exposed, so the sheet can offer it. */
   @Test
   fun signIn_exposesTheProviderPicture() {
@@ -716,6 +733,19 @@ class UserProfileViewModelTest {
     assertEquals("Alice", usernameCache.stored(UID))
     assertNull(usernameCache.pending(UID))
     assertEquals(R.string.error_username_sync_failed, viewModel.uiState.value.errorMessageResId)
+  }
+
+  /** Checks that a transient sync-check failure retains the pending rename for the next load. */
+  @Test
+  fun signIn_withPendingRenameAndNetworkSyncCheckFailure_keepsPendingRename() {
+    userRepository.usernameSyncFailure = AppException.Network()
+    usernameCache.seedPending(UID, "Alice", "Bob")
+
+    signIn()
+
+    assertEquals("Bob", viewModel.uiState.value.username)
+    assertNotNull(usernameCache.pending(UID))
+    assertNull(viewModel.uiState.value.errorMessageResId)
   }
 
   /** Checks that saving the username keeps the other stored fields, such as the preferences. */
